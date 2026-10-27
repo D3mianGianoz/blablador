@@ -100,11 +100,13 @@ export function familyOf(id, root = null) {
   return FAMILY.find(([pattern]) => pattern.test(haystack))?.[1] ?? "generic";
 }
 
-/** Shared deployments get the alias id in the name so picker rows stay distinguishable. */
-export function displayName(model, all) {
+/**
+ * The alias must stay in the label: pickers search by name, and a bare deployment row hides the
+ * id users actually type (blablador/alias-fast).
+ */
+export function displayName(model) {
   if (!model.root) return model.id;
-  const shared = all.reduce((count, item) => count + (item.root === model.root ? 1 : 0), 0) > 1;
-  return shared ? `${model.root} (${model.id})` : model.root;
+  return `${model.root} (${model.id})`;
 }
 
 /**

@@ -19,7 +19,7 @@ Pure catalog logic only:
 |---|---|
 | `FALLBACK_MODELS`, `VISION`, `EXTRA_CHAT`, `NOT_CHAT` | the verified offline catalog and its allow/block rules |
 | `EFFORT`, `familyOf` | per-family `reasoning_effort` vocabularies (a wrong word is an HTTP 400) |
-| `displayName` | picker name that keeps aliases on one deployment distinguishable |
+| `displayName` | picker row label: deployment root with the alias id, or the alias alone |
 | `mergeLiveModels`, `fetchLiveModels` | live `/v1/models` filtering and root/window merge |
 | `resolveToken` | normalize a stored or env token the same way in both hosts |
 | `outputCap` | keep the output limit under the window so the prompt has room |

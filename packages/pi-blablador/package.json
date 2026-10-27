@@ -1,6 +1,6 @@
 {
 	"name": "pi-blablador",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Blablador (Helmholtz / JSC) provider for Pi: live alias discovery, per-family thinking effort, measured context windows",
 	"type": "module",
 	"license": "MIT",
@@ -34,7 +34,7 @@
 		"node": ">=22.18.0"
 	},
 	"dependencies": {
-		"blablador-core": "0.1.0"
+		"blablador-core": "0.1.1"
 	},
 	"scripts": {
 		"test": "node --test \"test/**/*.test.mjs\"",

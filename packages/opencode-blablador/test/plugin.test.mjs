@@ -188,7 +188,7 @@ test("registers the integration, provider, models, and hooks", async (t) => {
   assert.equal(huge.limit.context, 1_048_576);
   assert.equal(huge.limit.output, MAX_OUTPUT);
 
-  assert.equal(record.models.get("alias-fast").name, "openai/gpt-oss-120b");
+  assert.equal(record.models.get("alias-fast").name, "openai/gpt-oss-120b (alias-fast)");
   assert.deepEqual([...record.models.get("alias-code").capabilities.input], ["text", "image"]);
   assert.deepEqual([...record.models.get("alias-fast").capabilities.input], ["text"]);
   assert.deepEqual(record.models.get("alias-apertus").variants, []);
