@@ -134,7 +134,8 @@ repo root — the workspace links the core, no symlinks:
 npm install       # at the monorepo root
 npm run typecheck
 npm test          # builds dist/ and runs the host tests (catalog rules are tested in the core)
-npm run test:live # loads dist/ in an isolated real OpenCode and compares its catalog to /v1/models;
+npm run test:live # loads dist/ in an isolated real OpenCode and checks its catalog against /v1/models,
+                  # runs one #high completion (the effort word end-to-end) and one red-PNG image via -f;
                   # needs BLABLADOR_API_TOKEN and the opencode binary, skips without them
 ```
 

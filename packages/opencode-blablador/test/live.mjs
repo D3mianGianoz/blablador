@@ -4,12 +4,16 @@
 // connections and global settings cannot mask a broken plugin. Needs BLABLADOR_API_TOKEN; skips
 // without it or without the opencode binary, so CI without a secret stays green.
 //
+// Covers the catalog, one real completion (the effort word end-to-end) and image input; pi's
+// overflow, abort, tools and unicode groups stay uncovered here.
+//
 //   npm run test:live
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 import { fetchLiveModels, TOKEN_ENV } from "blablador-core";
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -36,29 +40,25 @@ if (!token) {
 const expected = await fetchLiveModels(token, AbortSignal.timeout(30_000));
 
 const tmp = mkdtempSync(join(tmpdir(), "blablador-live-"));
+// Isolated env shared by every run: a temp HOME/XDG plus the inline plugin config, so stored
+// connections and global settings cannot mask a broken plugin.
+const env = {
+  ...process.env,
+  HOME: tmp,
+  XDG_CONFIG_HOME: join(tmp, ".config"),
+  XDG_DATA_HOME: join(tmp, ".local", "share"),
+  XDG_CACHE_HOME: join(tmp, ".cache"),
+  // Absolute path: relative plugin paths in inline config resolve against the (temp) config
+  // dir, not cwd. OpenCode also requires a plugin entry to be a directory, hence dist/.
+  OPENCODE_CONFIG_CONTENT: JSON.stringify({ plugins: [join(repo, "dist")] }),
+  OPENCODE_CONFIG_PROJECT_DISABLE: "1",
+  OPENCODE_DISABLE_CLAUDE_CODE: "1",
+  [TOKEN_ENV]: token,
+};
+const run = (args) => spawnSync(bin, args, { cwd: repo, encoding: "utf8", timeout: 180_000, env });
+
 try {
-  const listed = spawnSync(
-    bin,
-    ["models", "--standalone", "--print-logs"],
-    {
-      cwd: repo,
-      encoding: "utf8",
-      timeout: 180_000,
-      env: {
-        ...process.env,
-        HOME: tmp,
-        XDG_CONFIG_HOME: join(tmp, ".config"),
-        XDG_DATA_HOME: join(tmp, ".local", "share"),
-        XDG_CACHE_HOME: join(tmp, ".cache"),
-        // Absolute path: relative plugin paths in inline config resolve against the (temp) config
-        // dir, not cwd. OpenCode also requires a plugin entry to be a directory, hence dist/.
-        OPENCODE_CONFIG_CONTENT: JSON.stringify({ plugins: [join(repo, "dist")] }),
-        OPENCODE_CONFIG_PROJECT_DISABLE: "1",
-        OPENCODE_DISABLE_CLAUDE_CODE: "1",
-        [TOKEN_ENV]: token,
-      },
-    },
-  );
+  const listed = run(["models", "--standalone", "--print-logs"]);
   const output = `${listed.stdout ?? ""}\n${listed.stderr ?? ""}`;
 
   check("opencode models exits clean", listed.status === 0, `status=${listed.status}`);
@@ -91,11 +91,64 @@ try {
     if (extra.length) console.log(`      extra in opencode: ${extra.join(",")}`);
   }
 
-  // A token echoed into logs cannot be unsent; assert it never reaches stdout/stderr.
-  check("token not leaked in output", !output.includes(token));
+  // One real completion, with the effort variant spelled out: `#high` is accepted end-to-end only
+  // if the qwen map sends the word the gateway takes (a wrong family 400s, so status + answer prove it).
+  const completed = run(["run", "--standalone", "--print-logs", "-m", "blablador/alias-code#high", "Reply with exactly: OK"]);
+  const completedOut = `${completed.stdout ?? ""}\n${completed.stderr ?? ""}`;
+  check("completion exits clean", completed.status === 0, `status=${completed.status}`);
+  // stdout only: --print-logs puts server logs on stderr, where a line like "200 OK" would
+  // satisfy the regex with no answer ever arriving. The detail still shows both streams.
+  check("effort variant accepted end-to-end", /OK/.test(completed.stdout ?? ""), JSON.stringify(completedOut.slice(0, 80)));
+
+  // Image input through -f, no fixture: a 64x64 solid red PNG built on the fly (pi does the same).
+  const png = join(tmp, "red.png");
+  writeFileSync(png, png64x64Red());
+  const vision = run([
+    "run",
+    "--standalone",
+    "--print-logs",
+    "-m",
+    "blablador/alias-code",
+    "-f",
+    png,
+    "What is the dominant colour of this image? One word.",
+  ]);
+  const visionOut = `${vision.stdout ?? ""}\n${vision.stderr ?? ""}`;
+  check("image run exits clean", vision.status === 0, `status=${vision.status}`);
+  // stdout only: stderr log text like "redirect" must not read as a red detection.
+  check("image input (red detected)", /red/i.test(vision.stdout ?? ""), JSON.stringify(visionOut.slice(0, 80)));
+
+  // A token echoed into logs cannot be unsent; assert it reaches neither stream of any run.
+  check("token not leaked in output", ![output, completedOut, visionOut].some((s) => s.includes(token)));
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
 
 console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");
 process.exit(failed ? 1 : 0);
+
+// A 64x64 solid red PNG, so image support is tested without shipping a fixture. (Same builder as
+// pi's behaviour.mjs; kept local so this suite has no cross-package import.)
+function png64x64Red() {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const header = Buffer.alloc(4);
+    header.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(zlib.crc32(body) >>> 0);
+    return Buffer.concat([header, body, crc]);
+  };
+  const pixel = Buffer.from([0xff, 0, 0, 0xff]);
+  const row = Buffer.concat([Buffer.from([0]), ...Array.from({ length: 64 }, () => pixel)]);
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(64, 0);
+  header.writeUInt32BE(64, 4);
+  header[8] = 8; // bit depth
+  header[9] = 6; // RGBA
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", zlib.deflateSync(Buffer.concat(Array.from({ length: 64 }, () => row)))),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
