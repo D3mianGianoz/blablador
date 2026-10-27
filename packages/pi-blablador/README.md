@@ -13,9 +13,11 @@ alias set changes without notice and `/v1/models` only has the data at runtime.
 pi install npm:pi-blablador
 ```
 
-That works from 0.2.0 on, once it is published. Until then, or if you have GitHub access and not npm,
-the repo itself is the source: `pi install git:github.com/D3mianGianoz/pi-blablador`. Either way,
-then `/reload`: `pi --list-models blablador` should list 21 chat models.
+That works from 0.2.0 on, once it is published. Development moved to the
+[blablador monorepo](https://github.com/D3mianGianoz/blablador/tree/main/packages/pi-blablador);
+until the npm publish, the [standalone repo](https://github.com/D3mianGianoz/pi-blablador) is a
+frozen snapshot you can install: `pi install git:github.com/D3mianGianoz/pi-blablador`. Either
+way, then `/reload`: `pi --list-models blablador` should list 21 chat models.
 
 ## Auth
 
@@ -103,7 +105,7 @@ and a partial name runs one: `npm run test:live overflow`. `npm test` needs no t
 it pins the pi-side mapping (picker names, the effort map under pi's level names, the offline catalog
 shape) plus the one spawn behaviour that cannot be waited out live: `pi` ignoring the interrupt. The
 shared rules (family patterns, effort vocabularies, live merge, token trimming) are pinned by
-[blablador-core](https://github.com/D3mianGianoz/blablador-core), the catalog package this provider
+[blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core), the catalog package this provider
 depends on; its own live contract test (`npm run test:live` there) is the check that runs straight
 against `/v1/models`. CI runs the offline suites on every push, and a weekly job runs the live ones
 when the token secret is set. Before a release, `npm run test:all` runs both halves. Last full live
@@ -158,11 +160,13 @@ thinking level, it has an unfamiliar effort vocabulary: add a family pattern to 
 `EFFORT` in blablador-core — there is no runtime detection.
 
 **Shared with OpenCode.** The catalog list, family/effort maps, live `/v1/models` merge and token
-trimming live in [blablador-core](https://github.com/D3mianGianoz/blablador-core); `blablador.ts` is
-the thin pi adapter over it (refresh TTL, `force`/`allowNetwork`, last-good retention, pi's `off`
-level name). Change the rules there, never here — opencode-blablador reads the same rules and must
-not drift. Publish order when they change: blablador-core first, then this package. To develop
-against an unpublished core checkout, `ln -sfn ../blablador-core node_modules/blablador-core`.
+trimming live in
+[blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core);
+`blablador.ts` is the thin pi adapter over it (refresh TTL, `force`/`allowNetwork`, last-good
+retention, pi's `off` level name). Change the rules there, never here — opencode-blablador reads
+the same rules and must not drift. Both packages live in this monorepo, so a root `npm install`
+links the core (no symlinks); publish order when the rules change: blablador-core first, then
+this package, pins bumped in the same commit.
 
 **Publishing.** `npm publish` runs `prepublishOnly` — typecheck plus `npm test` — and refuses to ship
 on a failure. It ships `blablador-core` as a real dependency, so publish the core first. CI runs the

@@ -14,7 +14,8 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/D3mianGianoz/opencode-blablador.git"
+    "url": "git+https://github.com/D3mianGianoz/blablador.git",
+    "directory": "packages/opencode-blablador"
   },
   "files": [
     "dist",

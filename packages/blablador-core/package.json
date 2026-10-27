@@ -34,7 +34,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/D3mianGianoz/blablador-core.git"
+    "url": "git+https://github.com/D3mianGianoz/blablador.git",
+    "directory": "packages/blablador-core"
   },
-  "homepage": "https://github.com/D3mianGianoz/blablador-core#readme"
+  "homepage": "https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core#readme"
 }
