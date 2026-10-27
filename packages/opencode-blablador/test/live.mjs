@@ -91,15 +91,14 @@ try {
     if (extra.length) console.log(`      extra in opencode: ${extra.join(",")}`);
   }
 
-  // A token echoed into logs cannot be unsent; assert it never reaches stdout/stderr.
-  check("token not leaked in output", !output.includes(token));
-
   // One real completion, with the effort variant spelled out: `#high` is accepted end-to-end only
   // if the qwen map sends the word the gateway takes (a wrong family 400s, so status + answer prove it).
   const completed = run(["run", "--standalone", "--print-logs", "-m", "blablador/alias-code#high", "Reply with exactly: OK"]);
   const completedOut = `${completed.stdout ?? ""}\n${completed.stderr ?? ""}`;
   check("completion exits clean", completed.status === 0, `status=${completed.status}`);
-  check("effort variant accepted end-to-end", /OK/.test(completedOut), JSON.stringify(completedOut.slice(0, 80)));
+  // stdout only: --print-logs puts server logs on stderr, where a line like "200 OK" would
+  // satisfy the regex with no answer ever arriving. The detail still shows both streams.
+  check("effort variant accepted end-to-end", /OK/.test(completed.stdout ?? ""), JSON.stringify(completedOut.slice(0, 80)));
 
   // Image input through -f, no fixture: a 64x64 solid red PNG built on the fly (pi does the same).
   const png = join(tmp, "red.png");
@@ -116,7 +115,11 @@ try {
   ]);
   const visionOut = `${vision.stdout ?? ""}\n${vision.stderr ?? ""}`;
   check("image run exits clean", vision.status === 0, `status=${vision.status}`);
-  check("image input (red detected)", /red/i.test(visionOut), JSON.stringify(visionOut.slice(0, 80)));
+  // stdout only: stderr log text like "redirect" must not read as a red detection.
+  check("image input (red detected)", /red/i.test(vision.stdout ?? ""), JSON.stringify(visionOut.slice(0, 80)));
+
+  // A token echoed into logs cannot be unsent; assert it reaches neither stream of any run.
+  check("token not leaked in output", ![output, completedOut, visionOut].some((s) => s.includes(token)));
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
