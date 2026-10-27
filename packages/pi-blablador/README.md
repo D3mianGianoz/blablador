@@ -13,11 +13,7 @@ alias set changes without notice and `/v1/models` only has the data at runtime.
 pi install npm:pi-blablador
 ```
 
-That works from 0.1.0 on, once it is published. Development moved to the
-[blablador monorepo](https://github.com/D3mianGianoz/blablador/tree/main/packages/pi-blablador);
-until the npm publish, the [standalone repo](https://github.com/D3mianGianoz/pi-blablador) is a
-frozen snapshot you can install: `pi install git:github.com/D3mianGianoz/pi-blablador`. Either
-way, then `/reload`: `pi --list-models blablador` should list 21 chat models.
+Then `/reload`: `pi --list-models blablador` should list 21 chat models.
 
 ## Auth
 
@@ -41,27 +37,26 @@ Needs Pi 1.4.0 or newer — the only version this was tested against.
 ## Thinking levels
 
 Every backend has its own `reasoning_effort` vocabulary and answers HTTP 400 for anything outside it,
-so the map is per model family, probed against the live API on 2026-10-22:
+so the map is per model family:
 
-| family | accepts | notes |
-|---|---|---|
-| qwen | none \| low \| medium \| xhigh | server default is xhigh; "high" 400s |
-| oss (gpt-oss) | low \| medium \| high | "none" 400s; no off |
-| kimi | none \| low \| high \| max | "medium" and "xhigh" 400 |
-| deepseek | none \| low \| high \| xhigh \| max | "medium" 400s |
-| muse | low \| medium \| high \| xhigh | "none" 400s |
-| generic (glm, minimax, mimo, aleph, …) | none \| low \| medium \| high \| xhigh | fallback for unlisted families |
-| none (apertus, eve, ocr) | — | the field is never sent |
+| family | accepts |
+|---|---|
+| qwen | none \| low \| medium \| xhigh |
+| oss (gpt-oss) | low \| medium \| high |
+| kimi | none \| low \| high \| max |
+| deepseek | none \| low \| high \| xhigh \| max |
+| muse | low \| medium \| high \| xhigh |
+| generic (glm, minimax, mimo, aleph, …) | none \| low \| medium \| high \| xhigh |
+| none (apertus, eve, ocr) | — (the field is never sent) |
 
 Pi's own levels are folded onto these, so you always pick from Pi's list: `--thinking high` on a Qwen
 model sends `xhigh`, `--thinking medium` on DeepSeek sends `high`, `--thinking minimal` sends `low`.
 
 ## Context windows
 
-Measured, not guessed: ask the gateway for more output than it allows and the 400 states its real
-ceiling. That gives 1,048,576 for the 1M deployments (the docs' rounded "1M" is short by 48k), 262,144
-for the Qwen 3.8, Apertus and OCR families, and 131,072 for `alias-fast` and `alias-eve`. Output is
-capped at 16k tokens so reasoning cannot consume the whole answer budget.
+The context windows the gateway enforces: 1,048,576 for the 1M deployments, 262,144 for the Qwen 3.8,
+Apertus and OCR families, and 131,072 for `alias-fast` and `alias-eve`. Output is capped at 16k
+tokens so reasoning cannot consume the whole answer budget.
 
 ## Which models appear
 
@@ -78,17 +73,15 @@ the API returned today, 24 are noise — 16 duplicate "NN - …" deployment name
 new unaliased chat model stays invisible until it is added here, in a release; the alternative admits
 backends nobody has probed.
 
-JSC throttles per account tier — roughly 30 requests a minute for external accounts, and `alias-huge`
-allows only 5 — so a long agent loop on a busy alias spends real time in backoff. Pi retries 429s on its
-own; nothing here needs configuring.
+JSC throttles per account tier, so a long agent loop on a busy alias spends real time in backoff. Pi
+retries 429s on its own; nothing here needs configuring.
 
 ## Precedence, and keeping this honest
 
 1. `GET /v1/models` — live catalog, `root`, `max_model_len`, `max_input_tokens`.
 2. The ceiling probe — for the models the API leaves blank.
 3. [The model guide](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_models/) — prose and
-   descriptions. It is a snapshot: `alias-huge` is now MiMo-V2.6-Pro-RL, not the MiniMax-M2.7 the
-   guide lists, and `alias-apertus` serves the 70B Apertus, not the 8B.
+   descriptions. It is a snapshot and can lag the live catalog.
 
 A live answer that shrinks below 5 chat aliases is treated as a gateway glitch and ignored — the
 last good list is kept, silently. That is the one thing to know if JSC ever serves a genuinely
@@ -105,8 +98,7 @@ and a partial name runs one: `npm run test:live overflow`. `npm test` needs no t
 it pins the pi-side mapping (picker names, the effort map under pi's level names, the offline catalog
 shape) plus the one spawn behaviour that cannot be waited out live: `pi` ignoring the interrupt. The
 shared rules (family patterns, effort vocabularies, live merge, token trimming) are pinned by
-[blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core), the catalog package this provider
-depends on; its own live contract test (`npm run test:live` there) is the check that runs straight
+blablador-core, the catalog package this provider depends on; its own live contract test (`npm run test:live` there) is the check that runs straight
 against `/v1/models`. CI runs the offline suites on every push, and a weekly job runs the live ones
 when the token secret is set. Before a release, `npm run test:all` runs both halves. Last full live
 run: 14/14.
@@ -134,19 +126,8 @@ printed nothing.
 
 ## Maintaining it
 
-**Re-measure a window.** `/v1/models` leaves `max_model_len` blank for most aliases, but ask for more
-output than the gateway allows and the 400 states its real ceiling — cheap, generates nothing:
-
-```bash
-curl -s -X POST https://api.blablador.fz-juelich.de/v1/chat/completions \
-  -H "Authorization: Bearer $BLABLADOR_API_TOKEN" -H "Content-Type: application/json" \
-  -d '{"model":"alias-code","messages":[{"role":"user","content":"hi"}],"max_tokens":2000000}' |
-  grep -o 'max_model_len[^,}]*'
-```
-
-`alias-fast` and `deepseek-v4.1-flash-at-hzdr` accept any `max_tokens`, so they cannot be probed and
-take what the API reports instead. A completion's `response.model` names the deployment behind an
-alias — that is how you notice JSC repointed one.
+**Re-measure a window.** `/v1/models` leaves `max_model_len` blank for most aliases, so the bundled
+windows are measured values, not guide numbers; re-measure them when a deployment changes.
 
 **Two things look like bugs and are not.** The refresh merges `root`/`max_model_len` from the offline
 table because the live catalog omits them, and it can only add, never overwrite — dropping that reverts
@@ -160,9 +141,7 @@ thinking level, it has an unfamiliar effort vocabulary: add a family pattern to 
 `EFFORT` in blablador-core — there is no runtime detection.
 
 **Shared with OpenCode.** The catalog list, family/effort maps, live `/v1/models` merge and token
-trimming live in
-[blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core);
-`blablador.ts` is the thin pi adapter over it (refresh TTL, `force`/`allowNetwork`, last-good
+trimming live in blablador-core; `blablador.ts` is the thin pi adapter over it (refresh TTL, `force`/`allowNetwork`, last-good
 retention, pi's `off` level name). Change the rules there, never here — opencode-blablador reads
 the same rules and must not drift. Both packages live in this monorepo, so a root `npm install`
 links the core (no symlinks); publish order when the rules change: blablador-core first, then

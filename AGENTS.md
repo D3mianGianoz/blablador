@@ -68,10 +68,31 @@ makes that drift harder to cause; it does not make the rule optional.
 - The real output ceiling is 16,384 (`MAX_OUTPUT`); larger requests 400. `outputCap` shrinks the
   cap for windows smaller than the ceiling so the prompt keeps room. Do not "simplify" it back
   to a constant.
-- Windows and roots in `FALLBACK_MODELS` were measured against the gateway (pi-blablador README
-  has the probe trick), never copied from the guide — the guide is unverified against the live
-  gateway. `alias-huge` was confirmed served live on 2026-10-27 (an older note claiming the
-  opposite was wrong).
+- Windows and roots in `FALLBACK_MODELS` were measured against the gateway (probe trick below),
+  never copied from the guide — the guide is unverified against the live gateway. `alias-huge` was
+  confirmed served live on 2026-10-27 (an older note claiming the opposite was wrong).
+
+## Measured notes — private, for the JSC conversation
+
+The 0.1.0 READMEs were trimmed of these before publish; restore them to the READMEs when the repo
+goes public (post-conversation). These are facts about the gateway, not about the packages:
+
+- Window probe: ask for more output than the gateway allows; the 400 body states the real ceiling.
+  `POST /v1/chat/completions` with a tiny message and `max_tokens` above the ceiling, read
+  `max_model_len` from the error. The 1M deployments are 1,048,576 — the guide's rounded "1M" is
+  short by 48k. `alias-fast` and `deepseek-v4.1-flash-at-hzdr` accept any `max_tokens` and cannot
+  be probed this way. A completion's `response.model` names the deployment behind an alias — that
+  is how you notice a repoint.
+- The guide lags the live catalog: `alias-huge` serves MiMo-V2.6-Pro-RL, not the MiniMax-M2.7 it
+  lists; `alias-apertus` serves the 70B Apertus, not the 8B. Its OpenCode example uses a 98,304
+  cap on every model and 32,768 output tokens (over the gateway's 16,384 limit).
+- Throttling per account tier: roughly 30 requests a minute for external accounts; `alias-huge`
+  allows only 5.
+- Effort probe (2026-10-22), per family — which words 400: qwen "high" (server default xhigh),
+  gpt-oss "none" (no off level), kimi "medium"/"xhigh", deepseek "medium", muse "none".
+- Bad-token detail behind "varies by edge-cache state": the edge cache keys on the Authorization
+  header and has served HTTP 200 (full catalog, even completions) for garbage tokens while 401-ing
+  other strings.
 
 ## Editing rules
 
@@ -89,13 +110,18 @@ makes that drift harder to cause; it does not make the rule optional.
 
 ## Known open bits
 
-- Nothing is on the npm registry yet: `blablador-core@0.1.0`, `pi-blablador@0.1.0` and
-  `opencode-blablador@0.1.0` live only here. The first publish (core → hosts, `npm publish -w`)
-  is what unblocks `pi install npm:` and the OpenCode plugin install; until then, installs use
-  the frozen standalone pi repo or local paths.
-- The standalone `D3mianGianoz/pi-blablador` GitHub repo was the source until the monorepo
-  import (`175a159`, from its `1a191a6`); it was 1 commit ahead of its origin when imported —
-  push or consciously discard before archiving it. `opencode-blablador` never had a GitHub repo.
+- First publish pending: `blablador-core@0.1.0`, `pi-blablador@0.1.0` and `opencode-blablador@0.1.0`
+  ship in the order core → hosts (`npm publish -w`), unblocking `pi install npm:pi-blablador` and
+  the OpenCode plugin install. The `repository`/`homepage` fields were dropped from the three
+  `package.json`s for 0.1.0 because this repo is private (the links 404 for npm visitors) — re-add
+  them, and restore the trimmed README prose (see "Measured notes"), in the bump that lands with
+  the public flip.
+- This repo is deliberately private until the measured gateway findings are cleared in the
+  conversation with JSC, then flip public. The git history carries the work email in the older
+  commits — decide clean-repo (rename + fresh first push at the same URL) vs accept when the flip
+  happens. The standalone `D3mianGianoz/pi-blablador` GitHub repo is still public and stale (the
+  source until the monorepo import, `175a159` from its `1a191a6`, which was 1 commit ahead of its
+  origin) — retire it when the flip happens. `opencode-blablador` never had a GitHub repo.
 - The opencode live job pins the CLI from GitHub releases (`v2.2.0`) — `opencode-ai` on npm tops
   out at the 1.19.x line. Bump the pin alongside `@opencode/plugin` when it drifts.
 - Nothing else is waiting on a clever idea; if you find one, it probably belongs in a host.
