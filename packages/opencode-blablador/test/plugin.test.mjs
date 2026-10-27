@@ -1,0 +1,394 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import plugin from "../dist/index.js";
+import { BASE_URL, FALLBACK_MODELS, MAX_OUTPUT, MIN_CATALOG } from "../dist/catalog.js";
+
+const TOKEN_ENV = "BLABLADOR_API_TOKEN";
+
+// Minimal stand-in for ctx.event: the plugin subscribes to watch for credential switches, and
+// publish() lets a test deliver events. subscribe() ends when the signal aborts (plugin teardown).
+function eventBus() {
+  const pending = [];
+  const waiters = [];
+  return {
+    publish(event) {
+      const settle = waiters.shift();
+      if (settle) settle(event);
+      else pending.push(event);
+    },
+    async *subscribe(options = {}) {
+      const signal = options.signal;
+      for (;;) {
+        if (signal?.aborted) return;
+        if (pending.length > 0) {
+          yield pending.shift();
+          continue;
+        }
+        const next = await new Promise((resolve) => {
+          const settle = (value) => {
+            signal?.removeEventListener("abort", onAbort);
+            resolve(value);
+          };
+          const onAbort = () => settle(undefined);
+          waiters.push(settle);
+          signal?.addEventListener("abort", onAbort, { once: true });
+        });
+        if (next === undefined) return;
+        yield next;
+      }
+    },
+  };
+}
+
+// Yields to the event loop until `done()` or fails; used to await fire-and-forget watcher work.
+async function until(done, message) {
+  for (let i = 0; i < 100 && !done(); i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.ok(done(), message);
+}
+
+function healthyPayload(ids) {
+  return JSON.stringify({ data: ids.map((id) => ({ id })) });
+}
+
+function harness(options = {}) {
+  const previousToken = process.env[TOKEN_ENV];
+  if (options.token === undefined) delete process.env[TOKEN_ENV];
+  else process.env[TOKEN_ENV] = options.token;
+
+  const integrations = new Map();
+  const methods = [];
+  const providers = new Map();
+  const hooks = [];
+  const disposals = [];
+  const providerTransforms = [];
+  let reloads = 0;
+
+  // Mutable so a test can change the active connection mid-test, like /connect does.
+  const state = {
+    connection: options.connection,
+    credential: options.credential,
+  };
+
+  const integrationEditor = {
+    list: () => [...integrations.values()],
+    get: (id) => integrations.get(id),
+    update: (id, update) => {
+      const integration = integrations.get(id) ?? { id, name: id };
+      update(integration);
+      integrations.set(id, integration);
+    },
+    remove: (id) => integrations.delete(id),
+    method: {
+      list: (id) =>
+        methods.filter((entry) => entry.integrationID === id).map((entry) => entry.method),
+      update: (registration) => methods.push(registration),
+      remove: () => {},
+    },
+  };
+
+  const providerEditor = {
+    list: () => [...providers.values()],
+    get: (id) => providers.get(id),
+    add: ({ info, models }) =>
+      providers.set(info.id, {
+        provider: info,
+        models: new Map(models.map((model) => [model.id, model])),
+      }),
+    update: (id, update) => {
+      const record = providers.get(id);
+      if (record) update(record.provider);
+    },
+    remove: (id) => providers.delete(id),
+    models: {
+      set: (providerID, models) => {
+        const record = providers.get(providerID);
+        if (record) record.models = new Map(models.map((model) => [model.id, model]));
+      },
+      update: () => {},
+      remove: () => {},
+    },
+  };
+
+  const ctx = {
+    integration: {
+      transform: async (callback) => {
+        callback(integrationEditor);
+        return { dispose: async () => {} };
+      },
+      connection: {
+        active: async () => state.connection,
+        resolve: async () => state.credential,
+      },
+    },
+    provider: {
+      transform: async (callback) => {
+        providerTransforms.push(callback);
+        callback(providerEditor);
+        return { dispose: async () => {} };
+      },
+      reload: async () => {
+        reloads += 1;
+        for (const callback of providerTransforms) callback(providerEditor);
+      },
+    },
+    session: {
+      hook: async (name, callback, hookOptions) => {
+        hooks.push({ name, callback, options: hookOptions });
+        const registration = { dispose: async () => {} };
+        disposals.push(registration);
+        return registration;
+      },
+    },
+    event: eventBus(),
+  };
+
+  return {
+    ctx,
+    state,
+    integrations,
+    methods,
+    providers,
+    hooks,
+    disposals,
+    reloads: () => reloads,
+    restore: () => {
+      if (previousToken === undefined) delete process.env[TOKEN_ENV];
+      else process.env[TOKEN_ENV] = previousToken;
+    },
+  };
+}
+
+test("registers the integration, provider, models, and hooks", async (t) => {
+  const h = harness();
+  t.after(h.restore);
+
+  const cleanup = await plugin.setup(h.ctx);
+  assert.equal(typeof cleanup, "function");
+
+  const integration = h.integrations.get("blablador");
+  assert.ok(integration);
+  assert.equal(integration.name, "Blablador");
+
+  const envMethod = h.methods.find((entry) => entry.method.type === "env");
+  assert.deepEqual(envMethod?.method.names, [TOKEN_ENV]);
+  assert.ok(h.methods.some((entry) => entry.method.type === "key"));
+
+  const record = h.providers.get("blablador");
+  assert.ok(record);
+  assert.equal(record.provider.name, "Blablador");
+  assert.equal(record.provider.activation, "auto");
+  assert.equal(record.provider.package, "@opencode/ai/providers/openai-compatible");
+  assert.equal(record.provider.settings.baseURL, BASE_URL);
+  assert.equal(record.provider.integrationID, "blablador");
+  assert.equal(record.models.size, FALLBACK_MODELS.length);
+
+  const huge = record.models.get("alias-huge");
+  assert.equal(huge.limit.context, 1_048_576);
+  assert.equal(huge.limit.output, MAX_OUTPUT);
+
+  assert.equal(record.models.get("alias-fast").name, "openai/gpt-oss-120b");
+  assert.deepEqual([...record.models.get("alias-code").capabilities.input], ["text", "image"]);
+  assert.deepEqual([...record.models.get("alias-fast").capabilities.input], ["text"]);
+  assert.deepEqual(record.models.get("alias-apertus").variants, []);
+
+  const qwenHigh = record.models
+    .get("alias-code")
+    .variants.find((variant) => variant.id === "high");
+  assert.equal(qwenHigh.settings.reasoningEffort, "xhigh");
+  const ossHigh = record.models
+    .get("alias-fast")
+    .variants.find((variant) => variant.id === "xhigh");
+  assert.equal(ossHigh.settings.reasoningEffort, "high");
+
+  assert.deepEqual(
+    h.hooks.map((hook) => hook.name),
+    ["context", "compaction", "generate", "title", "http.request"],
+  );
+  for (const hook of h.hooks) assert.equal(hook.options.providerID, "blablador");
+
+  await cleanup();
+  assert.equal(h.disposals.length, 5);
+});
+
+test("maps explicit reasoning options and strips them for non-reasoning models", async (t) => {
+  const h = harness();
+  t.after(h.restore);
+  await plugin.setup(h.ctx);
+
+  const context = h.hooks.find((hook) => hook.name === "context").callback;
+  const request = (id, options) => ({ model: { id, providerID: "blablador" }, options });
+
+  const qwen = request("alias-code", { maxTokens: 256, reasoningEffort: "high" });
+  context(qwen);
+  assert.deepEqual(qwen.options, { maxTokens: 256, reasoningEffort: "xhigh" });
+
+  const oss = request("alias-fast", { reasoning_effort: "xhigh" });
+  context(oss);
+  assert.deepEqual(oss.options, { reasoningEffort: "high" });
+
+  const apertus = request("alias-apertus", {
+    maxTokens: 8,
+    reasoningEffort: "high",
+    reasoning_effort: "high",
+  });
+  context(apertus);
+  assert.deepEqual(apertus.options, { maxTokens: 8 });
+
+  const unknown = request("alias-code", { reasoningEffort: "turbo" });
+  context(unknown);
+  assert.deepEqual(unknown.options, { reasoningEffort: "low" });
+
+  const untouched = request("alias-code", {});
+  context(untouched);
+  assert.deepEqual(untouched.options, {});
+});
+
+test("uses the live catalog when discovery succeeds", async (t) => {
+  const h = harness({ token: "live-token" });
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    h.restore();
+  });
+
+  let seen;
+  globalThis.fetch = async (url, init) => {
+    seen = { url: String(url), init };
+    return new Response(
+      JSON.stringify({
+        data: [
+          { id: "alias-code" },
+          { id: "alias-fast", max_model_len: 32_768 },
+          { id: "alias-huge" },
+          { id: "alias-new", root: "Qwen/Qwen3.8-27B-FP8", max_model_len: 65_536 },
+          { id: "Swift-Qwen3.8-27b" },
+          { id: "embed-hidden" },
+        ],
+      }),
+      { status: 200 },
+    );
+  };
+
+  await plugin.setup(h.ctx);
+
+  assert.equal(seen.url, `${BASE_URL}/models`);
+  assert.equal(seen.init.headers.authorization, "Bearer live-token");
+
+  const record = h.providers.get("blablador");
+  assert.equal(record.models.size, 5);
+  assert.equal(record.models.get("alias-code").limit.context, 262_144);
+  assert.equal(record.models.get("alias-fast").limit.context, 32_768);
+  assert.equal(record.models.get("alias-huge").limit.context, 1_048_576);
+  assert.equal(
+    record.models.get("alias-new").name,
+    "Qwen/Qwen3.8-27B-FP8 (alias-new)",
+  );
+});
+
+test("a stored /connect key wins over the env var and is trimmed", async (t) => {
+  const h = harness({
+    token: "env-token",
+    connection: { type: "key", integrationID: "blablador" },
+    credential: { type: "key", key: "  stored-token\n" },
+  });
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    h.restore();
+  });
+
+  let authorization;
+  globalThis.fetch = async (_url, init) => {
+    authorization = init.headers.authorization;
+    return new Response(healthyPayload(Array.from({ length: MIN_CATALOG }, (_, i) => `alias-live-${i}`)), {
+      status: 200,
+    });
+  };
+
+  await plugin.setup(h.ctx);
+
+  // A pasted key with whitespace must not go to the wire as-is: the gateway 401s on it.
+  assert.equal(authorization, "Bearer stored-token");
+});
+
+test("falls back to the bundled catalog when discovery fails", async (t) => {
+  const h = harness({ token: "bad-token" });
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  const warnings = [];
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+    h.restore();
+  });
+
+  globalThis.fetch = async () => {
+    throw new Error("network down");
+  };
+  console.warn = (...args) => warnings.push(args.join(" "));
+
+  await plugin.setup(h.ctx);
+
+  assert.equal(h.providers.get("blablador").models.size, FALLBACK_MODELS.length);
+  assert.match(warnings[0], /network down/);
+  // The token never appears in a warning: a leaked secret in logs cannot be unsent.
+  assert.equal(warnings.join(" ").includes("bad-token"), false);
+});
+
+test("trims the Authorization header on inference requests", async (t) => {
+  const h = harness();
+  t.after(h.restore);
+  await plugin.setup(h.ctx);
+
+  const httpHook = h.hooks.find((hook) => hook.name === "http.request").callback;
+
+  const padded = { request: { headers: new Headers({ authorization: "Bearer   secret-padded  " }) } };
+  httpHook(padded);
+  assert.equal(padded.request.headers.get("authorization"), "Bearer secret-padded");
+
+  const clean = { request: { headers: new Headers({ authorization: "Bearer clean" }) } };
+  httpHook(clean);
+  assert.equal(clean.request.headers.get("authorization"), "Bearer clean");
+
+  const foreign = { request: { headers: new Headers({ authorization: "Token abc" }) } };
+  httpHook(foreign);
+  assert.equal(foreign.request.headers.get("authorization"), "Token abc");
+});
+
+test("credential switch re-discovers and reloads the provider", async (t) => {
+  const h = harness({
+    connection: { type: "key", integrationID: "blablador" },
+    credential: { type: "key", key: "first-key" },
+  });
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    h.restore();
+  });
+
+  globalThis.fetch = async (_url, init) => {
+    if (init.headers.authorization === "Bearer second-key") {
+      return new Response(
+        healthyPayload(["alias-code", "alias-fast", "alias-huge", "alias-just-appeared", "Swift-Qwen3.8-27b"]),
+        { status: 200 },
+      );
+    }
+    return new Response(healthyPayload(Array.from({ length: MIN_CATALOG }, (_, i) => `alias-live-${i}`)), {
+      status: 200,
+    });
+  };
+
+  await plugin.setup(h.ctx);
+  assert.equal(h.providers.get("blablador").models.has("alias-just-appeared"), false);
+
+  // Another integration's credential switch must not trigger a blablador reload.
+  h.ctx.event.publish({ type: "credential.switched", data: { integrationID: "other" } });
+  h.state.credential = { type: "key", key: "second-key" };
+  h.ctx.event.publish({ type: "credential.switched", data: { integrationID: "blablador" } });
+
+  await until(() => h.reloads() > 0, "the watcher reloaded the provider");
+  const record = h.providers.get("blablador");
+  assert.equal(record.models.has("alias-just-appeared"), true, "the new catalog is published");
+});

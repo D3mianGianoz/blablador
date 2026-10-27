@@ -1,0 +1,51 @@
+/**
+ * OpenCode adapter over blablador-core.
+ *
+ * The catalog, family/effort maps, live merge, token normalization and output cap all live in the
+ * shared core so pi-blablador and this plugin cannot drift. This file re-exports that surface and
+ * adds the only OpenCode-specific piece: turning a model's effort map into `variants`.
+ */
+
+export {
+  BASE_URL,
+  DEFAULT_CONTEXT,
+  EFFORT,
+  EXTRA_CHAT,
+  FALLBACK_MODELS,
+  MAX_OUTPUT,
+  MIN_CATALOG,
+  NOT_CHAT,
+  TOKEN_ENV,
+  VISION,
+  displayName,
+  familyOf,
+  fetchLiveModels,
+  mergeLiveModels,
+  outputCap,
+  resolveToken,
+  type CatalogModel,
+  type EffortMap,
+  type Level,
+  type RemoteModel,
+} from "blablador-core";
+
+import { EFFORT, familyOf, type CatalogModel, type Level, type EffortMap } from "blablador-core";
+
+export interface ModelVariant {
+  readonly id: Level;
+  readonly reasoningEffort: string;
+}
+
+/**
+ * OpenCode variants for a model. IDs are the user-facing levels; settings carry the value the
+ * family's backend accepts, which the native OpenAI-compatible driver lowers to `reasoning_effort`.
+ * A family with no reasoning (`EFFORT[family] === null`) advertises no variants.
+ */
+export function variantsFor(model: Pick<CatalogModel, "id" | "root">): ModelVariant[] {
+  const effort: EffortMap | null | undefined = EFFORT[familyOf(model.id, model.root)];
+  if (!effort) return [];
+  return (Object.entries(effort) as Array<[Level, string]>).map(([id, reasoningEffort]) => ({
+    id,
+    reasoningEffort,
+  }));
+}

@@ -1,0 +1,152 @@
+# opencode-blablador
+
+Blablador provider for [OpenCode](https://opencode.ai) v2. It registers the Helmholtz / JSC
+Blablador gateway with the models, context ceilings, and reasoning levels the service actually
+supports.
+
+- **All chat aliases**, with a verified 21-model fallback catalog and live `/v1/models` discovery.
+- **Measured context windows**: 1,048,576 / 262,144 / 131,072 tokens instead of a blanket 98k cap.
+- **16,384-token output ceiling**, matching the gateway limit that otherwise causes HTTP 400s.
+- **Per-family reasoning variants** that translate OpenCode's levels into each backend's
+  `reasoning_effort` vocabulary.
+- **Env or `/connect` authentication**, with no plaintext token in the config file.
+- Uses OpenCode's native `@opencode/ai/providers/openai-compatible` driver for streaming and tools.
+
+## Requirements
+
+- OpenCode v2 with `@opencode/plugin` 2.1.4 or newer.
+- Node.js 22 or newer.
+
+## Install
+
+```bash
+opencode plugin add opencode-blablador
+```
+
+Or add it to `opencode.jsonc`:
+
+```jsonc
+{
+  "plugins": ["opencode-blablador"]
+}
+```
+
+## Authenticate
+
+Either store a token through OpenCode:
+
+```text
+/connect -> Blablador -> API key
+```
+
+Or export it before starting OpenCode:
+
+```bash
+export BLABLADOR_API_TOKEN="your-jsc-blablador-token"
+```
+
+The provider is `auto`-activated: it appears once OpenCode can see an env or `/connect`
+connection. Discovery and requests use the stored `/connect` key when one exists and the env var
+otherwise; keys are trimmed, because a pasted token with surrounding whitespace is what the gateway
+401s on. On first load the plugin queries `/v1/models` with that credential. If discovery fails or
+returns fewer than five chat models, the bundled catalog is used and a warning is logged. Switching
+the credential with `/connect` re-runs discovery without a restart.
+
+## Use
+
+Select **Blablador** in the model picker. Models that reason expose variants such as `low`,
+`medium`, `high`, and `xhigh`. Picking no variant leaves the field unset, so the backend default
+applies.
+
+The output cap is 16,384 tokens, including reasoning tokens.
+
+## Context ceilings
+
+These numbers were measured against the gateway, not copied from the guide.
+
+| Context | Models |
+| --- | --- |
+| **1,048,576** | `alias-huge`, `alias-kimi-k3-1m`, `alias-glm-5.3-flash`, `alias-deepseek-v41-flash-booster`, `alias-mimo-v2.6-flash`, `alias-mimo-v2.6-pro`, `alias-muse-spark`, `deepseek-v4.1-flash-at-hzdr` |
+| **262,144** | `alias-code`, `alias-large`, `alias-qwen3.8-27b`, `alias-qwen3.8-flash-next`, `alias-qwen38-27b`, `alias-qwen38-quick`, `alias-aleph-kolibri-1`, `alias-apertus`, `alias-apertus-70b`, `alias-ocr`, `Swift-Qwen3.8-27b` |
+| **131,072** | `alias-fast`, `alias-eve` |
+
+## Reasoning levels
+
+Blablador backends accept different `reasoning_effort` values. Sending a value a backend does not
+know returns HTTP 400, so the plugin maps OpenCode's levels per family:
+
+| Family | Models | Backend vocabulary |
+| --- | --- | --- |
+| Qwen | `alias-code`, `alias-large`, `alias-qwen*`, `Swift-Qwen3.8-27b` | `none`, `low`, `medium`, `xhigh` |
+| gpt-oss | `alias-fast` | `low`, `medium`, `high` |
+| Kimi | `alias-kimi-k3-1m` | `none`, `low`, `high`, `max` |
+| DeepSeek | `alias-deepseek-*`, `deepseek-v4.1-flash-at-hzdr` | `none`, `low`, `high`, `xhigh`, `max` |
+| Muse | `alias-muse-spark` | `low`, `medium`, `high`, `xhigh` |
+| Generic | unlisted aliases | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
+| None | Apertus, Eve, OCR | the field is never sent |
+
+The mapping preserves intent where definitions differ: `high` becomes `xhigh` on Qwen, while
+`xhigh` and `max` clamp to `high` on gpt-oss.
+
+If JSC adds a family with its own vocabulary, add a pattern to `FAMILY` and an entry to `EFFORT`
+in [blablador-core](https://github.com/D3mianGianoz/blablador-core), the shared catalog this
+plugin depends on; until then it uses the generic map.
+
+## Live catalog
+
+`GET /v1/models` carries no capability metadata and JSC says aliases come and go without notice.
+At startup the plugin:
+
+1. Keeps `alias-*` chat models plus the two verified unaliased chat models.
+2. Drops embeddings, rerankers, image/video/voice endpoints, and other non-chat models.
+3. Fills missing roots and context windows from the bundled catalog.
+4. Replaces the fallback list only if at least five chat models remain.
+
+Discovery runs at startup and again whenever the Blablador credential changes. The output cap
+shrinks below 16,384 for any model whose live window is smaller than the gateway ceiling, so the
+prompt always keeps room inside the window.
+
+## Differences from JSC's OpenCode guide
+
+| JSC guide | opencode-blablador |
+| --- | --- |
+| 3 hardcoded models | All current aliases, plus live discovery |
+| 98,304-token cap on every model | Measured 1M / 262k / 131k ceilings |
+| 32,768 output tokens (over the gateway limit) | 16,384, matching the gateway |
+| Plaintext API key in JSON | `BLABLADOR_API_TOKEN` or `/connect` |
+| No reasoning control | Per-family variants and request sanitization |
+
+## Limitations
+
+- The live catalog is fetched at startup, not on every model-picker open.
+- Vision support is a fixed allowlist because `/v1/models` does not report modalities.
+- Blablador returns no prompt-cache accounting, so the plugin does not configure caching.
+- Blablador is a shared research service; rate limits and alias availability are controlled by JSC.
+
+## Development
+
+The catalog rules (fallback list, family/effort maps, live merge, token trimming) live in
+[blablador-core](https://github.com/D3mianGianoz/blablador-core); this repo is the OpenCode adapter
+around them. `blablador-core` is published to npm, so a plain install works once it is released:
+
+```bash
+npm install
+npm run typecheck
+npm test          # builds dist/ and runs the host tests (catalog rules are tested in the core)
+npm run test:live # loads dist/ in an isolated real OpenCode and compares its catalog to /v1/models;
+                  # needs BLABLADOR_API_TOKEN and the opencode binary, skips without them
+```
+
+To develop against an unpublished `blablador-core` checkout, sit it next to this repo and link it:
+
+```bash
+ln -sfn ../blablador-core node_modules/blablador-core
+```
+
+To point a local OpenCode at the built plugin, `"plugins": ["./dist"]` in this repo's
+`opencode.jsonc` does it — a path plugin entry must be a **directory** (a `.ts` file path is
+ignored with a warning), and relative paths resolve against the config file's directory.
+
+## License
+
+MIT
