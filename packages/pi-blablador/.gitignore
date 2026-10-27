@@ -1,0 +1,5 @@
+.DS_Store
+node_modules/
+# npm pack output, and the one file that would hold BLABLADOR_API_TOKEN instead of the shell env
+*.tgz
+.env

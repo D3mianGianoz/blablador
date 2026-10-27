@@ -1,0 +1,115 @@
+/**
+ * Blablador (Helmholtz / JSC): live `alias-*` discovery + per-family thinking effort.
+ *
+ * Why an extension and not only models.json: /v1/models carries no capability metadata and the
+ * JSC guide says the alias set "comes and goes without notice", so the list is fetched live.
+ * The catalog itself (fallback list, family/effort maps, live merge, token trimming) is shared
+ * with opencode-blablador through blablador-core; this file is the pi-side adapter and keeps the
+ * policy that is pi-specific: refresh TTL, force/allowNetwork handling, last-good retention.
+ * Guide: https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_api_access/
+ *
+ * Auth: BLABLADOR_API_TOKEN (or /login blablador once a credential is stored for the provider).
+ */
+import type { ExtensionAPI, ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import {
+	BASE_URL,
+	EFFORT,
+	FALLBACK_MODELS,
+	TOKEN_ENV,
+	VISION,
+	displayName,
+	familyOf,
+	fetchLiveModels,
+	outputCap,
+	resolveToken,
+	type CatalogModel,
+} from "blablador-core";
+
+export { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT } from "blablador-core";
+
+// Reuse a fetched catalog for a while: pi refreshes models on extension registration, on /model
+// selector open and on credential changes, and each refresh would otherwise hit /v1/models again.
+// The selector's manual refresh and `pi update` pass force:true, which bypasses this.
+const REFRESH_TTL_MS = 10 * 60 * 1000;
+
+// pi's own level names. blablador-core spells the no-reasoning level "none" (OpenCode sends it as
+// reasoning_effort "none"); pi calls the same level "off", so the key is remapped on the way in.
+type Level = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+
+function thinkingLevelMap(id: string, root: string | null): Partial<Record<Level, string>> | undefined {
+	const effort = EFFORT[familyOf(id, root)];
+	if (!effort) return undefined; // no reasoning, and the field risks a 400 (README "Thinking levels")
+	const map: Partial<Record<Level, string>> = {};
+	for (const [level, value] of Object.entries(effort)) {
+		if (level === "none") map.off = value;
+		else map[level as Level] = value;
+	}
+	return map;
+}
+
+function chatModel(model: CatalogModel, all: readonly CatalogModel[]): ProviderModelConfig {
+	const effort = EFFORT[familyOf(model.id, model.root)];
+	return {
+		id: model.id,
+		name: displayName(model, all),
+		api: "openai-completions",
+		reasoning: effort !== null,
+		input: VISION.has(model.id) ? ["text", "image"] : ["text"],
+		// Free research API; a real rate card would make /usage meaningful.
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		contextWindow: model.contextWindow,
+		// Reasoning shares the output budget; outputCap keeps the prompt room inside the window
+		// even if the gateway ever reports one smaller than the ceiling (README "Context windows").
+		maxTokens: outputCap(model.contextWindow),
+		thinkingLevelMap: thinkingLevelMap(model.id, model.root),
+	};
+}
+
+export function buildModels(catalog: readonly CatalogModel[]): ProviderModelConfig[] {
+	return catalog.map((model) => chatModel(model, catalog));
+}
+
+export default function blablador(pi: ExtensionAPI): void {
+	// pi interpolates "$BLABLADOR_API_TOKEN" into the Authorization header verbatim, so a key
+	// pasted with surrounding whitespace 401s every request. The extension shares the CLI process,
+	// so normalizing the variable once here covers inference; resolveToken covers discovery.
+	const rawEnvToken = process.env[TOKEN_ENV];
+	if (rawEnvToken) process.env[TOKEN_ENV] = rawEnvToken.trim();
+
+	let fetchedAt = 0;
+	let models = buildModels(FALLBACK_MODELS);
+
+	// Registered by name with the legacy ProviderConfig form, not a complete `Provider`. The guide
+	// prefers the object form for integrations that own more than static endpoint and model metadata,
+	// but its own example (custom-provider-gitlab-duo) registers by name too, and the object form is
+	// where pi's built-in providers live: it expects auth resolution, publish-based refresh and a
+	// stream delegate to be written out, none of which this needs. The only dynamic part here is the
+	// catalog, which refreshModels covers. promptCache stays unset because Blablador returns no
+	// prompt_tokens_details at all, so there is no cache to keep warm.
+	pi.registerProvider("blablador", {
+		name: "Blablador",
+		baseUrl: BASE_URL,
+		apiKey: `$${TOKEN_ENV}`,
+		api: "openai-completions",
+		models,
+		async refreshModels(context) {
+			if (fetchedAt && Date.now() - fetchedAt < REFRESH_TTL_MS && !context.force) return models;
+			if (!context.allowNetwork || context.signal.aborted) return models;
+			// resolveToken trims both paths: a key pasted with whitespace is exactly what the
+			// gateway 401s on, and the stored credential wins over the env var, matching how pi
+			// picks auth. fetchLiveModels enforces MIN_CATALOG, so a shrunken gateway answer
+			// lands in the catch and the last good list survives (README "Which models appear").
+			const token = resolveToken(context.credential, process.env[TOKEN_ENV]);
+			if (!token) return models;
+			try {
+				models = buildModels(await fetchLiveModels(token, context.signal));
+				fetchedAt = Date.now();
+			} catch (error) {
+				if (!context.signal.aborted) {
+					console.error(`blablador: keeping ${models.length} cached models, /v1/models failed:`, error);
+				}
+			}
+			return models;
+		},
+	});
+}

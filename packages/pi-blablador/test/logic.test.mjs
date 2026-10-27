@@ -1,0 +1,65 @@
+// Network-free checks on the pi-specific mapping: how shared catalog rows become pi
+// ProviderModelConfig entries (names, effort maps under pi's level names, output caps). The shared
+// rules themselves — family patterns, effort vocabularies, live merge, token trimming — are pinned
+// by blablador-core's own suite, so they are deliberately not re-tested here.
+// No token, no network, so CI and prepublishOnly can run it. The live contract is test/behaviour.mjs.
+//
+//   npm test
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import blablador, { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT, buildModels } from "../blablador.ts";
+
+test("registration normalizes a whitespace-padded env token", () => {
+	// A pasted key with spaces 401s everything, and pi interpolates the env var verbatim into the
+	// Authorization header — the adapter must normalize it before pi ever expands it.
+	const previous = process.env.BLABLADOR_API_TOKEN;
+	process.env.BLABLADOR_API_TOKEN = "  padded-token  ";
+	try {
+		blablador({ registerProvider: () => {} });
+		assert.equal(process.env.BLABLADOR_API_TOKEN, "padded-token");
+	} finally {
+		if (previous === undefined) delete process.env.BLABLADOR_API_TOKEN;
+		else process.env.BLABLADOR_API_TOKEN = previous;
+	}
+});
+
+test("two aliases on one deployment stay distinguishable", () => {
+	const twins = buildModels([
+		{ id: "alias-a", root: "X/Y", contextWindow: 131_072 },
+		{ id: "alias-b", root: "X/Y", contextWindow: 131_072 },
+	]);
+	assert.deepEqual(
+		twins.map((model) => model.name),
+		["X/Y (alias-a)", "X/Y (alias-b)"],
+	);
+});
+
+test("pi's no-thinking level is spelled off, not the shared none", () => {
+	// blablador-core keys the level "none" (OpenCode sends it as reasoning_effort none). If pi ever
+	// hands that map through unmapped, pi's selector loses its off option and a qwen never stops
+	// thinking. alias-fast (gpt-oss) has no off switch at all — advertising one would 400.
+	const byId = new Map(buildModels(FALLBACK_MODELS).map((model) => [model.id, model]));
+	assert.equal(byId.get("alias-code").thinkingLevelMap?.off, "none");
+	assert.equal(byId.get("alias-code").thinkingLevelMap?.none, undefined);
+	assert.equal(byId.get("alias-code").reasoning, true);
+	assert.equal(byId.get("alias-fast").thinkingLevelMap?.off, undefined);
+	assert.equal(byId.get("alias-eve").thinkingLevelMap, undefined, "eve has no reasoning to map");
+	assert.equal(byId.get("alias-eve").reasoning, false);
+});
+
+test("the offline catalog is usable on its own", () => {
+	// It is what a --model id resolves against and what /v1/models merges root/window from, so it has
+	// to stand on its own: chat-only, no duplicates, an output cap under the window, and big enough for
+	// the gateway-glitch threshold to mean something.
+	const offline = buildModels(FALLBACK_MODELS);
+	assert.ok(
+		offline.length >= MIN_CATALOG,
+		`the offline catalog (${offline.length}) must stay at or above MIN_CATALOG (${MIN_CATALOG}), or the gateway-glitch guard cannot work`,
+	);
+	assert.equal(new Set(offline.map((model) => model.id)).size, offline.length, "duplicate ids");
+	for (const model of offline) {
+		assert.equal(model.api, "openai-completions", `${model.id}: wrong api`);
+		assert.ok(model.maxTokens < model.contextWindow, `${model.id}: output cap exceeds its context window`);
+		assert.ok(!NOT_CHAT.test(model.id), `${model.id}: non-chat model in the fallback catalog`);
+	}
+});

@@ -1,0 +1,25 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    # ubuntu-latest moves to Ubuntu 26.04 in November; pinning keeps a re-run of an old commit
+    # meaning what it meant the first time.
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        node-version: [22, 24] # 22 is the engines floor (would break silently if untested); 24 is what current users run
+    steps:
+      # v7: v4 declares node20, which runners now refuse (the log said "forced to run on Node.js 24").
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm pack --dry-run
