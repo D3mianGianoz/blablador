@@ -62,7 +62,7 @@ The output cap is 16,384 tokens, including reasoning tokens.
 
 ## Context ceilings
 
-These numbers were measured against the gateway, not copied from the guide.
+These numbers are the ceilings the gateway actually enforces.
 
 | Context | Models |
 | --- | --- |
@@ -89,8 +89,7 @@ The mapping preserves intent where definitions differ: `high` becomes `xhigh` on
 `xhigh` and `max` clamp to `high` on gpt-oss.
 
 If JSC adds a family with its own vocabulary, add a pattern to `FAMILY` and an entry to `EFFORT`
-in [blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core), the shared catalog this
-plugin depends on; until then it uses the generic map.
+in blablador-core, the shared catalog this plugin depends on; until then it uses the generic map.
 
 ## Live catalog
 
@@ -106,16 +105,6 @@ Discovery runs at startup and again whenever the Blablador credential changes. T
 shrinks below 16,384 for any model whose live window is smaller than the gateway ceiling, so the
 prompt always keeps room inside the window.
 
-## Differences from JSC's OpenCode guide
-
-| JSC guide | opencode-blablador |
-| --- | --- |
-| 3 hardcoded models | All current aliases, plus live discovery |
-| 98,304-token cap on every model | Measured 1M / 262k / 131k ceilings |
-| 32,768 output tokens (over the gateway limit) | 16,384, matching the gateway |
-| Plaintext API key in JSON | `BLABLADOR_API_TOKEN` or `/connect` |
-| No reasoning control | Per-family variants and request sanitization |
-
 ## Limitations
 
 - The live catalog is fetched at startup, not on every model-picker open.
@@ -126,8 +115,7 @@ prompt always keeps room inside the window.
 ## Development
 
 The catalog rules (fallback list, family/effort maps, live merge, token trimming) live in
-[blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core);
-this package is the OpenCode adapter around them. It lives in a monorepo, so install from the
+blablador-core; this package is the OpenCode adapter around them. It lives in a monorepo, so install from the
 repo root — the workspace links the core, no symlinks:
 
 ```bash
