@@ -1,0 +1,184 @@
+/**
+ * blablador-core: the shared Blablador (Helmholtz / JSC) catalog contract.
+ *
+ * One source of truth for pi-blablador and opencode-blablador: the fallback catalog, family and
+ * effort maps, live /v1/models merge, and token normalization. Pure functions only — caches,
+ * TTLs, fallback policy and `allowNetwork` stay in each host adapter, because they differ on
+ * purpose. index.d.ts must stay in sync with these exports (test/logic.test.mjs checks the names).
+ *
+ * Guide: https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_api_access/
+ */
+
+export const BASE_URL = "https://api.blablador.fz-juelich.de/v1";
+export const TOKEN_ENV = "BLABLADOR_API_TOKEN";
+/** Context used for a discovered alias that reports no window and is not in the table below. */
+export const DEFAULT_CONTEXT = 131_072;
+/** Blablador's real gateway ceiling. Larger requests return HTTP 400. */
+export const MAX_OUTPUT = 16_384;
+/** A live catalog smaller than this means the gateway answered badly, not that aliases vanished. */
+export const MIN_CATALOG = 5;
+
+// Other endpoints, base64 media payloads, 404s: never selectable as chat models.
+export const NOT_CHAT = /embed|rerank|image|flux|video|voice|whisper|anonymizer|default|clef/;
+
+// Verified unaliased chat models; kept in FALLBACK_MODELS so `--model` resolves them.
+// shortcut: a new unaliased chat model needs a line here plus a release, because this is an
+// allowlist; switch to a blocklist if JSC adds unaliased chat models faster than that.
+export const EXTRA_CHAT = new Set(["deepseek-v4.1-flash-at-hzdr", "Swift-Qwen3.8-27b"]);
+
+// Only these claim image input: the gateway silently drops image parts on text backends.
+export const VISION = new Set([
+  "alias-code",
+  "alias-large",
+  "alias-qwen38-27b",
+  "alias-qwen3.8-27b",
+  "alias-qwen3.8-flash-next",
+  "alias-qwen38-quick",
+  "alias-ocr",
+]);
+
+// Offline catalog and merge source: what a picker shows until /v1/models is reachable, and the
+// only place that knows root/windows the live catalog omits. Roots are confirmed by /v1/models,
+// never the guide (an invented name would stick in the picker forever); windows are measured
+// against the gateway, not read off the docs.
+export const FALLBACK_MODELS = [
+  { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
+  { id: "alias-large", root: "nvidia/Qwen3.8-Flash-Next-NVFP4", contextWindow: 262_144 },
+  { id: "alias-qwen3.8-27b", root: null, contextWindow: 262_144 },
+  { id: "alias-qwen3.8-flash-next", root: "nvidia/Qwen3.8-Flash-Next-NVFP4", contextWindow: 262_144 },
+  { id: "alias-qwen38-27b", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
+  { id: "alias-qwen38-quick", root: null, contextWindow: 262_144 },
+  { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 },
+  { id: "alias-huge", root: null, contextWindow: 1_048_576 },
+  { id: "alias-kimi-k3-1m", root: null, contextWindow: 1_048_576 },
+  { id: "alias-glm-5.3-flash", root: null, contextWindow: 1_048_576 },
+  { id: "alias-deepseek-v41-flash-booster", root: null, contextWindow: 1_048_576 },
+  { id: "alias-mimo-v2.6-flash", root: null, contextWindow: 1_048_576 },
+  { id: "alias-mimo-v2.6-pro", root: null, contextWindow: 1_048_576 },
+  { id: "alias-muse-spark", root: null, contextWindow: 1_048_576 },
+  { id: "alias-aleph-kolibri-1", root: null, contextWindow: 262_144 },
+  { id: "alias-apertus", root: null, contextWindow: 262_144 },
+  { id: "alias-apertus-70b", root: null, contextWindow: 262_144 },
+  { id: "alias-eve", root: "eve-esa/EVE-Instruct", contextWindow: 131_072 },
+  { id: "alias-ocr", root: null, contextWindow: 262_144 },
+  { id: "deepseek-v4.1-flash-at-hzdr", root: null, contextWindow: 1_048_576 },
+  { id: "Swift-Qwen3.8-27b", root: null, contextWindow: 262_144 },
+];
+
+// Per-family reasoning_effort maps: backends 400 on values outside their own vocabulary, so no
+// single map works. Keys are the user-facing level names, values the word the backend accepts.
+// The "none" level is pi's `off`: pi never sends the field, OpenCode sends "none". What each
+// family accepts: pi-blablador README "Thinking levels".
+export const EFFORT = {
+  qwen: { none: "none", minimal: "low", low: "low", medium: "medium", high: "xhigh", xhigh: "xhigh", max: "xhigh" },
+  oss: { minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "high", max: "high" },
+  kimi: { none: "none", minimal: "low", low: "low", medium: "high", high: "high", xhigh: "max", max: "max" },
+  deepseek: { none: "none", minimal: "low", low: "low", medium: "high", high: "high", xhigh: "xhigh", max: "max" },
+  muse: { minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },
+  // Fallback for unlisted families; if one ever 400s, give it a FAMILY pattern.
+  generic: { none: "none", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },
+  // No reasoning, and the field risks a 400: never send it.
+  none: null,
+};
+
+// Matched against "<root> <id>" lowercased; root is what identifies a family when the alias name doesn't.
+const FAMILY = [
+  [/apertus|(^|[-/])eve(-|d|\/|$)|(^|[-])ocr(-|$)/, "none"],
+  [/qwen/, "qwen"],
+  [/kimi/, "kimi"],
+  [/deepseek/, "deepseek"],
+  // Not bare /oss/: any id containing those three letters (a future "colossus") would take gpt-oss's
+  // low|medium|high and 400.
+  [/gpt-oss|(^|[-/])oss($|[-.])/, "oss"],
+  [/muse/, "muse"],
+];
+
+const KNOWN = new Map(FALLBACK_MODELS.map((model) => [model.id, model]));
+
+export function familyOf(id, root = null) {
+  const haystack = `${root ?? ""} ${id}`.toLowerCase();
+  return FAMILY.find(([pattern]) => pattern.test(haystack))?.[1] ?? "generic";
+}
+
+/** Shared deployments get the alias id in the name so picker rows stay distinguishable. */
+export function displayName(model, all) {
+  if (!model.root) return model.id;
+  const shared = all.reduce((count, item) => count + (item.root === model.root ? 1 : 0), 0) > 1;
+  return shared ? `${model.root} (${model.id})` : model.root;
+}
+
+/**
+ * Output cap that leaves the prompt room inside the window: a live entry whose window shrank below
+ * the gateway ceiling must not get an output limit equal to the whole window (prompt + max_tokens
+ * over the window is an HTTP 400). The reserve is 10% of the window with a 1k floor.
+ */
+export function outputCap(contextWindow) {
+  const reserve = Math.max(1024, Math.floor(contextWindow * 0.1));
+  return Math.max(1, Math.min(MAX_OUTPUT, contextWindow - reserve));
+}
+
+/**
+ * The token to act on, normalized the same way in both hosts. A key pasted with surrounding
+ * whitespace is rejected by the gateway, so trim before use; empty means unconfigured.
+ * `credential` is pi's stored credential ({type:"api_key", key}) or OpenCode's ({type:"key", key}).
+ */
+export function resolveToken(credential, envToken) {
+  const stored =
+    credential &&
+    (credential.type === "key" || credential.type === "api_key") &&
+    typeof credential.key === "string"
+      ? credential.key
+      : undefined;
+  const token = (stored || envToken || "").trim();
+  return token === "" ? undefined : token;
+}
+
+function positiveWindow(value) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
+  return Math.floor(value);
+}
+
+/**
+ * Filters a live /v1/models payload to chat aliases, drops duplicates and noise, and merges known
+ * roots/windows. The live catalog wins when it reports a field; known entries fill gaps.
+ */
+export function mergeLiveModels(data) {
+  const seen = new Set();
+  const models = [];
+  for (const entry of data) {
+    if (typeof entry?.id !== "string") continue;
+    const id = entry.id;
+    if (!id || seen.has(id)) continue;
+    if (!(id.startsWith("alias-") || EXTRA_CHAT.has(id))) continue;
+    if (NOT_CHAT.test(id.toLowerCase())) continue;
+    seen.add(id);
+    const known = KNOWN.get(id);
+    const liveRoot = typeof entry.root === "string" && entry.root.length > 0 ? entry.root : undefined;
+    const liveWindow = positiveWindow(entry.max_model_len) ?? positiveWindow(entry.max_input_tokens);
+    models.push({
+      id,
+      root: liveRoot ?? known?.root ?? null,
+      contextWindow: liveWindow ?? known?.contextWindow ?? DEFAULT_CONTEXT,
+    });
+  }
+  return models;
+}
+
+/**
+ * Queries /v1/models once with the given token. Throws on transport errors, a rejected key, or a
+ * suspiciously small list — keeping the previous catalog on failure is each host adapter's job.
+ */
+export async function fetchLiveModels(token, signal) {
+  const response = await fetch(`${BASE_URL}/models`, {
+    headers: { authorization: `Bearer ${(token ?? "").trim()}`, accept: "application/json" },
+    signal,
+  });
+  if (!response.ok) throw new Error(`GET /v1/models failed with HTTP ${response.status}`);
+  const body = await response.json();
+  if (!Array.isArray(body?.data)) throw new Error("GET /v1/models returned an unexpected payload");
+  const models = mergeLiveModels(body.data);
+  if (models.length < MIN_CATALOG) {
+    throw new Error(`GET /v1/models returned ${models.length} chat models (minimum ${MIN_CATALOG})`);
+  }
+  return models;
+}

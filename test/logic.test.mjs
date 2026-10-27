@@ -1,0 +1,211 @@
+// Network-free checks on the shared catalog contract: catalog invariants, family/effort maps,
+// the live-payload merge, token normalization, and the output cap. This is the only place these
+// rules are written; pi-blablador and opencode-blablador keep only host-specific tests on top.
+//
+//   npm test
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as core from "../index.js";
+import {
+  BASE_URL,
+  DEFAULT_CONTEXT,
+  EFFORT,
+  EXTRA_CHAT,
+  FALLBACK_MODELS,
+  MAX_OUTPUT,
+  MIN_CATALOG,
+  NOT_CHAT,
+  TOKEN_ENV,
+  VISION,
+  displayName,
+  familyOf,
+  fetchLiveModels,
+  mergeLiveModels,
+  outputCap,
+  resolveToken,
+} from "../index.js";
+
+// A rename that only updates index.d.ts, or a deleted constant, breaks a host adapter at load
+// time in another repo; pinning the runtime surface turns that into a red test here instead.
+test("the runtime exports match the declared .d.ts surface", async () => {
+  const declared = [
+    "BASE_URL", "TOKEN_ENV", "DEFAULT_CONTEXT", "MAX_OUTPUT", "MIN_CATALOG", "NOT_CHAT",
+    "EXTRA_CHAT", "VISION", "FALLBACK_MODELS", "EFFORT", "familyOf", "displayName",
+    "outputCap", "resolveToken", "mergeLiveModels", "fetchLiveModels",
+  ];
+  for (const name of declared) {
+    assert.ok(name in core, `${name} is declared in index.d.ts but missing from index.js`);
+  }
+  assert.equal(typeof fetchLiveModels, "function");
+});
+
+test("fallback catalog is unique, chat-only, and big enough for the glitch guard", () => {
+  assert.ok(
+    FALLBACK_MODELS.length >= MIN_CATALOG,
+    `offline catalog (${FALLBACK_MODELS.length}) must stay at or above MIN_CATALOG (${MIN_CATALOG})`,
+  );
+  assert.equal(new Set(FALLBACK_MODELS.map((m) => m.id)).size, FALLBACK_MODELS.length, "duplicate ids");
+  for (const model of FALLBACK_MODELS) {
+    const chatID = model.id.startsWith("alias-") || EXTRA_CHAT.has(model.id);
+    assert.ok(chatID, `${model.id} is neither an alias nor an allowlisted chat model`);
+    assert.ok(!NOT_CHAT.test(model.id), `${model.id} looks like a non-chat endpoint`);
+    assert.ok(
+      Number.isInteger(model.contextWindow) && model.contextWindow > MAX_OUTPUT,
+      `${model.id} must have room for the ${MAX_OUTPUT}-token output cap`,
+    );
+  }
+});
+
+test("the ids the hosts hard-require stay in the catalog", () => {
+  const byID = new Map(FALLBACK_MODELS.map((m) => [m.id, m]));
+  // These carry the effort-map and picker wiring the host suites assert on; if one disappears the
+  // live catalog changed and the hosts must be re-checked, so fail loudly here.
+  for (const id of ["alias-code", "alias-fast", "alias-eve", "alias-huge", "Swift-Qwen3.8-27b", "deepseek-v4.1-flash-at-hzdr"]) {
+    assert.ok(byID.has(id), `${id} is required by the host tests`);
+  }
+  assert.equal(byID.get("alias-fast")?.contextWindow, 131_072);
+  assert.equal(byID.get("alias-huge")?.contextWindow, 1_048_576);
+});
+
+test("VISION and the measured context groups stay put", () => {
+  assert.ok(VISION.has("alias-code"), "alias-code is the vision smoke-test alias");
+  assert.ok(!VISION.has("alias-fast"), "alias-fast is text-only; claiming vision hides dropped images");
+  const byID = new Map(FALLBACK_MODELS.map((m) => [m.id, m]));
+  assert.equal(byID.get("alias-apertus")?.contextWindow, 262_144);
+});
+
+test("family comes from the root, not the alias name", () => {
+  assert.equal(familyOf("alias-code", "Qwen/Qwen3.8-27B-FP8"), "qwen");
+  assert.equal(familyOf("alias-code", null), "generic");
+  assert.equal(familyOf("alias-fast", "openai/gpt-oss-120b"), "oss");
+  assert.equal(familyOf("alias-eve", "eve-esa/EVE-Instruct"), "none");
+  assert.equal(familyOf("alias-muse-spark", null), "muse");
+  // A pattern too loose is the same 400 a wrong family causes: bare /oss/ would match "colossus".
+  assert.equal(familyOf("alias-colossus", null), "generic");
+});
+
+test("every effort family maps onto a known backend vocabulary", () => {
+  for (const [family, rule] of Object.entries(EFFORT)) {
+    if (rule === null) continue;
+    for (const [level, effort] of Object.entries(rule)) {
+      assert.ok(level.length > 0, `${family} has an empty level`);
+      assert.equal(typeof effort, "string", `${family}.${level} must be a string`);
+    }
+  }
+  // The "none"/"off" level is the one both hosts spell differently; it must exist where allowed.
+  assert.equal(EFFORT.qwen.none, "none");
+});
+
+test("every fallback catalog family has an EFFORT entry", () => {
+  // A FAMILY pattern without a matching EFFORT entry throws in the hosts at request time, not here.
+  for (const model of FALLBACK_MODELS) {
+    assert.ok(familyOf(model.id, model.root) in EFFORT, `${model.id} has no EFFORT entry for its family`);
+  }
+});
+
+test("displayName distinguishes aliases that share a deployment", () => {
+  const all = [
+    { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
+    { id: "alias-qwen38-27b", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
+    { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 },
+    { id: "alias-huge", root: null, contextWindow: 1_048_576 },
+  ];
+  assert.equal(displayName(all[0], all), "Qwen/Qwen3.8-27B-FP8 (alias-code)");
+  assert.equal(displayName(all[2], all), "openai/gpt-oss-120b");
+  assert.equal(displayName(all[3], all), "alias-huge");
+});
+
+test("outputCap keeps the output limit under the window with prompt room", () => {
+  assert.equal(outputCap(262_144), MAX_OUTPUT, "a normal window keeps the gateway ceiling");
+  assert.equal(outputCap(1_048_576), MAX_OUTPUT);
+  // A shrunken live window must leave room for the prompt, not equal the whole window (HTTP 400).
+  assert.equal(outputCap(8_192), 8_192 - 1_024);
+  assert.ok(outputCap(2_048) < 2_048, "output must leave room inside a tiny window");
+  assert.ok(outputCap(1_024) >= 1, "never zero, or the model is unusable rather than small");
+});
+
+test("resolveToken normalizes both hosts' credential shapes", () => {
+  // A key pasted with a space is what the gateway 401s on; trimming is the whole point.
+  assert.equal(resolveToken({ type: "key", key: "  glpat-x  " }, undefined), "glpat-x");
+  assert.equal(resolveToken({ type: "api_key", key: " glpat-y\n" }, undefined), "glpat-y");
+  assert.equal(resolveToken(undefined, "  env-token "), "env-token");
+  // pi's credential wins over the env var, matching how each host actually authorizes a request.
+  assert.equal(resolveToken({ type: "api_key", key: "stored" }, "env"), "stored");
+  assert.equal(resolveToken(undefined, undefined), undefined);
+  assert.equal(resolveToken({ type: "key", key: "   " }, ""), undefined, "whitespace-only is unconfigured");
+  assert.equal(resolveToken({ type: "key", key: 12345 }, "env"), "env", "a non-string key is not a token");
+});
+
+test("mergeLiveModels keeps chat aliases and fills omitted metadata from the fallback", () => {
+  const merged = mergeLiveModels([
+    { id: "alias-code" },
+    { id: "alias-new", max_model_len: 65_536 },
+    { id: "alias-new", max_model_len: 1 },
+    { id: "alias-embed" },
+    { id: "alias-Video-gen" },
+    { id: "deepseek-v4.1-flash-at-hzdr", max_input_tokens: 100_000 },
+    { id: "Swift-Qwen3.8-27b", root: "Qwen/Qwen3.8-27B-FP8" },
+    { id: "alias-unknown", max_model_len: 0 },
+    { id: "alias-default" },
+  ]);
+
+  assert.deepEqual(merged, [
+    { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
+    { id: "alias-new", root: null, contextWindow: 65_536 },
+    { id: "deepseek-v4.1-flash-at-hzdr", root: null, contextWindow: 100_000 },
+    { id: "Swift-Qwen3.8-27b", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
+    { id: "alias-unknown", root: null, contextWindow: DEFAULT_CONTEXT },
+  ]);
+});
+
+test("fetchLiveModels authenticates and accepts a healthy live catalog", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+
+  let seen;
+  globalThis.fetch = async (url, init) => {
+    seen = { url: String(url), init };
+    return new Response(
+      JSON.stringify({
+        data: Array.from({ length: MIN_CATALOG }, (_, index) => ({
+          id: `alias-live-${index}`,
+          max_model_len: 65_536,
+        })),
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  };
+
+  const models = await fetchLiveModels("  secret-token  ");
+
+  assert.equal(seen.url, `${BASE_URL}/models`);
+  // The token was passed with spaces; the wire value must not carry them.
+  assert.equal(seen.init.headers.authorization, "Bearer secret-token");
+  assert.equal(seen.init.headers.accept, "application/json");
+  assert.equal(models.length, MIN_CATALOG);
+  assert.deepEqual(models[0], { id: "alias-live-0", root: null, contextWindow: 65_536 });
+});
+
+test("fetchLiveModels rejects an unhealthy gateway response", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+
+  globalThis.fetch = async () => new Response("unauthorized", { status: 401 });
+  await assert.rejects(fetchLiveModels("bad-token"), /HTTP 401/);
+
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ data: [{ id: "alias-only" }] }), { status: 200 });
+  await assert.rejects(fetchLiveModels("bad-token"), new RegExp(`minimum ${MIN_CATALOG}`));
+
+  globalThis.fetch = async () => new Response(JSON.stringify({ models: [] }), { status: 200 });
+  await assert.rejects(fetchLiveModels("bad-token"), /unexpected payload/);
+});
+
+test("the gateway URL and env var are the ones the hosts advertise", () => {
+  assert.equal(BASE_URL, "https://api.blablador.fz-juelich.de/v1");
+  assert.equal(TOKEN_ENV, "BLABLADOR_API_TOKEN");
+});

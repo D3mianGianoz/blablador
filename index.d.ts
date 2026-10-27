@@ -1,0 +1,54 @@
+/**
+ * Type surface of blablador-core. Keep in sync with index.js; test/logic.test.mjs checks that
+ * every declared value export exists at runtime.
+ */
+
+export declare const BASE_URL: string;
+export declare const TOKEN_ENV: string;
+export declare const DEFAULT_CONTEXT: number;
+export declare const MAX_OUTPUT: number;
+export declare const MIN_CATALOG: number;
+export declare const NOT_CHAT: RegExp;
+export declare const EXTRA_CHAT: ReadonlySet<string>;
+export declare const VISION: ReadonlySet<string>;
+
+/** One catalog row: what both hosts map into their own model shapes. */
+export interface CatalogModel {
+  readonly id: string;
+  readonly root: string | null;
+  readonly contextWindow: number;
+}
+
+/** A /v1/models entry as the gateway reports it (sparse: most fields are missing). */
+export interface RemoteModel {
+  readonly id: string;
+  readonly root?: string | null;
+  readonly max_model_len?: number | null;
+  readonly max_input_tokens?: number | null;
+}
+
+/** User-facing reasoning level. OpenCode labels "off" as "none"; pi's own name for it is "off". */
+export type Level = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export type EffortMap = Partial<Record<Level, string>>;
+
+export declare const FALLBACK_MODELS: readonly CatalogModel[];
+export declare const EFFORT: Record<string, EffortMap | null>;
+
+export declare function familyOf(id: string, root?: string | null): string;
+export declare function displayName(model: CatalogModel, all: readonly CatalogModel[]): string;
+export declare function outputCap(contextWindow: number): number;
+
+/** pi's stored credential, OpenCode's connection credential, or undefined. */
+export type ResolvedCredential =
+  | { type: "key"; key: string }
+  | { type: "api_key"; key?: string }
+  | { type: string }
+  | undefined;
+
+export declare function resolveToken(
+  credential: ResolvedCredential,
+  envToken?: string,
+): string | undefined;
+
+export declare function mergeLiveModels(data: readonly RemoteModel[]): CatalogModel[];
+export declare function fetchLiveModels(token: string, signal?: AbortSignal): Promise<CatalogModel[]>;

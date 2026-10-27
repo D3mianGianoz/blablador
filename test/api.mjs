@@ -1,0 +1,77 @@
+// Live contract check against the real Blablador gateway. This is the one test that proves
+// discovery and auth actually work end to end: the host suites (pi-blablador test/behaviour.mjs,
+// opencode-blablador test/live.mjs) can pass on the bundled fallback when /v1/models is broken,
+// so the direct API assertions live here and nowhere else.
+//
+// Needs BLABLADOR_API_TOKEN (a Helmholtz Codebase GitLab PAT with read_user). Skips cleanly when
+// the token is absent so CI without a secret stays green.
+//
+//   npm run test:live
+import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, BASE_URL, TOKEN_ENV } from "../index.js";
+
+const token = (process.env[TOKEN_ENV] ?? "").trim();
+
+let failed = 0;
+function check(name, ok, detail = "") {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  ${detail}` : ""}`);
+  if (!ok) failed++;
+}
+
+if (!token) {
+  console.log(`SKIP  ${TOKEN_ENV} is not set; the live contract needs a real token`);
+  process.exit(0);
+}
+
+const started = Date.now();
+
+// Discovery through the shared fetch, not through either host: this is what a silent fallback hides.
+let models;
+try {
+  models = await fetchLiveModels(token, AbortSignal.timeout(30_000));
+} catch (error) {
+  check("GET /v1/models succeeds", false, String(error?.message ?? error));
+}
+
+if (models) {
+  check("GET /v1/models succeeds", true, `models=${models.length}`);
+  check("catalog clears the glitch floor", models.length >= MIN_CATALOG, `>=${MIN_CATALOG} expected, got ${models.length}`);
+
+  const byID = new Map(models.map((m) => [m.id, m]));
+  // alias-code drives both hosts' reasoning smoke test; the others pin the picker's wiring checks.
+  const required = ["alias-code", "alias-fast", "alias-eve", "alias-huge", "Swift-Qwen3.8-27b"];
+  const missing = required.filter((id) => !byID.has(id));
+  check("required aliases are live", missing.length === 0, `missing=${missing.join(",")}`);
+
+  const noise = models.filter((m) => NOT_CHAT.test(m.id));
+  check("no non-chat endpoints leaked in", noise.length === 0, `noise=${noise.map((m) => m.id).join(",")}`);
+
+  const windows = models.filter((m) => m.contextWindow > 0);
+  check("every model reports a window", windows.length === models.length, `ok=${windows.length}/${models.length}`);
+
+  // A window at or under the output cap means outputCap() had to shrink that model's limit. Flag it
+  // (not a failure): the bundled measured windows are trusted over the live report only when the
+  // live one is missing, so a smaller live window is real and the adapter follows it.
+  const tight = models.filter((m) => m.contextWindow <= MAX_OUTPUT);
+  if (tight.length) console.log(`NOTE  ${tight.length} model(s) have a window at or under the ${MAX_OUTPUT} output cap: ${tight.map((m) => m.id).join(",")}`);
+}
+
+// The gateway's bad-token answer is NOT assertable: the same garbage string was served a cached
+// 200 with the full catalog and, minutes later, a 401 invalid_api_key (its edge cache keys on the
+// Authorization header and can serve stale entries). So this is a NOTE, not a check — the 401
+// *shape* matters (hosts show it verbatim), the status code is the gateway's mood.
+try {
+  const res = await fetch(`${BASE_URL}/models`, {
+    headers: { authorization: "Bearer definitely-not-a-real-token", accept: "application/json" },
+    signal: AbortSignal.timeout(15_000),
+  });
+  const body = await res.text();
+  console.log(
+    `NOTE  bad token answered HTTP ${res.status}${res.status === 401 && /invalid_api_key|valid API key/.test(body) ? " (expected invalid_api_key shape)" : " (cache/edge behaviour — do not assert)"}`,
+  );
+} catch (error) {
+  console.log(`NOTE  bad token probe failed transport-wise: ${String(error?.message ?? error)}`);
+}
+
+const seconds = Math.round((Date.now() - started) / 1000);
+console.log(failed ? `\n${failed} check(s) failed in ${seconds}s` : `\nall checks passed in ${seconds}s`);
+process.exit(failed ? 1 : 0);
