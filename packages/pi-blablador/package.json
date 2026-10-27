@@ -30,9 +30,6 @@
 			"optional": true
 		}
 	},
-	"overrides": {
-		"undici": "8.12.3"
-	},
 	"engines": {
 		"node": ">=22.18.0"
 	},
