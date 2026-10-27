@@ -13,7 +13,7 @@ alias set changes without notice and `/v1/models` only has the data at runtime.
 pi install npm:pi-blablador
 ```
 
-That works from 0.2.0 on, once it is published. Development moved to the
+That works from 0.1.0 on, once it is published. Development moved to the
 [blablador monorepo](https://github.com/D3mianGianoz/blablador/tree/main/packages/pi-blablador);
 until the npm publish, the [standalone repo](https://github.com/D3mianGianoz/pi-blablador) is a
 frozen snapshot you can install: `pi install git:github.com/D3mianGianoz/pi-blablador`. Either
