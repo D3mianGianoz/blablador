@@ -1,0 +1,65 @@
+# The only job set that proves the real gateway still answers the way all three packages assume:
+# core's catalog contract, pi's behaviour checklist, opencode's real-CLI plugin load. Weekly so a
+# silent JSC change shows up as one red email instead of a user bug report; manual for pre-release
+# checks. Every test step is gated on the token — a green run always means a real token was used.
+name: Live API contract
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays ~06:17 UTC, off the top of the hour
+  workflow_dispatch:
+
+env:
+  BLABLADOR_API_TOKEN: ${{ secrets.BLABLADOR_API_TOKEN }}
+
+jobs:
+  core-api:
+    # The hosts' suites can pass on the bundled fallback when /v1/models is broken; this cannot.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22 # engines floor; live results are for users, not matrix coverage
+          cache: npm
+      - run: npm ci
+      - run: npm run test:live -w blablador-core
+        if: env.BLABLADOR_API_TOKEN != ''
+
+  pi-behaviour:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:live -w pi-blablador
+        if: env.BLABLADOR_API_TOKEN != ''
+        env:
+          # the pi CLI is a devDependency, hoisted to the workspace root; behaviour.mjs does not
+          # self-skip without a token, hence the step gate
+          PI_BIN: ${{ github.workspace }}/node_modules/.bin/pi
+
+  opencode-live:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: install the opencode CLI
+        if: env.BLABLADOR_API_TOKEN != ''
+        # OpenCode 2.x ships via GitHub releases only — npm "latest" (1.19.x) is the old line.
+        # Pinned to the current 2.x release; bump alongside @opencode/plugin when it drifts.
+        run: |
+          gh release download v2.2.0 -R sst/opencode -p opencode-linux-x64.tar.gz
+          tar -xzf opencode-linux-x64.tar.gz
+          echo "$PWD" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: npm run test:live -w opencode-blablador
+        if: env.BLABLADOR_API_TOKEN != ''
