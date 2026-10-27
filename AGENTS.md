@@ -89,7 +89,7 @@ makes that drift harder to cause; it does not make the rule optional.
 
 ## Known open bits
 
-- Nothing is on the npm registry yet: `blablador-core@0.1.0`, `pi-blablador@0.2.0` and
+- Nothing is on the npm registry yet: `blablador-core@0.1.0`, `pi-blablador@0.1.0` and
   `opencode-blablador@0.1.0` live only here. The first publish (core → hosts, `npm publish -w`)
   is what unblocks `pi install npm:` and the OpenCode plugin install; until then, installs use
   the frozen standalone pi repo or local paths.
