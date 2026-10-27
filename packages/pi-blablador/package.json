@@ -1,6 +1,6 @@
 {
 	"name": "pi-blablador",
-	"version": "0.2.0",
+	"version": "0.1.0",
 	"description": "Blablador (Helmholtz / JSC) provider for Pi: live alias discovery, per-family thinking effort, measured context windows",
 	"type": "module",
 	"license": "MIT",
