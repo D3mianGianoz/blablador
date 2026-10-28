@@ -1,8 +1,12 @@
 # Publishes the three packages to npm in dependency order (core, then the hosts) when any
 # package tag (e.g. blablador-core@0.1.1) is pushed. Versions already on the registry are
 # skipped, so one tag can release all three and a re-pushed tag is a safe no-op. Each publish
-# runs the package's prepublishOnly (typecheck + offline tests) first. Needs the repo secret
-# NPM_TOKEN: an npm token of the account that owns the three names.
+# runs the package's prepublishOnly (typecheck + offline tests) first.
+#
+# Auth is npm OIDC trusted publishing — no secret, nothing to rotate. The authorization lives
+# in the per-package `npm trust github` configs naming this repo and publish.yml. Never add an
+# NPM_TOKEN/NODE_AUTH_TOKEN here: when npm finds an _authToken in .npmrc it uses the token and
+# never attempts the OIDC exchange.
 name: Publish (npm)
 
 on:
@@ -12,13 +16,15 @@ on:
       - "pi-blablador@*"
       - "opencode-blablador@*"
 
-env:
-  NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
 jobs:
   publish:
     # A tag can point at any commit (e.g. a stale PR branch); only main is publishable.
     runs-on: ubuntu-24.04
+    # id-token: write mints the OIDC identity token npm trades for publish auth. Listing
+    # permissions here replaces the defaults, so contents: read (checkout) stays explicit.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,14 +33,10 @@ jobs:
         run: git merge-base --is-ancestor HEAD origin/main
       - uses: actions/setup-node@v7
         with:
-          # engines floor; publishing from the floor catches a floor break before users do
-          node-version: 22
+          # OIDC publishing needs npm >= 11.5.1; Node 22 ships npm 10, Node 24 ships 11.x.
+          node-version: 24
           cache: npm
       - run: npm ci
-      - name: fail fast without NPM_TOKEN
-        if: env.NODE_AUTH_TOKEN == ''
-        run: echo "::error::Repo secret NPM_TOKEN is not set — add an npm token at Settings > Secrets and variables > Actions."
-      - run: npm config set //registry.npmjs.org/:_authToken "${NODE_AUTH_TOKEN}"
       # Order is the contract: the hosts pin an exact blablador-core, so core must exist on the
       # registry before a host publish can resolve it. npm cannot re-publish a version (409), so
       # the view-check makes the run idempotent.
