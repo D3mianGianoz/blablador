@@ -111,6 +111,12 @@ test("displayName always keeps the alias id in the label", () => {
   assert.equal(displayName(fast), "openai/gpt-oss-120b (alias-fast)");
   assert.equal(displayName(code), "Qwen/Qwen3.8-27B-FP8 (alias-code)");
   assert.equal(displayName(huge), "alias-huge");
+
+// Long absolute path roots should be shortened to their basename.
+test("displayName shortens long absolute path roots", () => {
+  const model = { id: "alias-kimi-k3-1m", root: "/p/scratch/chpsadm/strube1/models/Kimi-K3-NVFP4", contextWindow: 262_144 };
+  assert.equal(displayName(model), "Kimi-K3-NVFP4 (alias-kimi-k3-1m)");
+});
 });
 
 test("outputCap keeps the output limit under the window with prompt room", () => {
