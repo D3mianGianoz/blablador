@@ -110,18 +110,20 @@ goes public (post-conversation). These are facts about the gateway, not about th
 
 ## Known open bits
 
-- First publish pending: `blablador-core@0.1.0`, `pi-blablador@0.1.0` and `opencode-blablador@0.1.0`
-  ship in the order core → hosts (`npm publish -w`), unblocking `pi install npm:pi-blablador` and
-  the OpenCode plugin install. The `repository`/`homepage` fields were dropped from the three
+- First publish done (2026-10-27): `blablador-core@0.1.0`, `pi-blablador@0.1.0` and
+  `opencode-blablador@0.1.0` are on npm in the order core → hosts. The `repository`/`homepage`
+  fields were dropped from the three
   `package.json`s for 0.1.0 because this repo is private (the links 404 for npm visitors) — re-add
   them, and restore the trimmed README prose (see "Measured notes"), in the bump that lands with
   the public flip.
 - This repo is deliberately private until the measured gateway findings are cleared in the
   conversation with JSC, then flip public. The git history carries the work email in the older
   commits — decide clean-repo (rename + fresh first push at the same URL) vs accept when the flip
-  happens. The standalone `D3mianGianoz/pi-blablador` GitHub repo is still public and stale (the
-  source until the monorepo import, `175a159` from its `1a191a6`, which was 1 commit ahead of its
-  origin) — retire it when the flip happens. `opencode-blablador` never had a GitHub repo.
+  happens. The standalone `D3mianGianoz/pi-blablador` GitHub repo (source until the monorepo
+  import, `175a159` from its `1a191a6`) is private and archived as of 2026-10-27: the archived
+  HEAD is the last self-contained `pi install git:` snapshot; the unpushed `1a191a6` (the
+  `blablador-core` refactor) was deliberately left off origin. `opencode-blablador` never had a
+  GitHub repo.
 - The opencode live job pins the CLI from GitHub releases (`v2.2.0`) — `opencode-ai` on npm tops
   out at the 1.19.x line. Bump the pin alongside `@opencode/plugin` when it drifts.
 - Nothing else is waiting on a clever idea; if you find one, it probably belongs in a host.
