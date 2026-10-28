@@ -15,9 +15,12 @@ on:
       - "blablador-core@*"
       - "pi-blablador@*"
       - "opencode-blablador@*"
+  # Manual preflight: validates the OIDC path before a tag push (see the preflight job).
+  workflow_dispatch: {}
 
 jobs:
   publish:
+    if: github.event_name == 'push'
     # A tag can point at any commit (e.g. a stale PR branch); only main is publishable.
     runs-on: ubuntu-24.04
     # id-token: write mints the OIDC identity token npm trades for publish auth. Listing
@@ -49,4 +52,28 @@ jobs:
             else
               npm publish -w "$pkg"
             fi
+          done
+  # Validates the OIDC publish path without publishing anything: a --dry-run publish still
+  # performs the full token exchange against the trusted-publisher configs, and its failure
+  # body (only in verbose logs) is the one diagnostic a tag run would swallow as ENEEDAUTH.
+  # Must stay in this file — the configs match on the workflow filename, not the job.
+  preflight:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: dry-run publish all three (exercises the OIDC exchange)
+        run: |
+          for pkg in blablador-core pi-blablador opencode-blablador; do
+            echo "::group::$pkg"
+            npm publish -w "$pkg" --dry-run --loglevel verbose
+            echo "::endgroup::"
           done
