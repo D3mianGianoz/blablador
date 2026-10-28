@@ -105,8 +105,14 @@ export function familyOf(id, root = null) {
  * id users actually type (blablador/alias-fast).
  */
 export function displayName(model) {
+  // If the deployment root is an absolute file path, show only its basename so the alias stays visible.
   if (!model.root) return model.id;
-  return `${model.root} (${model.id})`;
+  let rootLabel = model.root;
+  if (rootLabel.startsWith('/')) {
+    const parts = rootLabel.split('/').filter(Boolean);
+    rootLabel = parts[parts.length - 1];
+  }
+  return `${rootLabel} (${model.id})`;
 }
 
 /**
