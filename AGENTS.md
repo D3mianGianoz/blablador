@@ -55,6 +55,9 @@ makes that drift harder to cause; it does not make the rule optional.
   Codebase GitLab PAT, `read_user`); the CI steps are gated on the secret, so a green live run
   always means a real token was used. Runs weekly + on demand (`live.yml`), never per-push: it
   costs real calls.
+- The `BLABLADOR_API_TOKEN` PAT expires (GitLab caps it at ≤1 year): when the weekly live run
+  goes red with 401s and nothing else changed, mint a fresh one and `gh secret set
+  BLABLADOR_API_TOKEN -R D3mianGianoz/blablador`.
 
 ## Gateway facts (measured, not from the docs — trust these over guesses)
 
@@ -121,7 +124,8 @@ goes public (post-conversation). These are facts about the gateway, not about th
   fields were dropped from the three
   `package.json`s for 0.1.0 because this repo is private (the links 404 for npm visitors) — re-add
   them, and restore the trimmed README prose (see "Measured notes"), in the bump that lands with
-  the public flip.
+  the public flip. Not a minute earlier: restored prose would ride in every npm tarball published
+  before the JSC conversation clears the findings.
 - This repo is deliberately private until the measured gateway findings are cleared in the
   conversation with JSC, then flip public. The git history carries the work email in the older
   commits — decide clean-repo (rename + fresh first push at the same URL) vs accept when the flip
