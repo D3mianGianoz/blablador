@@ -40,7 +40,10 @@ makes that drift harder to cause; it does not make the rule optional.
   package automatically (`npm install` at the root links it — no symlinks). Bumping core's
   version without bumping both host pins makes `npm install` fail with a 404 (the range can no
   longer hit the workspace and nothing is on the registry at it): move the pins in the same
-  commit. Publish order when rules change: `npm publish -w blablador-core` first, then the hosts.
+  commit. Releases ship themselves: push a `blablador-core@X`-style tag on `main` and
+  `.github/workflows/publish.yml` publishes core first, then the hosts (versions already on the
+  registry are skipped). Auth is npm OIDC trusted publishing — the per-package `npm trust github`
+  configs; never reintroduce an `NPM_TOKEN`, an `.npmrc` auth makes npm skip the OIDC exchange.
 
 ## Tests
 
@@ -111,7 +114,10 @@ goes public (post-conversation). These are facts about the gateway, not about th
 ## Known open bits
 
 - First publish done (2026-10-27): `blablador-core@0.1.0`, `pi-blablador@0.1.0` and
-  `opencode-blablador@0.1.0` are on npm in the order core → hosts. The `repository`/`homepage`
+  `opencode-blablador@0.1.0` are on npm in the order core → hosts. 0.1.1 (2026-10-28) was the
+  first release through the tag-triggered OIDC workflow; while the repo is private those
+  publishes carry no provenance attestation — the flip to public adds it automatically.
+  The `repository`/`homepage`
   fields were dropped from the three
   `package.json`s for 0.1.0 because this repo is private (the links 404 for npm visitors) — re-add
   them, and restore the trimmed README prose (see "Measured notes"), in the bump that lands with
