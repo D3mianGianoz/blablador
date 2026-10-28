@@ -103,16 +103,14 @@ test("every fallback catalog family has an EFFORT entry", () => {
   }
 });
 
-test("displayName distinguishes aliases that share a deployment", () => {
-  const all = [
-    { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
-    { id: "alias-qwen38-27b", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
-    { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 },
-    { id: "alias-huge", root: null, contextWindow: 1_048_576 },
-  ];
-  assert.equal(displayName(all[0], all), "Qwen/Qwen3.8-27B-FP8 (alias-code)");
-  assert.equal(displayName(all[2], all), "openai/gpt-oss-120b");
-  assert.equal(displayName(all[3], all), "alias-huge");
+test("displayName always keeps the alias id in the label", () => {
+  const fast = { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 };
+  const code = { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 };
+  const huge = { id: "alias-huge", root: null, contextWindow: 1_048_576 };
+  // A unique-root model must be findable by the alias, not just the deployment name.
+  assert.equal(displayName(fast), "openai/gpt-oss-120b (alias-fast)");
+  assert.equal(displayName(code), "Qwen/Qwen3.8-27B-FP8 (alias-code)");
+  assert.equal(displayName(huge), "alias-huge");
 });
 
 test("outputCap keeps the output limit under the window with prompt room", () => {

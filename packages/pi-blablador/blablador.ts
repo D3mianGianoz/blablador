@@ -47,11 +47,11 @@ function thinkingLevelMap(id: string, root: string | null): Partial<Record<Level
 	return map;
 }
 
-function chatModel(model: CatalogModel, all: readonly CatalogModel[]): ProviderModelConfig {
+function chatModel(model: CatalogModel): ProviderModelConfig {
 	const effort = EFFORT[familyOf(model.id, model.root)];
 	return {
 		id: model.id,
-		name: displayName(model, all),
+		name: displayName(model),
 		api: "openai-completions",
 		reasoning: effort !== null,
 		input: VISION.has(model.id) ? ["text", "image"] : ["text"],
@@ -66,7 +66,7 @@ function chatModel(model: CatalogModel, all: readonly CatalogModel[]): ProviderM
 }
 
 export function buildModels(catalog: readonly CatalogModel[]): ProviderModelConfig[] {
-	return catalog.map((model) => chatModel(model, catalog));
+	return catalog.map(chatModel);
 }
 
 export default function blablador(pi: ExtensionAPI): void {

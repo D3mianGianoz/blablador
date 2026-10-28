@@ -22,11 +22,11 @@ const PROVIDER_ID = Provider.ID.make("blablador");
 const INTEGRATION_ID = Integration.ID.make("blablador");
 const FETCH_TIMEOUT_MS = 10_000;
 
-function modelInfo(model: CatalogModel, all: readonly CatalogModel[]): Model.Info {
+function modelInfo(model: CatalogModel): Model.Info {
   const base = Model.Info.default(PROVIDER_ID, Model.ID.make(model.id));
   return {
     ...base,
-    name: displayName(model, all),
+    name: displayName(model),
     capabilities: {
       ...base.capabilities,
       input: VISION.has(model.id) ? ["text", "image"] : ["text"],
@@ -108,7 +108,7 @@ export default Plugin.define({
           settings: { baseURL: BASE_URL },
           integrationID: INTEGRATION_ID,
         },
-        models: catalog.models.map((model) => modelInfo(model, catalog.models)),
+        models: catalog.models.map(modelInfo),
       });
     });
 
