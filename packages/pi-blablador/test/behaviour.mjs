@@ -16,6 +16,8 @@ import { FAST, run } from "./pi-spawn.mjs";
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
 const PI = process.env.PI_BIN ?? "pi";
 const CODE = "blablador/alias-code";
+// The one alias on an sglang backend, which rejects reasoning_effort "none".
+const MISTRAL = "blablador/alias-mistral-large";
 const tmp = mkdtempSync(join(tmpdir(), "blablador-test-"));
 const started = performance.now();
 
@@ -49,7 +51,7 @@ const tests = {
 		},
 	},
 	thinking: {
-		note: "1 call",
+		note: "2 calls",
 		run: async () => {
 			// The map that 400s: alias-code is a Qwen that only its root names, and the backend accepts
 			// just none|low|medium|xhigh, so `--thinking high` passes only if the qwen map sent xhigh. A
@@ -64,6 +66,15 @@ const tests = {
 			check(
 				"reasoning came back",
 				assistant(thought).some((message) => (message.content ?? []).some((block) => block.type === "thinking")),
+			);
+			// A family with no off level: pi's `off` must send nothing, because the sglang backends 400
+			// reasoning_effort "none" and report it as a Tool schema error (AGENTS.md "Measured notes").
+			const silent = await run({ prompt: "Reply with exactly: OK", model: MISTRAL, args: ["--thinking", "off"] });
+			const quiet = last(silent);
+			check(
+				"thinking off sends no effort",
+				/OK/.test(said(quiet)),
+				`stop=${quiet.stopReason} said=${JSON.stringify(said(quiet).slice(0, 40))}`,
 			);
 		},
 	},

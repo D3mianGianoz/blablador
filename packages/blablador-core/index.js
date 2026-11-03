@@ -55,6 +55,7 @@ export const FALLBACK_MODELS = [
   { id: "alias-deepseek-v41-flash-booster", root: null, contextWindow: 1_048_576 },
   { id: "alias-mimo-v2.6-flash", root: null, contextWindow: 1_048_576 },
   { id: "alias-mimo-v2.6-pro", root: null, contextWindow: 1_048_576 },
+  { id: "alias-mistral-large", root: null, contextWindow: 262_144 },
   { id: "alias-muse-spark", root: null, contextWindow: 1_048_576 },
   { id: "alias-aleph-kolibri-1", root: null, contextWindow: 262_144 },
   { id: "alias-apertus", root: null, contextWindow: 262_144 },
@@ -75,6 +76,8 @@ export const EFFORT = {
   kimi: { none: "none", minimal: "low", low: "low", medium: "high", high: "high", xhigh: "max", max: "max" },
   deepseek: { none: "none", minimal: "low", low: "low", medium: "high", high: "high", xhigh: "xhigh", max: "max" },
   muse: { minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },
+  // No "none": this backend 400s it and blames the tool schema (README "Thinking levels").
+  mistral: { minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
   // Fallback for unlisted families; if one ever 400s, give it a FAMILY pattern.
   generic: { none: "none", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },
   // No reasoning, and the field risks a 400: never send it.
@@ -91,6 +94,7 @@ const FAMILY = [
   // low|medium|high and 400.
   [/gpt-oss|(^|[-/])oss($|[-.])/, "oss"],
   [/muse/, "muse"],
+  [/mistral/, "mistral"],
 ];
 
 const KNOWN = new Map(FALLBACK_MODELS.map((model) => [model.id, model]));
@@ -102,17 +106,22 @@ export function familyOf(id, root = null) {
 
 /**
  * The alias must stay in the label: pickers search by name, and a bare deployment row hides the
- * id users actually type (blablador/alias-fast).
+ * id users actually type (blablador/alias-fast). `rootFirst` is host policy: pi searches by the
+ * alias, OpenCode groups the aliases of one deployment together.
  */
-export function displayName(model) {
-  // If the deployment root is an absolute file path, show only its basename so the alias stays visible.
-  if (!model.root) return model.id;
-  let rootLabel = model.root;
-  if (rootLabel.startsWith('/')) {
-    const parts = rootLabel.split('/').filter(Boolean);
-    rootLabel = parts[parts.length - 1];
-  }
-  return `${rootLabel} (${model.id})`;
+export function displayName(model, rootFirst = false) {
+  // A root that is the alias itself (alias-mistral-large) would print the id twice.
+  const root = rootLabel(model.root);
+  if (!root || root === model.id) return model.id;
+  return rootFirst ? `${root} (${model.id})` : `${model.id} (${root})`;
+}
+
+// An absolute path is a filesystem location, not a model name: show only its basename.
+function rootLabel(root) {
+  if (typeof root !== "string" || root === "") return null;
+  if (!root.startsWith("/")) return root;
+  const parts = root.split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? null;
 }
 
 /**

@@ -46,6 +46,7 @@ so the map is per model family:
 | kimi | none \| low \| high \| max |
 | deepseek | none \| low \| high \| xhigh \| max |
 | muse | low \| medium \| high \| xhigh |
+| mistral (`alias-mistral-large`) | low \| medium \| high \| xhigh \| max |
 | generic (glm, minimax, mimo, aleph, …) | none \| low \| medium \| high \| xhigh |
 | none (apertus, eve, ocr) | — (the field is never sent) |
 
@@ -55,14 +56,16 @@ model sends `xhigh`, `--thinking medium` on DeepSeek sends `high`, `--thinking m
 ## Context windows
 
 The context windows the gateway enforces: 1,048,576 for the 1M deployments, 262,144 for the Qwen 3.8,
-Apertus and OCR families, and 131,072 for `alias-fast` and `alias-eve`. Output is capped at 16k
+Apertus, OCR and Mistral families, and 131,072 for `alias-fast` and `alias-eve`. Output is capped at 16k
 tokens so reasoning cannot consume the whole answer budget.
 
 ## Which models appear
 
 `alias-*` ids, plus two verified unaliased ids (`deepseek-v4.1-flash-at-hzdr`, `Swift-Qwen3.8-27b`).
-The alias is the stable handle — JSC's guide says to use it so the model behind it can change. The rest
-of the catalog is either a descriptive deployment name ("90 - Kimi-K3 1M on Juwels Booster"), an
+The alias is the stable handle — JSC's guide says to use it so the model behind it can change. Rows
+read `alias (deployment)`, alias first, so what you type leads the row:
+`alias-large (nvidia/Qwen3.8-Flash-Next-NVFP4)`. The rest of the catalog is either a descriptive
+deployment name ("90 - Kimi-K3 1M on Juwels Booster"), an
 OpenAI-name shim for the *embedding* endpoint (`gpt-3.5-turbo`, `text-davinci-003`), or a model that
 cannot call tools (`trustllm-*`). Embeddings, rerankers, image/video/voice and the anonymizer are not
 chat models and never appear.
