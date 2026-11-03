@@ -108,15 +108,25 @@ test("displayName always keeps the alias id in the label", () => {
   const code = { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 };
   const huge = { id: "alias-huge", root: null, contextWindow: 1_048_576 };
   // A unique-root model must be findable by the alias, not just the deployment name.
-  assert.equal(displayName(fast), "openai/gpt-oss-120b (alias-fast)");
-  assert.equal(displayName(code), "Qwen/Qwen3.8-27B-FP8 (alias-code)");
+  assert.equal(displayName(fast), "alias-fast (openai/gpt-oss-120b)");
+  assert.equal(displayName(code), "alias-code (Qwen/Qwen3.8-27B-FP8)");
   assert.equal(displayName(huge), "alias-huge");
+  // OpenCode keeps the deployment first so the aliases of one model sort together.
+  assert.equal(displayName(fast, true), "openai/gpt-oss-120b (alias-fast)");
+});
 
 // Long absolute path roots should be shortened to their basename.
 test("displayName shortens long absolute path roots", () => {
   const model = { id: "alias-kimi-k3-1m", root: "/p/scratch/chpsadm/strube1/models/Kimi-K3-NVFP4", contextWindow: 262_144 };
-  assert.equal(displayName(model), "Kimi-K3-NVFP4 (alias-kimi-k3-1m)");
+  assert.equal(displayName(model), "alias-kimi-k3-1m (Kimi-K3-NVFP4)");
+  assert.equal(displayName(model, true), "Kimi-K3-NVFP4 (alias-kimi-k3-1m)");
 });
+
+// alias-mistral-large reports itself as its own root; printing it twice is the only bug there.
+test("displayName drops a root that is the alias itself", () => {
+  const model = { id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 };
+  assert.equal(displayName(model), "alias-mistral-large");
+  assert.equal(displayName(model, true), "alias-mistral-large");
 });
 
 test("outputCap keeps the output limit under the window with prompt room", () => {

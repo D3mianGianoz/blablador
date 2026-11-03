@@ -102,17 +102,22 @@ export function familyOf(id, root = null) {
 
 /**
  * The alias must stay in the label: pickers search by name, and a bare deployment row hides the
- * id users actually type (blablador/alias-fast).
+ * id users actually type (blablador/alias-fast). `rootFirst` is host policy: pi searches by the
+ * alias, OpenCode groups the aliases of one deployment together.
  */
-export function displayName(model) {
-  // If the deployment root is an absolute file path, show only its basename so the alias stays visible.
-  if (!model.root) return model.id;
-  let rootLabel = model.root;
-  if (rootLabel.startsWith('/')) {
-    const parts = rootLabel.split('/').filter(Boolean);
-    rootLabel = parts[parts.length - 1];
-  }
-  return `${rootLabel} (${model.id})`;
+export function displayName(model, rootFirst = false) {
+  // A root that is the alias itself (alias-mistral-large) would print the id twice.
+  const root = rootLabel(model.root);
+  if (!root || root === model.id) return model.id;
+  return rootFirst ? `${root} (${model.id})` : `${model.id} (${root})`;
+}
+
+// An absolute path is a filesystem location, not a model name: show only its basename.
+function rootLabel(root) {
+  if (typeof root !== "string" || root === "") return null;
+  if (!root.startsWith("/")) return root;
+  const parts = root.split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? null;
 }
 
 /**

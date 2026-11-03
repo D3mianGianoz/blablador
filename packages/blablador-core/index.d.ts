@@ -35,7 +35,7 @@ export declare const FALLBACK_MODELS: readonly CatalogModel[];
 export declare const EFFORT: Record<string, EffortMap | null>;
 
 export declare function familyOf(id: string, root?: string | null): string;
-export declare function displayName(model: CatalogModel): string;
+export declare function displayName(model: CatalogModel, rootFirst?: boolean): string;
 export declare function outputCap(contextWindow: number): number;
 
 /** pi's stored credential, OpenCode's connection credential, or undefined. */
