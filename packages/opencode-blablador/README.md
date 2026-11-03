@@ -54,9 +54,11 @@ the credential with `/connect` re-runs discovery without a restart.
 
 ## Use
 
-Select **Blablador** in the model picker. Models that reason expose variants such as `low`,
-`medium`, `high`, and `xhigh`. Picking no variant leaves the field unset, so the backend default
-applies.
+Select **Blablador** in the model picker. Rows read `<deployment> (<alias>)` so the aliases of one
+model sort together: `alias-large` and `alias-qwen3.8-flash-next` both serve
+`nvidia/Qwen3.8-Flash-Next-NVFP4` and show up side by side. Models that reason expose variants such
+as `low`, `medium`, `high`, and `xhigh`. Picking no variant leaves the field unset, so the backend
+default applies.
 
 The output cap is 16,384 tokens, including reasoning tokens.
 
@@ -101,13 +103,14 @@ At startup the plugin:
 3. Fills missing roots and context windows from the bundled catalog.
 4. Replaces the fallback list only if at least five chat models remain.
 
-Discovery runs at startup and again whenever the Blablador credential changes. The output cap
+Discovery runs at startup, whenever the Blablador credential changes, and on a ten-minute timer;
+the provider is republished only when the alias list actually moved. The output cap
 shrinks below 16,384 for any model whose live window is smaller than the gateway ceiling, so the
 prompt always keeps room inside the window.
 
 ## Limitations
 
-- The live catalog is fetched at startup, not on every model-picker open.
+- The live catalog is refreshed every ten minutes, not on every model-picker open.
 - Vision support is a fixed allowlist because `/v1/models` does not report modalities.
 - Blablador returns no prompt-cache accounting, so the plugin does not configure caching.
 - Blablador is a shared research service; rate limits and alias availability are controlled by JSC.
