@@ -84,6 +84,7 @@ know returns HTTP 400, so the plugin maps OpenCode's levels per family:
 | Kimi | `alias-kimi-k3-1m` | `none`, `low`, `high`, `max` |
 | DeepSeek | `alias-deepseek-*`, `deepseek-v4.1-flash-at-hzdr` | `none`, `low`, `high`, `xhigh`, `max` |
 | Muse | `alias-muse-spark` | `low`, `medium`, `high`, `xhigh` |
+| Mistral | `alias-mistral-large` | `low`, `medium`, `high`, `xhigh`, `max` |
 | Generic | unlisted aliases | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
 | None | Apertus, Eve, OCR | the field is never sent |
 

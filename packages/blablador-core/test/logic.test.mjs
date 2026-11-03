@@ -80,6 +80,7 @@ test("family comes from the root, not the alias name", () => {
   assert.equal(familyOf("alias-fast", "openai/gpt-oss-120b"), "oss");
   assert.equal(familyOf("alias-eve", "eve-esa/EVE-Instruct"), "none");
   assert.equal(familyOf("alias-muse-spark", null), "muse");
+  assert.equal(familyOf("alias-mistral-large", null), "mistral");
   // A pattern too loose is the same 400 a wrong family causes: bare /oss/ would match "colossus".
   assert.equal(familyOf("alias-colossus", null), "generic");
 });
@@ -94,6 +95,9 @@ test("every effort family maps onto a known backend vocabulary", () => {
   }
   // The "none"/"off" level is the one both hosts spell differently; it must exist where allowed.
   assert.equal(EFFORT.qwen.none, "none");
+  // Measured: the sglang backend behind alias-mistral-large 400s "none" and reports it as a Tool
+  // schema error, so an absent level is what keeps pi from sending the field (as with gpt-oss).
+  assert.equal("none" in EFFORT.mistral, false);
 });
 
 test("every fallback catalog family has an EFFORT entry", () => {

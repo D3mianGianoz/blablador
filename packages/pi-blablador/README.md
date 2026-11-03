@@ -46,6 +46,7 @@ so the map is per model family:
 | kimi | none \| low \| high \| max |
 | deepseek | none \| low \| high \| xhigh \| max |
 | muse | low \| medium \| high \| xhigh |
+| mistral (`alias-mistral-large`) | low \| medium \| high \| xhigh \| max |
 | generic (glm, minimax, mimo, aleph, …) | none \| low \| medium \| high \| xhigh |
 | none (apertus, eve, ocr) | — (the field is never sent) |
 
@@ -55,7 +56,7 @@ model sends `xhigh`, `--thinking medium` on DeepSeek sends `high`, `--thinking m
 ## Context windows
 
 The context windows the gateway enforces: 1,048,576 for the 1M deployments, 262,144 for the Qwen 3.8,
-Apertus and OCR families, and 131,072 for `alias-fast` and `alias-eve`. Output is capped at 16k
+Apertus, OCR and Mistral families, and 131,072 for `alias-fast` and `alias-eve`. Output is capped at 16k
 tokens so reasoning cannot consume the whole answer budget.
 
 ## Which models appear
