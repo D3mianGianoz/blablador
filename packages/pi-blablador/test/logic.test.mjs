@@ -28,9 +28,10 @@ test("two aliases on one deployment stay distinguishable", () => {
 		{ id: "alias-a", root: "X/Y", contextWindow: 131_072 },
 		{ id: "alias-b", root: "X/Y", contextWindow: 131_072 },
 	]);
+	// pi labels alias-first, so the id a user types is the leading word in the row.
 	assert.deepEqual(
 		twins.map((model) => model.name),
-		["X/Y (alias-a)", "X/Y (alias-b)"],
+		["alias-a (X/Y)", "alias-b (X/Y)"],
 	);
 });
 
@@ -45,6 +46,15 @@ test("pi's no-thinking level is spelled off, not the shared none", () => {
 	assert.equal(byId.get("alias-fast").thinkingLevelMap?.off, undefined);
 	assert.equal(byId.get("alias-eve").thinkingLevelMap, undefined, "eve has no reasoning to map");
 	assert.equal(byId.get("alias-eve").reasoning, false);
+});
+
+test("the gateway never sees the developer role", () => {
+	// Measured: role "developer" is HTTP 400 ("Unknown message role: developer"). pi sends it for
+	// reasoning models unless compat says otherwise, and it also does for a live-only alias that
+	// --model resolves into a fabricated model — so every row has to carry the flag.
+	for (const model of buildModels(FALLBACK_MODELS)) {
+		assert.equal(model.compat?.supportsDeveloperRole, false, `${model.id}: developer role allowed`);
+	}
 });
 
 test("the offline catalog is usable on its own", () => {

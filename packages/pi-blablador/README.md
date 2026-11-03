@@ -61,8 +61,10 @@ tokens so reasoning cannot consume the whole answer budget.
 ## Which models appear
 
 `alias-*` ids, plus two verified unaliased ids (`deepseek-v4.1-flash-at-hzdr`, `Swift-Qwen3.8-27b`).
-The alias is the stable handle — JSC's guide says to use it so the model behind it can change. The rest
-of the catalog is either a descriptive deployment name ("90 - Kimi-K3 1M on Juwels Booster"), an
+The alias is the stable handle — JSC's guide says to use it so the model behind it can change. Rows
+read `alias (deployment)`, alias first, so what you type leads the row:
+`alias-large (nvidia/Qwen3.8-Flash-Next-NVFP4)`. The rest of the catalog is either a descriptive
+deployment name ("90 - Kimi-K3 1M on Juwels Booster"), an
 OpenAI-name shim for the *embedding* endpoint (`gpt-3.5-turbo`, `text-davinci-003`), or a model that
 cannot call tools (`trustllm-*`). Embeddings, rerankers, image/video/voice and the anonymizer are not
 chat models and never appear.
