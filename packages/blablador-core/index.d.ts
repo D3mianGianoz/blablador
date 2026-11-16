@@ -67,3 +67,15 @@ export declare function webSearch(
   query: string,
   options?: { categories?: string; signal?: AbortSignal },
 ): Promise<readonly SearchResult[]>;
+/** The result of a /tokenize call: how many tokens, and the model's context ceiling. */
+export interface TokenCount {
+  readonly count?: number;
+  readonly maxModelLen?: number;
+}
+
+export declare function tokenize(
+  model: string,
+  prompt: string,
+  token: string,
+  signal?: AbortSignal,
+): Promise<TokenCount>;

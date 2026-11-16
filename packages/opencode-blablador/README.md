@@ -10,6 +10,8 @@ supports.
 - **Per-family reasoning variants** that translate OpenCode's levels into each backend's
   `reasoning_effort` vocabulary.
 - **Web search** through Blablador's anonymous SearXNG instance, with no extra key.
+- **Token pre-flight** (`count_tokens`) to check a prompt fits before spending a request, where the
+  backend supports it.
 - **Env or `/connect` authentication**, with no plaintext token in the config file.
 - Uses OpenCode's native `@opencode/ai/providers/openai-compatible` driver for streaming and tools.
 
@@ -69,6 +71,17 @@ The plugin registers Blablador's anonymous SearXNG instance as a websearch provi
 built-in search tool needs no extra key. It becomes the default only when none is configured; an
 explicit `websearch` setting in `opencode.jsonc` is left alone. Results are capped at six, with
 title, URL, and snippet.
+## Count tokens
+
+The plugin registers a `count_tokens` tool: it sends a text to the gateway's `/tokenize` endpoint and
+returns the token count plus the model's context ceiling, defaulting to the current model. Use it to
+check a prompt fits before spending a chat request — an over-long prompt 400s, and that request is
+still charged.
+
+`/tokenize` is implemented per backend, so it works for some aliases and not others (measured
+2026-11-16: `alias-fast`, `alias-code`, `alias-large`, `alias-eve` and the Qwen 3.8 aliases answer;
+the 1M deployments do not). For the rest the tool says the endpoint is not available instead of
+returning a count.
 
 ## Context ceilings
 

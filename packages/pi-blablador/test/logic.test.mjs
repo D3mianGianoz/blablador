@@ -28,9 +28,18 @@ test("registers the web_search tool", () => {
 	// web_search with an execute function, registered alongside the provider.
 	const tools = [];
 	blablador({ registerProvider: () => {}, registerTool: (tool) => tools.push(tool) });
-	assert.equal(tools.length, 1);
-	assert.equal(tools[0].name, "web_search");
-	assert.equal(typeof tools[0].execute, "function");
+	const search = tools.find((tool) => tool.name === "web_search");
+	assert.ok(search);
+	assert.equal(typeof search.execute, "function");
+});
+
+test("registers the count_tokens tool", () => {
+	// The counting logic is pinned in blablador-core; here we only check pi wires the tool.
+	const tools = [];
+	blablador({ registerProvider: () => {}, registerTool: (tool) => tools.push(tool) });
+	const count = tools.find((tool) => tool.name === "count_tokens");
+	assert.ok(count);
+	assert.equal(typeof count.execute, "function");
 });
 
 test("two aliases on one deployment stay distinguishable", () => {

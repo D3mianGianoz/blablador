@@ -232,3 +232,28 @@ function parsePublished(value) {
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : undefined;
 }
+
+// The tokenizer endpoint lives on the gateway ROOT, not under /v1 — POST /v1/tokenize is 404
+// (measured; the API reference's "/v1/tokenize" is wrong). It runs the model's real tokenizer (no
+// inference) and returns the count plus max_model_len in the same answer, so a caller can check a
+// prompt fits before spending a chat request (an over-long prompt 400s, and the 400 still costs one).
+export async function tokenize(model, prompt, token, signal) {
+  const root = BASE_URL.replace(/\/v1$/, "");
+  const response = await fetch(`${root}/tokenize`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${(token ?? "").trim()}`, "content-type": "application/json" },
+    body: JSON.stringify({ model, prompt }),
+    signal,
+  });
+  if (!response.ok) throw new Error(`POST /tokenize failed with HTTP ${response.status}`);
+  // /tokenize is proxied to the model's own backend; one that does not implement it answers 200 with
+  // its HTML landing page (measured 2026-11-16: every 1M deployment). Say unsupported, not a JSON error.
+  if (!(response.headers.get("content-type") ?? "").includes("application/json")) {
+    throw new Error(`POST /tokenize is not available for "${model}" (that backend has no tokenizer endpoint)`);
+  }
+  const body = await response.json();
+  return {
+    count: typeof body.count === "number" ? body.count : undefined,
+    maxModelLen: positiveWindow(body.max_model_len),
+  };
+}
