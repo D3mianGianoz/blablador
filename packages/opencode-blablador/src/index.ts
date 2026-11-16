@@ -22,11 +22,24 @@ const PROVIDER_ID = Provider.ID.make("blablador");
 const INTEGRATION_ID = Integration.ID.make("blablador");
 const FETCH_TIMEOUT_MS = 10_000;
 
+// Re-discovery TTL. A TUI outlives its startup conditions: the alias set moves, a failed fetch has to
+// heal, and a token exported after launch has to start working. Matches pi's REFRESH_TTL_MS.
+export const REFRESH_TTL_MS = 10 * 60 * 1000;
+
+/** Order-insensitive identity of a catalog: what a republish would actually change. */
+function catalogSignature(models: readonly CatalogModel[]): string {
+  return models
+    .map((model) => `${model.id}|${model.root ?? ""}|${model.contextWindow}`)
+    .sort()
+    .join("\n");
+}
+
 function modelInfo(model: CatalogModel): Model.Info {
   const base = Model.Info.default(PROVIDER_ID, Model.ID.make(model.id));
   return {
     ...base,
-    name: displayName(model),
+    // Root first: the aliases of one deployment (alias-large, alias-qwen3.8-flash-next) sort together.
+    name: displayName(model, true),
     capabilities: {
       ...base.capabilities,
       input: VISION.has(model.id) ? ["text", "image"] : ["text"],
@@ -81,18 +94,28 @@ export default Plugin.define({
       );
     }
 
-    async function discover(): Promise<void> {
+    let lastError = "";
+
+    async function discover(): Promise<boolean> {
       const token = await currentToken();
-      if (!token) return;
+      if (!token) return false;
       try {
         const models = await fetchLiveModels(token, AbortSignal.timeout(FETCH_TIMEOUT_MS));
+        lastError = "";
+        if (catalogSignature(models) === catalogSignature(catalog.models)) return false;
         catalog.models = models;
         catalog.roots = new Map(models.map((model) => [model.id, model.root]));
+        return true;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        console.warn(
-          `blablador: keeping the ${catalog.models.length}-model catalog; ${message}`,
-        );
+        // One line per distinct failure: an offline TUI would otherwise log the same error every tick.
+        if (message !== lastError) {
+          lastError = message;
+          console.warn(
+            `blablador: keeping the ${catalog.models.length}-model catalog; ${message}`,
+          );
+        }
+        return false;
       }
     }
 
@@ -149,31 +172,44 @@ export default Plugin.define({
       ctx.session.hook("http.request", trimAuth, { providerID: PROVIDER_ID }),
     ]);
 
-    // /connect or a credential switch changes the key and the reachable aliases: re-discover and
-    // reload instead of telling the user to restart. Switched is what `credential create` emits
-    // when a new key becomes active; a bad key just keeps the fallback with a warning.
+    // /connect or a credential switch changes the key and the reachable aliases, and the alias set
+    // moves under a long-running TUI anyway: re-discover on either and reload only if the catalog
+    // actually moved. Switched is what `credential create` emits when a new key becomes active; a
+    // bad key just keeps the last good catalog with a warning.
     const watch = new AbortController();
     let refreshing = false;
+
+    async function refreshCatalog(): Promise<void> {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        if (await discover()) await ctx.provider.reload();
+      } catch (error) {
+        console.warn("blablador: catalog refresh failed", error);
+      } finally {
+        refreshing = false;
+      }
+    }
+
     void (async () => {
       try {
         for await (const event of ctx.event.subscribe({ signal: watch.signal })) {
           if (event.type !== "credential.switched") continue;
           if (event.data.integrationID !== INTEGRATION_ID) continue;
-          if (refreshing) continue;
-          refreshing = true;
-          try {
-            await discover();
-            await ctx.provider.reload();
-          } finally {
-            refreshing = false;
-          }
+          await refreshCatalog();
         }
       } catch (error) {
         if (!watch.signal.aborted) console.warn("blablador: credential watch stopped", error);
       }
     })();
 
+    // unref: a pending refresh must not hold the process open, or a one-shot CLI command hangs for
+    // ten minutes after it has printed its models.
+    const refresh = setInterval(() => void refreshCatalog(), REFRESH_TTL_MS);
+    refresh.unref?.();
+
     return async () => {
+      clearInterval(refresh);
       watch.abort();
       await Promise.all(registrations.map((registration) => registration.dispose()));
     };

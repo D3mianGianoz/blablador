@@ -58,6 +58,9 @@ function chatModel(model: CatalogModel): ProviderModelConfig {
 		// Free research API; a real rate card would make /usage meaningful.
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 		contextWindow: model.contextWindow,
+		// The gateway answers HTTP 400 ("Unknown message role: developer") to anything but
+		// system/user/assistant/tool, so pi must never use the newer role here.
+		compat: { supportsDeveloperRole: false },
 		// Reasoning shares the output budget; outputCap keeps the prompt room inside the window
 		// even if the gateway ever reports one smaller than the ceiling (README "Context windows").
 		maxTokens: outputCap(model.contextWindow),

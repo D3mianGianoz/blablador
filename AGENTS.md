@@ -96,6 +96,10 @@ goes public (post-conversation). These are facts about the gateway, not about th
   allows only 5.
 - Effort probe (2026-10-22), per family — which words 400: qwen "high" (server default xhigh),
   gpt-oss "none" (no off level), kimi "medium"/"xhigh", deepseek "medium", muse "none".
+- `alias-mistral-large` is the one alias served by sglang, and its vocabulary has no off level:
+  `reasoning_effort: "none"` is HTTP 400 (measured 2026-11-03; low/medium/xhigh/max answer). It
+  misreports itself as `1 validation error for Tool / function Field required`, so a 400 that looks
+  like a tool-schema bug on this alias is the effort word. That family is why `mistral` exists.
 - Bad-token detail behind "varies by edge-cache state": the edge cache keys on the Authorization
   header and has served HTTP 200 (full catalog, even completions) for garbage tokens while 401-ing
   other strings.

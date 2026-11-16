@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import plugin from "../dist/index.js";
+import plugin, { REFRESH_TTL_MS } from "../dist/index.js";
 import { BASE_URL, FALLBACK_MODELS, MAX_OUTPUT, MIN_CATALOG } from "../dist/catalog.js";
 
 const TOKEN_ENV = "BLABLADOR_API_TOKEN";
@@ -335,6 +335,57 @@ test("falls back to the bundled catalog when discovery fails", async (t) => {
   assert.match(warnings[0], /network down/);
   // The token never appears in a warning: a leaked secret in logs cannot be unsent.
   assert.equal(warnings.join(" ").includes("bad-token"), false);
+});
+
+test("the ten-minute tick republishes only when an alias moved", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const h = harness({ token: "live-token" });
+  const originalFetch = globalThis.fetch;
+  let fetches = 0;
+  let data = [
+    { id: "alias-code" },
+    { id: "alias-fast" },
+    { id: "alias-huge" },
+    { id: "alias-fish" },
+    { id: "alias-goat" },
+  ];
+  globalThis.fetch = async () => {
+    fetches += 1;
+    return new Response(JSON.stringify({ data }), { status: 200 });
+  };
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    h.restore();
+  });
+
+  const cleanup = await plugin.setup(h.ctx);
+  assert.equal(h.reloads(), 0, "startup publishes through the transform, not a reload");
+
+  // JSC adds an alias while the TUI stays open: the tick is the only thing that notices.
+  data = [...data, { id: "alias-mistral-large", root: "mistralai/Mistral-4-Large" }];
+  t.mock.timers.tick(REFRESH_TTL_MS);
+  await until(
+    () => h.providers.get("blablador").models.has("alias-mistral-large"),
+    "the tick republished the new alias",
+  );
+  assert.equal(h.reloads(), 1);
+  assert.equal(
+    h.providers.get("blablador").models.get("alias-mistral-large").name,
+    "mistralai/Mistral-4-Large (alias-mistral-large)",
+  );
+
+  // An unchanged answer must not churn the provider every ten minutes.
+  const before = fetches;
+  t.mock.timers.tick(REFRESH_TTL_MS);
+  await until(() => fetches > before, "the tick fetched again");
+  assert.equal(h.reloads(), 1);
+
+  // Teardown stops the timer, or a disposed plugin keeps querying the gateway.
+  await cleanup();
+  const afterCleanup = fetches;
+  t.mock.timers.tick(REFRESH_TTL_MS);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fetches, afterCleanup);
 });
 
 test("trims the Authorization header on inference requests", async (t) => {
