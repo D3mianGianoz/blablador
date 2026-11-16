@@ -533,3 +533,30 @@ test("registers the count_tokens tool and counts via /tokenize", async (t) => {
   assert.equal(result.output, undefined);
   assert.equal(result.metadata.fits, true);
 });
+
+test("websearch leaves out a publish date SearXNG did not report", async (t) => {
+  const h = harness({ token: "tok" });
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    h.restore();
+  });
+
+  globalThis.fetch = async (url) => {
+    if (String(url).startsWith("https://search.blablador.fz-juelich.de/search")) {
+      return new Response(JSON.stringify({ results: [{ title: "t", url: "https://example.com", content: "c" }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return new Response(healthyPayload(Array.from({ length: MIN_CATALOG }, (_, i) => `alias-live-${i}`)), {
+      status: 200,
+    });
+  };
+
+  await plugin.setup(h.ctx);
+  const provider = h.websearchProviders.find((entry) => entry.id === "blablador");
+  const results = await provider.execute({ query: "q" }, { signal: new AbortController().signal });
+  // OpenCode's Result schema rejects a present `published: undefined`; the key must be absent.
+  assert.deepEqual(results[0], { url: "https://example.com", title: "t", content: "c", time: {} });
+});

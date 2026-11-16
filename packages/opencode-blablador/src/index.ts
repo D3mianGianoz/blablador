@@ -150,7 +150,7 @@ export default Plugin.define({
             url: result.url,
             title: result.title,
             content: result.content,
-            time: { published: result.published },
+            time: result.published === undefined ? {} : { published: result.published },
           })),
       });
       if (editor.default.get() === undefined) editor.default.set("blablador");
