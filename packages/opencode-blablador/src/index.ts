@@ -12,6 +12,7 @@ import {
   fetchLiveModels,
   outputCap,
   resolveToken,
+  tokenize,
   variantsFor,
   webSearch,
   type CatalogModel,
@@ -153,6 +154,45 @@ export default Plugin.define({
           })),
       });
       if (editor.default.get() === undefined) editor.default.set("blablador");
+    });
+
+    // count_tokens: check a text fits a model's window before processing it. The current model comes
+    // from the session (the tool context only carries sessionID); the token from the active connection.
+    await ctx.tool.transform((editor) => {
+      editor.add({
+        name: "count_tokens",
+        description:
+          "Count how many tokens a text uses against a Blablador model's context window. Use it to check a large input fits before processing it. Returns the token count and the model's max context length.",
+        input: {
+          type: "object",
+          properties: {
+            text: { type: "string", description: "The text to count" },
+            model: { type: "string", description: "Blablador alias to check against (default: the current model)" },
+          },
+          required: ["text"],
+        },
+        async execute(input, context) {
+          const { text, model } = input as { text: string; model?: string };
+          const token = await currentToken();
+          if (!token) return { content: "No Blablador API token configured (set BLABLADOR_API_TOKEN)." };
+          const session = await ctx.session.get({ sessionID: context.sessionID }).catch(() => undefined);
+          const modelId = model ?? (session?.model?.providerID === "blablador" ? session.model.id : undefined);
+          if (!modelId) return { content: "No model to count against; pass a model." };
+          try {
+            const { count, maxModelLen } = await tokenize(modelId, text, token, context.signal);
+            // Reserve the answer budget: a prompt that fills the window still 400s once output is asked for.
+            const fits = count != null && maxModelLen != null ? count <= maxModelLen - outputCap(maxModelLen) : null;
+            return {
+              content: `Counted ${count ?? "?"} tokens for "${modelId}" (max context ${maxModelLen ?? "?"}).${fits === false ? " Does NOT fit." : fits ? " Fits." : ""}`,
+              // metadata, not output: a Result.output requires a declared output schema, which this
+              // tool does not have (OpenCode rejects it with "declared output without an output schema").
+              metadata: { model: modelId, count, maxModelLen, fits },
+            };
+          } catch (error) {
+            return { content: `Token count failed: ${error instanceof Error ? error.message : String(error)}` };
+          }
+        },
+      });
     });
 
     // V2 has no chat.params. These hooks build every request shape, so mapping here covers the

@@ -113,6 +113,7 @@ function harness(options = {}) {
 
   const websearchProviders = [];
   let websearchDefault = options.websearchDefault;
+  const tools = [];
 
   const ctx = {
     integration: {
@@ -159,6 +160,13 @@ function harness(options = {}) {
       },
       reload: async () => {},
     },
+    tool: {
+      transform: async (callback) => {
+        callback({ add: (tool) => tools.push(tool) });
+        return { dispose: async () => {} };
+      },
+      reload: async () => {},
+    },
     event: eventBus(),
   };
 
@@ -172,6 +180,7 @@ function harness(options = {}) {
     disposals,
     websearchProviders,
     websearchDefault: () => websearchDefault,
+    tools,
     reloads: () => reloads,
     restore: () => {
       if (previousToken === undefined) delete process.env[TOKEN_ENV];
@@ -482,4 +491,44 @@ test("keeps a websearch default the user already configured", async (t) => {
     await plugin.setup(h.ctx);
     assert.equal(h.websearchDefault(), preset);
   }
+});
+
+test("registers the count_tokens tool and counts via /tokenize", async (t) => {
+  const h = harness({ token: "tok" });
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    h.restore();
+  });
+
+  let seen;
+  globalThis.fetch = async (url) => {
+    // /models (discovery) and /tokenize (the tool) both hit the gateway; answer both.
+    if (String(url).endsWith("/tokenize")) {
+      seen = { url: String(url) };
+      return new Response(JSON.stringify({ count: 5, max_model_len: 131072 }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return new Response(healthyPayload(Array.from({ length: MIN_CATALOG }, (_, i) => `alias-live-${i}`)), {
+      status: 200,
+    });
+  };
+
+  await plugin.setup(h.ctx);
+
+  const countTool = h.tools.find((tool) => tool.name === "count_tokens");
+  assert.ok(countTool, "count_tokens tool registered");
+  assert.equal(typeof countTool.execute, "function");
+
+  const result = await countTool.execute(
+    { text: "hello world", model: "alias-fast" },
+    { sessionID: "s1", signal: new AbortController().signal },
+  );
+  assert.equal(seen.url, `${BASE_URL.replace(/\/v1$/, "")}/tokenize`);
+  assert.match(result.content, /5 tokens/);
+  // No output schema is declared, so the result must not carry output (the runtime rejects it).
+  assert.equal(result.output, undefined);
+  assert.equal(result.metadata.fits, true);
 });

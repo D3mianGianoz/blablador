@@ -10,6 +10,11 @@ Earlier releases (0.1.0 – 0.1.3) are on npm; see git history for details.
 - A `web_search` tool (pi) and websearch provider (OpenCode) backed by Blablador's anonymous SearXNG
   instance (`search.blablador.fz-juelich.de`). No extra key needed; the search logic is shared through
   `blablador-core` (`webSearch`). OpenCode only adopts it when no websearch provider is configured.
+- A `count_tokens` tool (pi + OpenCode) backed by the gateway's `POST /tokenize` endpoint. It counts
+  a text against a model's context window (defaulting to the current model) before you spend a chat
+  request — an over-long prompt 400s, and the 400 still costs a request. Shared through
+  `blablador-core` (`tokenize`). The endpoint is implemented per backend: for a model whose backend
+  has none (the 1M deployments on 2026-11-16) the tool says so instead of returning a count.
 
 ### Fixed
 - Dropped `alias-mistral-large` from the offline fallback catalog. The alias is no longer served by

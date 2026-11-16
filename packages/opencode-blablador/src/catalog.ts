@@ -25,11 +25,13 @@ export {
   outputCap,
   resolveToken,
   webSearch,
+  tokenize,
   type CatalogModel,
   type EffortMap,
   type Level,
   type RemoteModel,
   type SearchResult,
+  type TokenCount,
 } from "blablador-core";
 
 import { EFFORT, familyOf, type CatalogModel, type Level, type EffortMap } from "blablador-core";

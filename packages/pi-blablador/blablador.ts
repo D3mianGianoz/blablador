@@ -23,6 +23,7 @@ import {
 	fetchLiveModels,
 	outputCap,
 	resolveToken,
+	tokenize,
 	webSearch,
 	type CatalogModel,
 } from "blablador-core";
@@ -100,6 +101,38 @@ const webSearchTool = defineTool({
 	},
 });
 
+// count_tokens: check a text fits a model's window before processing it. The current model comes
+// from ctx (pi exposes it); the token from pi's auth resolution, the same source the provider uses.
+const countTokensTool = defineTool({
+	name: "count_tokens",
+	label: "Count tokens",
+	description:
+		"Count how many tokens a text uses against a Blablador model's context window. Use it to check a large input fits before processing it. Returns the token count and the model's max context length.",
+	parameters: Type.Object({
+		text: Type.String({ description: "The text to count" }),
+		model: Type.Optional(Type.String({ description: "Blablador alias to check against (default: the current model)" })),
+	}),
+	async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+		// Resolve the token the same way the provider does: pi's auth store first, then the env var;
+		// getApiKeyForProvider already does that fallback. Trim, because the gateway 401s on whitespace.
+		const token = (await ctx.modelRegistry.getApiKeyForProvider("blablador").catch(() => undefined))?.trim();
+		if (!token)
+			return { content: [{ type: "text", text: "No Blablador API token configured (set BLABLADOR_API_TOKEN)." }], details: {} };
+		const modelId = params.model ?? ctx.model?.id;
+		if (!modelId) return { content: [{ type: "text", text: "No model to count against; pass a model." }], details: {} };
+		try {
+			const { count, maxModelLen } = await tokenize(modelId, params.text, token, ctx.signal);
+			// Reserve the answer budget: a prompt that fills the window still 400s once output is asked for.
+			const fits =
+				count !== undefined && maxModelLen !== undefined ? count <= maxModelLen - outputCap(maxModelLen) : undefined;
+			const text = `Counted ${count ?? "?"} tokens for "${modelId}" (max context ${maxModelLen ?? "?"}).${fits === false ? " Does NOT fit." : fits ? " Fits." : ""}`;
+			return { content: [{ type: "text", text }], details: { model: modelId, count, maxModelLen, fits } };
+		} catch (error) {
+			return { content: [{ type: "text", text: `Token count failed: ${error instanceof Error ? error.message : String(error)}` }], details: {} };
+		}
+	},
+});
+
 export default function blablador(pi: ExtensionAPI): void {
 	// pi interpolates "$BLABLADOR_API_TOKEN" into the Authorization header verbatim, so a key
 	// pasted with surrounding whitespace 401s every request. The extension shares the CLI process,
@@ -146,4 +179,5 @@ export default function blablador(pi: ExtensionAPI): void {
 
 	// Registered alongside the provider: a tool, not a model, so it shows in every blablador session.
 	pi.registerTool(webSearchTool);
+	pi.registerTool(countTokensTool);
 }

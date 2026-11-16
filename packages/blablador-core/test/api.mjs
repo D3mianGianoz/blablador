@@ -7,7 +7,7 @@
 // the token is absent so CI without a secret stays green.
 //
 //   npm run test:live
-import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, BASE_URL, TOKEN_ENV, webSearch } from "../index.js";
+import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, BASE_URL, TOKEN_ENV, webSearch, tokenize } from "../index.js";
 
 const token = (process.env[TOKEN_ENV] ?? "").trim();
 
@@ -63,6 +63,19 @@ try {
   check("web_search results carry an https URL", results.every((r) => r.url.startsWith("https://")));
 } catch (error) {
   check("SearXNG answers web_search", false, String(error?.message ?? error));
+}
+
+// The counting endpoint: the gateway runs the model's real tokenizer over a prompt (no inference)
+// and returns the count plus max_model_len in the same answer. Proves /tokenize is live + authed.
+try {
+  const { count, maxModelLen } = await tokenize("alias-fast", "The quick brown fox jumps over the lazy dog.", token);
+  check(
+    "POST /tokenize returns a count and ceiling",
+    Number.isFinite(count) && count > 0 && Number.isFinite(maxModelLen) && maxModelLen > 0,
+    `count=${count} max_model_len=${maxModelLen}`,
+  );
+} catch (error) {
+  check("POST /tokenize succeeds", false, String(error?.message ?? error));
 }
 
 // The gateway's bad-token answer is NOT assertable: the same garbage string was served a cached

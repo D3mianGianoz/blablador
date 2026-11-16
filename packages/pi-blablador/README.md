@@ -59,6 +59,17 @@ so the map is per model family:
 Pi's own levels are folded onto these, so you always pick from Pi's list: `--thinking high` on a Qwen
 model sends `xhigh`, `--thinking medium` on DeepSeek sends `high`, `--thinking minimal` sends `low`.
 
+## Count tokens
+
+`count_tokens` sends a text to the gateway's `/tokenize` endpoint and returns the token count plus the
+model's context ceiling, defaulting to the current model. Use it to check a prompt fits before
+spending a chat request — an over-long prompt 400s, and that request is still charged.
+
+`/tokenize` is implemented per backend, so it works for some aliases and not others (measured
+2026-11-16: `alias-fast`, `alias-code`, `alias-large`, `alias-eve` and the Qwen 3.8 aliases answer;
+the 1M deployments do not). For the rest the tool says the endpoint is not available instead of
+returning a count.
+
 ## Context windows
 
 The context windows the gateway enforces: 1,048,576 for the 1M deployments, 262,144 for the Qwen 3.8,

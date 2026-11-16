@@ -24,6 +24,7 @@ import {
   mergeLiveModels,
   outputCap,
   resolveToken,
+  tokenize,
   webSearch,
 } from "../index.js";
 
@@ -33,7 +34,7 @@ test("the runtime exports match the declared .d.ts surface", async () => {
   const declared = [
     "BASE_URL", "TOKEN_ENV", "DEFAULT_CONTEXT", "MAX_OUTPUT", "MIN_CATALOG", "NOT_CHAT",
     "EXTRA_CHAT", "VISION", "FALLBACK_MODELS", "EFFORT", "familyOf", "displayName",
-    "outputCap", "resolveToken", "mergeLiveModels", "fetchLiveModels", "SEARCH_URL", "webSearch",
+    "outputCap", "resolveToken", "mergeLiveModels", "fetchLiveModels", "SEARCH_URL", "webSearch", "tokenize",
   ];
   for (const name of declared) {
     assert.ok(name in core, `${name} is declared in index.d.ts but missing from index.js`);
@@ -282,4 +283,54 @@ test("webSearch rejects an unhealthy search answer", async (t) => {
 
   globalThis.fetch = async () => new Response(JSON.stringify({ no_results: true }), { status: 200 });
   await assert.rejects(webSearch("q"), /unexpected payload/);
+});
+
+test("tokenize counts a prompt and returns the model ceiling", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+
+  let seen;
+  globalThis.fetch = async (url, init) => {
+    seen = { url: String(url), init };
+    return new Response(JSON.stringify({ count: 8, max_model_len: 131072, tokens: [1, 2, 3] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  const result = await tokenize("alias-fast", "hello world", "  tok  ");
+
+  assert.equal(seen.url, `${BASE_URL.replace(/\/v1$/, "")}/tokenize`);
+  assert.equal(seen.init.method, "POST");
+  // The token is trimmed before it goes to the wire (a pasted key with spaces 401s).
+  assert.equal(seen.init.headers.authorization, "Bearer tok");
+  assert.deepEqual(JSON.parse(seen.init.body), { model: "alias-fast", prompt: "hello world" });
+  assert.deepEqual(result, { count: 8, maxModelLen: 131072 });
+});
+
+test("tokenize rejects an unhealthy answer", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+
+  globalThis.fetch = async () => new Response("nope", { status: 404 });
+  await assert.rejects(tokenize("alias-fast", "x", "tok"), /HTTP 404/);
+});
+
+test("tokenize names a backend that has no tokenizer endpoint", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+
+  // Measured: the 1M deployments answer /tokenize with 200 and their HTML landing page.
+  globalThis.fetch = async () =>
+    new Response("<html><title>Synapse Server</title></html>", {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  await assert.rejects(tokenize("alias-huge", "x", "tok"), /not available for "alias-huge"/);
 });
