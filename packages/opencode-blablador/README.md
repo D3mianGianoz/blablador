@@ -9,6 +9,7 @@ supports.
 - **16,384-token output ceiling**, matching the gateway limit that otherwise causes HTTP 400s.
 - **Per-family reasoning variants** that translate OpenCode's levels into each backend's
   `reasoning_effort` vocabulary.
+- **Web search** through Blablador's anonymous SearXNG instance, with no extra key.
 - **Env or `/connect` authentication**, with no plaintext token in the config file.
 - Uses OpenCode's native `@opencode/ai/providers/openai-compatible` driver for streaming and tools.
 
@@ -61,6 +62,13 @@ as `low`, `medium`, `high`, and `xhigh`. Picking no variant leaves the field uns
 default applies.
 
 The output cap is 16,384 tokens, including reasoning tokens.
+
+## Web search
+
+The plugin registers Blablador's anonymous SearXNG instance as a websearch provider, so OpenCode's
+built-in search tool needs no extra key. It becomes the default only when none is configured; an
+explicit `websearch` setting in `opencode.jsonc` is left alone. Results are capped at six, with
+title, URL, and snippet.
 
 ## Context ceilings
 

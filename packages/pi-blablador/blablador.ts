@@ -10,7 +10,8 @@
  *
  * Auth: BLABLADOR_API_TOKEN (or /login blablador once a credential is stored for the provider).
  */
-import type { ExtensionAPI, ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import { Type } from "@earendil-works/pi-ai";
+import { defineTool, type ExtensionAPI, type ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import {
 	BASE_URL,
 	EFFORT,
@@ -22,6 +23,7 @@ import {
 	fetchLiveModels,
 	outputCap,
 	resolveToken,
+	webSearch,
 	type CatalogModel,
 } from "blablador-core";
 
@@ -72,6 +74,32 @@ export function buildModels(catalog: readonly CatalogModel[]): ProviderModelConf
 	return catalog.map(chatModel);
 }
 
+// Blablador ships an anonymous SearXNG instance, so a web_search tool needs no extra key. The search
+// logic is shared with opencode-blablador through blablador-core; this is the pi-side registration.
+const webSearchTool = defineTool({
+	name: "web_search",
+	label: "Web search",
+	description:
+		"Search the web via Blablador's SearXNG instance. Returns titles, URLs, and snippets. Use it for current information the model does not already know.",
+	parameters: Type.Object({
+		query: Type.String({ description: "The search query" }),
+		category: Type.Optional(
+			Type.Union(
+				[Type.Literal("general"), Type.Literal("news"), Type.Literal("science"), Type.Literal("it")],
+				{ description: "Result category (default: general)" },
+			),
+		),
+	}),
+	async execute(_toolCallId, params, signal) {
+		const results = await webSearch(params.query, { categories: params.category, signal });
+		const text =
+			results
+				.map((result, index) => `${index + 1}. ${result.title}\n   ${result.url}\n   ${result.content}`)
+				.join("\n\n") || "No results.";
+		return { content: [{ type: "text", text }], details: results };
+	},
+});
+
 export default function blablador(pi: ExtensionAPI): void {
 	// pi interpolates "$BLABLADOR_API_TOKEN" into the Authorization header verbatim, so a key
 	// pasted with surrounding whitespace 401s every request. The extension shares the CLI process,
@@ -115,4 +143,7 @@ export default function blablador(pi: ExtensionAPI): void {
 			return models;
 		},
 	});
+
+	// Registered alongside the provider: a tool, not a model, so it shows in every blablador session.
+	pi.registerTool(webSearchTool);
 }

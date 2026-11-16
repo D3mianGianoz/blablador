@@ -7,7 +7,7 @@
 // the token is absent so CI without a secret stays green.
 //
 //   npm run test:live
-import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, BASE_URL, TOKEN_ENV } from "../index.js";
+import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, BASE_URL, TOKEN_ENV, webSearch } from "../index.js";
 
 const token = (process.env[TOKEN_ENV] ?? "").trim();
 
@@ -53,6 +53,16 @@ if (models) {
   // live one is missing, so a smaller live window is real and the adapter follows it.
   const tight = models.filter((m) => m.contextWindow <= MAX_OUTPUT);
   if (tight.length) console.log(`NOTE  ${tight.length} model(s) have a window at or under the ${MAX_OUTPUT} output cap: ${tight.map((m) => m.id).join(",")}`);
+}
+
+// web_search uses the anonymous SearXNG instance, not the model gateway: one live answer proves the
+// URL and the JSON shape both hosts lower into their own search result types.
+try {
+  const results = await webSearch("capital of france", { signal: AbortSignal.timeout(20_000) });
+  check("SearXNG answers web_search", results.length > 0, `results=${results.length}`);
+  check("web_search results carry an https URL", results.every((r) => r.url.startsWith("https://")));
+} catch (error) {
+  check("SearXNG answers web_search", false, String(error?.message ?? error));
 }
 
 // The gateway's bad-token answer is NOT assertable: the same garbage string was served a cached

@@ -13,6 +13,7 @@ import {
   outputCap,
   resolveToken,
   variantsFor,
+  webSearch,
   type CatalogModel,
   type Level,
 } from "./catalog.js";
@@ -133,6 +134,25 @@ export default Plugin.define({
         },
         models: catalog.models.map(modelInfo),
       });
+    });
+
+    // Blablador ships an anonymous SearXNG instance, so web search needs no extra key. Registered as
+    // a first-class websearch provider (not a generic tool) so OpenCode's built-in websearch tool
+    // uses it; the search logic is shared with pi-blablador through blablador-core. It becomes the
+    // default only when none is configured: a user who picked another provider keeps it.
+    await ctx.websearch.transform((editor) => {
+      editor.add({
+        id: "blablador",
+        name: "Blablador (SearXNG)",
+        execute: async ({ query }, { signal }) =>
+          (await webSearch(query, { signal })).map((result) => ({
+            url: result.url,
+            title: result.title,
+            content: result.content,
+            time: { published: result.published },
+          })),
+      });
+      if (editor.default.get() === undefined) editor.default.set("blablador");
     });
 
     // V2 has no chat.params. These hooks build every request shape, so mapping here covers the

@@ -111,6 +111,9 @@ function harness(options = {}) {
     },
   };
 
+  const websearchProviders = [];
+  let websearchDefault = options.websearchDefault;
+
   const ctx = {
     integration: {
       transform: async (callback) => {
@@ -141,6 +144,21 @@ function harness(options = {}) {
         return registration;
       },
     },
+    websearch: {
+      transform: async (callback) => {
+        callback({
+          add: (definition) => websearchProviders.push(definition),
+          default: {
+            get: () => websearchDefault,
+            set: (selection) => {
+              websearchDefault = selection;
+            },
+          },
+        });
+        return { dispose: async () => {} };
+      },
+      reload: async () => {},
+    },
     event: eventBus(),
   };
 
@@ -152,6 +170,8 @@ function harness(options = {}) {
     providers,
     hooks,
     disposals,
+    websearchProviders,
+    websearchDefault: () => websearchDefault,
     reloads: () => reloads,
     restore: () => {
       if (previousToken === undefined) delete process.env[TOKEN_ENV];
@@ -442,4 +462,24 @@ test("credential switch re-discovers and reloads the provider", async (t) => {
   await until(() => h.reloads() > 0, "the watcher reloaded the provider");
   const record = h.providers.get("blablador");
   assert.equal(record.models.has("alias-just-appeared"), true, "the new catalog is published");
+});
+
+test("registers the Blablador websearch provider as the default", async (t) => {
+  const h = harness();
+  t.after(h.restore);
+  await plugin.setup(h.ctx);
+  assert.equal(h.websearchProviders.length, 1);
+  assert.equal(h.websearchProviders[0].id, "blablador");
+  assert.equal(typeof h.websearchProviders[0].execute, "function");
+  // Set as the default so OpenCode's built-in websearch tool routes here without user config.
+  assert.equal(h.websearchDefault(), "blablador");
+});
+
+test("keeps a websearch default the user already configured", async (t) => {
+  for (const preset of ["google", false]) {
+    const h = harness({ websearchDefault: preset });
+    t.after(h.restore);
+    await plugin.setup(h.ctx);
+    assert.equal(h.websearchDefault(), preset);
+  }
 });

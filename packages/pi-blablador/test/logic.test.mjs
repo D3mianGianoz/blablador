@@ -15,12 +15,22 @@ test("registration normalizes a whitespace-padded env token", () => {
 	const previous = process.env.BLABLADOR_API_TOKEN;
 	process.env.BLABLADOR_API_TOKEN = "  padded-token  ";
 	try {
-		blablador({ registerProvider: () => {} });
+		blablador({ registerProvider: () => {}, registerTool: () => {} });
 		assert.equal(process.env.BLABLADOR_API_TOKEN, "padded-token");
 	} finally {
 		if (previous === undefined) delete process.env.BLABLADOR_API_TOKEN;
 		else process.env.BLABLADOR_API_TOKEN = previous;
 	}
+});
+
+test("registers the web_search tool", () => {
+	// The search logic is pinned in blablador-core; here we only check pi wires a tool named
+	// web_search with an execute function, registered alongside the provider.
+	const tools = [];
+	blablador({ registerProvider: () => {}, registerTool: (tool) => tools.push(tool) });
+	assert.equal(tools.length, 1);
+	assert.equal(tools[0].name, "web_search");
+	assert.equal(typeof tools[0].execute, "function");
 });
 
 test("two aliases on one deployment stay distinguishable", () => {

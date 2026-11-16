@@ -15,6 +15,7 @@ export {
   MAX_OUTPUT,
   MIN_CATALOG,
   NOT_CHAT,
+  SEARCH_URL,
   TOKEN_ENV,
   VISION,
   displayName,
@@ -23,10 +24,12 @@ export {
   mergeLiveModels,
   outputCap,
   resolveToken,
+  webSearch,
   type CatalogModel,
   type EffortMap,
   type Level,
   type RemoteModel,
+  type SearchResult,
 } from "blablador-core";
 
 import { EFFORT, familyOf, type CatalogModel, type Level, type EffortMap } from "blablador-core";
