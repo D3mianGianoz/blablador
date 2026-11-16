@@ -144,6 +144,7 @@ function harness(options = {}) {
         disposals.push(registration);
         return registration;
       },
+      get: async () => undefined,
     },
     websearch: {
       transform: async (callback) => {
