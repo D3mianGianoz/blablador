@@ -6,6 +6,11 @@ Earlier releases (0.1.0 – 0.1.3) are on npm; see git history for details.
 
 ## 0.1.4 (unreleased)
 
+### Added
+- A `web_search` tool (pi) and websearch provider (OpenCode) backed by Blablador's anonymous SearXNG
+  instance (`search.blablador.fz-juelich.de`). No extra key needed; the search logic is shared through
+  `blablador-core` (`webSearch`). OpenCode only adopts it when no websearch provider is configured.
+
 ### Fixed
 - Dropped `alias-mistral-large` from the offline fallback catalog. The alias is no longer served by
   the gateway (it 404s), so it should not be selectable offline. It reappears automatically via the

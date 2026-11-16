@@ -199,3 +199,36 @@ export async function fetchLiveModels(token, signal) {
   }
   return models;
 }
+
+// The Blablador SearXNG metasearch instance. Anonymous (no auth header) as of Nov 2026; JSC can
+// move it, so the URL lives in one place. format=json is required for a structured answer.
+export const SEARCH_URL = "https://search.blablador.fz-juelich.de";
+
+// One web search against Blablador's SearXNG instance. Anonymous, so no token — like
+// fetchLiveModels it throws on a non-2xx answer and an unexpected payload. Returns the top results
+// as { title, url, content, published? } for the hosts to lower into their tool/websearch shapes.
+export async function webSearch(query, { categories, signal } = {}) {
+  const params = new URLSearchParams({ q: query, format: "json" });
+  if (categories) params.set("categories", categories);
+  const response = await fetch(`${SEARCH_URL}/search?${params.toString()}`, {
+    headers: { accept: "application/json" },
+    signal,
+  });
+  if (!response.ok) throw new Error(`GET /search failed with HTTP ${response.status}`);
+  const body = await response.json();
+  if (!Array.isArray(body?.results)) throw new Error("GET /search returned an unexpected payload");
+  // Cap like the native clients: a search tool feeds a model, not a browser tab.
+  return body.results.slice(0, 6).map((entry) => ({
+    title: typeof entry.title === "string" ? entry.title : "",
+    url: typeof entry.url === "string" ? entry.url : "",
+    content: typeof entry.content === "string" ? entry.content : "",
+    published: parsePublished(entry.publishedDate),
+  }));
+}
+
+// SearXNG's publishedDate is an ISO string or empty; OpenCode wants a number (ms) for time.published.
+function parsePublished(value) {
+  if (typeof value !== "string" || value === "") return undefined;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : undefined;
+}
