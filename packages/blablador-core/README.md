@@ -13,7 +13,7 @@ place those rules live.
 
 ## What lives here (and what does not)
 
-Pure catalog logic only:
+Pure catalog logic and the gateway calls both hosts share:
 
 | Export | Role |
 |---|---|
@@ -21,6 +21,7 @@ Pure catalog logic only:
 | `EFFORT`, `familyOf` | per-family `reasoning_effort` vocabularies (a wrong word is an HTTP 400) |
 | `displayName` | picker row label: the alias with the deployment root, alias-first by default (`rootFirst` flips it for OpenCode), or the alias alone |
 | `mergeLiveModels`, `fetchLiveModels` | live `/v1/models` filtering and root/window merge |
+| `SEARCH_URL`, `webSearch` | anonymous SearXNG search, normalized for the host tool/websearch shapes |
 | `resolveToken` | normalize a stored or env token the same way in both hosts |
 | `outputCap` | keep the output limit under the window so the prompt has room |
 
@@ -47,8 +48,9 @@ npm run test:live # direct /v1/models contract, needs BLABLADOR_API_TOKEN, skips
 ```
 
 The offline suite is the shared invariants. The live suite is the **only** test that proves
-discovery and auth work against the real gateway — the host suites can pass on the bundled fallback
-when `/v1/models` is broken, so the direct API assertions live here and nowhere else.
+discovery, auth, and the shared search call work against the real service — the host suites can pass
+on the bundled fallback when `/v1/models` is broken, so the direct assertions live here and nowhere
+else.
 
 ## Relationship to the hosts
 

@@ -13,8 +13,9 @@ Read this before touching anything; the package READMEs cover host-specific beha
 
 `packages/blablador-core/index.js` is everything both hosts agree on about the Blablador gateway:
 the fallback catalog, family patterns, per-family `reasoning_effort` vocabularies, the live
-`/v1/models` merge, token trimming, output caps. Pure functions and frozen data. No I/O beyond
-`fetchLiveModels` (one `GET /v1/models`, throws on anything unhealthy).
+`/v1/models` merge, token trimming, output caps. Pure functions and frozen data. I/O is limited to
+the gateway calls both hosts share — `fetchLiveModels`, `webSearch`; list each new one here — and
+each throws on anything unhealthy.
 
 ## What core is NOT — the line that must not move
 
@@ -105,6 +106,9 @@ goes public (post-conversation). These are facts about the gateway, not about th
 - Bad-token detail behind "varies by edge-cache state": the edge cache keys on the Authorization
   header and has served HTTP 200 (full catalog, even completions) for garbage tokens while 401-ing
   other strings.
+- The SearXNG instance behind `webSearch` (`search.blablador.fz-juelich.de/search`) answers
+  `q=…&format=json` anonymously — no auth header — as of 2026-11-16; `categories` and `time_range`
+  are optional parameters.
 
 ## Editing rules
 

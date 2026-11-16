@@ -34,6 +34,12 @@ which is the fastest way to tell a missing token from a throttled one.
 
 Needs Pi 1.4.0 or newer — the only version this was tested against.
 
+## Web search
+
+`web_search` searches through Blablador's anonymous SearXNG instance, so it needs no extra key. It
+takes a `query` and an optional `category` (`general`, `news`, `science`, `it`), and returns six
+results with title, URL, and snippet.
+
 ## Thinking levels
 
 Every backend has its own `reasoning_effort` vocabulary and answers HTTP 400 for anything outside it,
