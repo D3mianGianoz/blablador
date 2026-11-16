@@ -112,7 +112,7 @@ function harness(options = {}) {
   };
 
   const websearchProviders = [];
-  let websearchDefault;
+  let websearchDefault = options.websearchDefault;
 
   const ctx = {
     integration: {
@@ -473,4 +473,13 @@ test("registers the Blablador websearch provider as the default", async (t) => {
   assert.equal(typeof h.websearchProviders[0].execute, "function");
   // Set as the default so OpenCode's built-in websearch tool routes here without user config.
   assert.equal(h.websearchDefault(), "blablador");
+});
+
+test("keeps a websearch default the user already configured", async (t) => {
+  for (const preset of ["google", false]) {
+    const h = harness({ websearchDefault: preset });
+    t.after(h.restore);
+    await plugin.setup(h.ctx);
+    assert.equal(h.websearchDefault(), preset);
+  }
 });
