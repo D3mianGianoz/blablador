@@ -18,8 +18,11 @@ export const MAX_OUTPUT = 16_384;
 /** A live catalog smaller than this means the gateway answered badly, not that aliases vanished. */
 export const MIN_CATALOG = 5;
 
-// Other endpoints, base64 media payloads, 404s: never selectable as chat models.
-export const NOT_CHAT = /embed|rerank|image|flux|video|voice|whisper|anonymizer|default|clef/;
+// Other endpoints, base64 media payloads, 404s: never selectable as chat models. gpt-3.5-turbo and
+// text-davinci-003 are the gateway's OpenAI-name shims for the *embedding* endpoint — they read like
+// chat models and 400 on /chat/completions (text-embedding-ada-002 is already caught by "embed").
+export const NOT_CHAT =
+  /embed|rerank|image|flux|video|voice|whisper|anonymizer|default|clef|gpt-3\.5-turbo|text-davinci-003/;
 
 // Verified unaliased chat models; kept in FALLBACK_MODELS so `--model` resolves them.
 // shortcut: a new unaliased chat model needs a line here plus a release, because this is an
@@ -55,7 +58,6 @@ export const FALLBACK_MODELS = [
   { id: "alias-deepseek-v41-flash-booster", root: null, contextWindow: 1_048_576 },
   { id: "alias-mimo-v2.6-flash", root: null, contextWindow: 1_048_576 },
   { id: "alias-mimo-v2.6-pro", root: null, contextWindow: 1_048_576 },
-  { id: "alias-mistral-large", root: null, contextWindow: 262_144 },
   { id: "alias-muse-spark", root: null, contextWindow: 1_048_576 },
   { id: "alias-aleph-kolibri-1", root: null, contextWindow: 262_144 },
   { id: "alias-apertus", root: null, contextWindow: 262_144 },
@@ -76,8 +78,9 @@ export const EFFORT = {
   kimi: { none: "none", minimal: "low", low: "low", medium: "high", high: "high", xhigh: "max", max: "max" },
   deepseek: { none: "none", minimal: "low", low: "low", medium: "high", high: "high", xhigh: "xhigh", max: "max" },
   muse: { minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },
-  // No "none": this backend 400s it and blames the tool schema (README "Thinking levels").
-  mistral: { minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
+  // sglang: no "none" (400s it, blames the tool schema) and no "high" — the measured vocabulary is
+  // low/medium/xhigh/max — so the high level maps to xhigh (AGENTS.md "Measured notes").
+  mistral: { minimal: "low", low: "low", medium: "medium", high: "xhigh", xhigh: "xhigh", max: "max" },
   // Fallback for unlisted families; if one ever 400s, give it a FAMILY pattern.
   generic: { none: "none", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },
   // No reasoning, and the field risks a 400: never send it.
