@@ -98,6 +98,8 @@ test("every effort family maps onto a known backend vocabulary", () => {
   // Measured: the sglang backend behind alias-mistral-large 400s "none" and reports it as a Tool
   // schema error, so an absent level is what keeps pi from sending the field (as with gpt-oss).
   assert.equal("none" in EFFORT.mistral, false);
+  // Its vocabulary is low/medium/xhigh/max, so the high level must not send the word "high".
+  assert.equal(EFFORT.mistral.high, "xhigh");
 });
 
 test("every fallback catalog family has an EFFORT entry", () => {
