@@ -18,11 +18,8 @@ export const MAX_OUTPUT = 16_384;
 /** A live catalog smaller than this means the gateway answered badly, not that aliases vanished. */
 export const MIN_CATALOG = 5;
 
-// Other endpoints, base64 media payloads, 404s: never selectable as chat models. gpt-3.5-turbo and
-// text-davinci-003 are the gateway's OpenAI-name shims for the *embedding* endpoint — they read like
-// chat models and 400 on /chat/completions (text-embedding-ada-002 is already caught by "embed").
-export const NOT_CHAT =
-  /embed|rerank|image|flux|video|voice|whisper|anonymizer|default|clef|gpt-3\.5-turbo|text-davinci-003/;
+// Other endpoints, base64 media payloads, 404s: never selectable as chat models.
+export const NOT_CHAT = /embed|rerank|image|flux|video|voice|whisper|anonymizer|default|clef/;
 
 // Verified unaliased chat models; kept in FALLBACK_MODELS so `--model` resolves them.
 // shortcut: a new unaliased chat model needs a line here plus a release, because this is an
