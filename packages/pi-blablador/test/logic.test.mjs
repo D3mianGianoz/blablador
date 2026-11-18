@@ -23,12 +23,20 @@ test("registration normalizes a whitespace-padded env token", () => {
 	}
 });
 
-test("registers the web_search tool", () => {
-	// The search logic is pinned in blablador-core; here we only check pi wires a tool named
-	// web_search with an execute function, registered alongside the provider.
-	const tools = [];
-	blablador({ registerProvider: () => {}, registerTool: (tool) => tools.push(tool) });
-	const search = tools.find((tool) => tool.name === "web_search");
+test("registers Blablador search without colliding with another web_search tool", () => {
+	const existingSearch = { name: "web_search" };
+	const tools = new Map([[existingSearch.name, existingSearch]]);
+	let provider;
+	blablador({
+		registerProvider: (name) => { provider = name; },
+		registerTool: (tool) => {
+			assert.ok(!tools.has(tool.name), `Tool "${tool.name}" conflicts with another extension`);
+			tools.set(tool.name, tool);
+		},
+	});
+	assert.equal(provider, "blablador");
+	assert.equal(tools.get("web_search"), existingSearch);
+	const search = tools.get("blablador_web_search");
 	assert.ok(search);
 	assert.equal(typeof search.execute, "function");
 });

@@ -75,10 +75,10 @@ export function buildModels(catalog: readonly CatalogModel[]): ProviderModelConf
 	return catalog.map(chatModel);
 }
 
-// Blablador ships an anonymous SearXNG instance, so a web_search tool needs no extra key. The search
+// Blablador ships an anonymous SearXNG instance, so a search tool needs no extra key. The search
 // logic is shared with opencode-blablador through blablador-core; this is the pi-side registration.
 const webSearchTool = defineTool({
-	name: "web_search",
+	name: "blablador_web_search",
 	label: "Web search",
 	description:
 		"Search the web via Blablador's SearXNG instance. Returns titles, URLs, and snippets. Use it for current information the model does not already know.",
