@@ -23,6 +23,12 @@ const PACKAGE = "@opencode/ai/providers/openai-compatible";
 const PROVIDER_ID = Provider.ID.make("blablador");
 const INTEGRATION_ID = Integration.ID.make("blablador");
 const FETCH_TIMEOUT_MS = 10_000;
+const MISTRAL_NEUTRAL_ID = "alias-blablador-large";
+const MISTRAL_GATEWAY_ID = "alias-mistral-large";
+
+function gatewayModelId(id: string): string {
+  return id === MISTRAL_NEUTRAL_ID ? MISTRAL_GATEWAY_ID : id;
+}
 
 // Re-discovery TTL. A TUI outlives its startup conditions: the alias set moves, a failed fetch has to
 // heal, and a token exported after launch has to start working. Matches pi's REFRESH_TTL_MS.
@@ -40,6 +46,11 @@ function modelInfo(model: CatalogModel): Model.Info {
   const base = Model.Info.default(PROVIDER_ID, Model.ID.make(model.id));
   return {
     ...base,
+    // Experiment: a neutral SDK id skips Mistral history rewrites; the wire keeps the real alias.
+    ...(model.id === MISTRAL_GATEWAY_ID ? {
+      modelID: Model.ID.make(MISTRAL_NEUTRAL_ID),
+      body: { model: model.id },
+    } : {}),
     // Root first: the aliases of one deployment (alias-large, alias-qwen3.8-flash-next) sort together.
     name: displayName(model, true),
     capabilities: {
@@ -176,7 +187,11 @@ export default Plugin.define({
           const token = await currentToken();
           if (!token) return { content: "No Blablador API token configured (set BLABLADOR_API_TOKEN)." };
           const session = await ctx.session.get({ sessionID: context.sessionID }).catch(() => undefined);
-          const modelId = model ?? (session?.model?.providerID === "blablador" ? session.model.id : undefined);
+          const modelId = model ?? (
+            session?.model?.providerID === "blablador"
+              ? gatewayModelId(session.model.id)
+              : undefined
+          );
           if (!modelId) return { content: "No model to count against; pass a model." };
           try {
             const { count, maxModelLen } = await tokenize(modelId, text, token, context.signal);
@@ -204,7 +219,8 @@ export default Plugin.define({
       delete options.reasoning_effort;
       if (requested === undefined) return;
 
-      const rule = EFFORT[familyOf(event.model.id, catalog.roots.get(event.model.id) ?? null)];
+      const modelId = gatewayModelId(event.model.id);
+      const rule = EFFORT[familyOf(modelId, catalog.roots.get(modelId) ?? null)];
       if (!rule) return;
       const mapped = typeof requested === "string" ? rule[requested as Level] : undefined;
       options.reasoningEffort = mapped ?? "low";
