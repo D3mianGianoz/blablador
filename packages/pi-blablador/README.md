@@ -36,9 +36,13 @@ Needs Pi 1.4.0 or newer — the only version this was tested against.
 
 ## Web search
 
-`web_search` searches through Blablador's anonymous SearXNG instance, so it needs no extra key. It
+`blablador_web_search` searches through Blablador's anonymous SearXNG instance, so it needs no extra key. It
 takes a `query` and an optional `category` (`general`, `news`, `science`, `it`), and returns six
 results with title, URL, and snippet.
+
+The tool is namespaced so it can coexist with extensions such as `pi-web-access`, which registers
+`web_search`. Prompts or tool allowlists using Blablador's old `web_search` name must use
+`blablador_web_search` instead.
 
 ## Thinking levels
 
