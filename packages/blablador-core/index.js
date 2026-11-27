@@ -25,7 +25,11 @@ export const NOT_CHAT = /embed|rerank|image|flux|video|voice|whisper|anonymizer|
 // Verified unaliased chat models; kept in FALLBACK_MODELS so `--model` resolves them.
 // shortcut: a new unaliased chat model needs a line here plus a release, because this is an
 // allowlist; switch to a blocklist if JSC adds unaliased chat models faster than that.
-export const EXTRA_CHAT = new Set(["deepseek-v4.1-flash-at-hzdr", "Swift-Qwen3.8-27b"]);
+export const EXTRA_CHAT = new Set([
+  "deepseek-v4.1-flash-at-hzdr",
+  "Swift-Qwen3.8-27b",
+  "90 - Qwen 3.8-Flash-Next-125B-AWQ-W4A16 on Juwels Booster - An excellent model from September 2026",
+]);
 
 // Only these claim image input: the gateway silently drops image parts on text backends.
 export const VISION = new Set([
@@ -64,6 +68,9 @@ export const FALLBACK_MODELS = [
   { id: "alias-ocr", root: null, contextWindow: 262_144 },
   { id: "deepseek-v4.1-flash-at-hzdr", root: null, contextWindow: 1_048_576 },
   { id: "Swift-Qwen3.8-27b", root: null, contextWindow: 262_144 },
+  // The 940k build: alias-large/alias-qwen3.8-flash-next route to the NVFP4 262k deployment (measured
+  // 2026-11-27); the id is JSC's descriptive name and can 404 after a repoint.
+  { id: "90 - Qwen 3.8-Flash-Next-125B-AWQ-W4A16 on Juwels Booster - An excellent model from September 2026", root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16", contextWindow: 940_000 },
 ];
 
 // Per-family reasoning_effort maps: backends 400 on values outside their own vocabulary, so no
