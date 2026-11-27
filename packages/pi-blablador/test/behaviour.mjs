@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
+import { fetchLiveModels } from "blablador-core";
 import { FAST, run } from "./pi-spawn.mjs";
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -51,7 +52,7 @@ const tests = {
 		},
 	},
 	thinking: {
-		note: "2 calls",
+		note: "2 calls + discovery",
 		run: async () => {
 			// The map that 400s: alias-code is a Qwen that only its root names, and the backend accepts
 			// just none|low|medium|xhigh, so `--thinking high` passes only if the qwen map sent xhigh. A
@@ -67,15 +68,28 @@ const tests = {
 				"reasoning came back",
 				assistant(thought).some((message) => (message.content ?? []).some((block) => block.type === "thinking")),
 			);
-			// A family with no off level: pi's `off` must send nothing, because the sglang backends 400
-			// reasoning_effort "none" and report it as a Tool schema error (AGENTS.md "Measured notes").
-			const silent = await run({ prompt: "Reply with exactly: OK", model: MISTRAL, args: ["--thinking", "off"] });
-			const quiet = last(silent);
-			check(
-				"thinking off sends no effort",
-				/OK/.test(said(quiet)),
-				`stop=${quiet.stopReason} said=${JSON.stringify(said(quiet).slice(0, 40))}`,
+			// JSC pulls this alias without notice (AGENTS.md "Measured notes"); while it is absent the call
+			// 404s — that is a NOTE, not a failure. Present, the check still FAILs on error, so a genuine
+			// regression (effort "none" leaking to sglang) stays visible. Discovery failing means the rest
+			// of this group fails anyway, so the check just runs and reports it.
+			const live = await fetchLiveModels(process.env.BLABLADOR_API_TOKEN?.trim(), AbortSignal.timeout(15_000)).catch(
+				() => undefined,
 			);
+			if (live && !live.some((model) => model.id === "alias-mistral-large")) {
+				console.log(
+					"NOTE  alias-mistral-large is not in the live catalog (JSC pulls it without notice); skipping the off check",
+				);
+			} else {
+				// A family with no off level: pi's `off` must send nothing, because the sglang backends 400
+				// reasoning_effort "none" and report it as a Tool schema error (AGENTS.md "Measured notes").
+				const silent = await run({ prompt: "Reply with exactly: OK", model: MISTRAL, args: ["--thinking", "off"] });
+				const quiet = last(silent);
+				check(
+					"thinking off sends no effort",
+					/OK/.test(said(quiet)),
+					`stop=${quiet.stopReason} said=${JSON.stringify(said(quiet).slice(0, 40))}`,
+				);
+			}
 		},
 	},
 	tools: {
