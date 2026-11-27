@@ -59,6 +59,19 @@ test("fallback catalog is unique, chat-only, and big enough for the glitch guard
   }
 });
 
+test("the live merge keeps only real chat models out of a full live catalog", () => {
+  // Two independent doors, one assertion (mergeLiveModels: allowlist then NOT_CHAT):
+  // name-shims like gpt-3.5-turbo fail the alias-*/EXTRA_CHAT allowlist (commit 19e9635), while the
+  // bio generators start with "alias-" and can only be stopped by NOT_CHAT — chat 400s
+  // "Expecting value" on all five, measured 2026-11-22.
+  const ids = [
+    "alias-code", "gpt-3.5-turbo", "text-davinci-003",
+    "alias-bindcraft", "alias-bioemu2", "alias-esmfold2", "alias-proteina-complexa", "alias-rfdiffusion3",
+  ].map((id) => ({ id, max_model_len: 262144 }));
+  const kept = mergeLiveModels(ids).map((m) => m.id);
+  assert.deepEqual(kept, ["alias-code"]);
+});
+
 test("the ids the hosts hard-require stay in the catalog", () => {
   const byID = new Map(FALLBACK_MODELS.map((m) => [m.id, m]));
   // These carry the effort-map and picker wiring the host suites assert on; if one disappears the

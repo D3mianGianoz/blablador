@@ -18,8 +18,9 @@ export const MAX_OUTPUT = 16_384;
 /** A live catalog smaller than this means the gateway answered badly, not that aliases vanished. */
 export const MIN_CATALOG = 5;
 
-// Other endpoints, base64 media payloads, 404s: never selectable as chat models.
-export const NOT_CHAT = /embed|rerank|image|flux|video|voice|whisper|anonymizer|default|clef/;
+// Other endpoints, base64 media payloads, 404s: never selectable as chat models. The bio words are
+// the protein/bio generators: /v1/chat/completions 400s "Expecting value" on all five (2026-11-22).
+export const NOT_CHAT = /embed|rerank|image|flux|video|voice|whisper|anonymizer|default|clef|bindcraft|bioemu2|esmfold2|proteina|rfdiffusion/;
 
 // Verified unaliased chat models; kept in FALLBACK_MODELS so `--model` resolves them.
 // shortcut: a new unaliased chat model needs a line here plus a release, because this is an
