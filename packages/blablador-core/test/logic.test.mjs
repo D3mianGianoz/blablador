@@ -59,7 +59,7 @@ test("fallback catalog is unique, chat-only, and big enough for the glitch guard
   }
 });
 
-test("the live merge keeps only real chat models out of a full live catalog", () => {
+test("the live merge filters a full live catalog down to real chat models", () => {
   // Two independent doors, one assertion (mergeLiveModels: allowlist then NOT_CHAT):
   // name-shims like gpt-3.5-turbo fail the alias-*/EXTRA_CHAT allowlist (commit 19e9635), while the
   // bio generators start with "alias-" and can only be stopped by NOT_CHAT — chat 400s

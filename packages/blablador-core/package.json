@@ -1,6 +1,6 @@
 {
   "name": "blablador-core",
-  "version": "0.1.6",
+  "version": "0.1.5",
   "description": "Shared Blablador (Helmholtz / JSC) catalog contract: fallback catalog, family/effort maps, live /v1/models merge, token normalization",
   "type": "module",
   "license": "MIT",

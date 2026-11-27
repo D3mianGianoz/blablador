@@ -39,7 +39,7 @@
     "@opencode/plugin": ">=2.1.4"
   },
   "dependencies": {
-    "blablador-core": "0.1.6"
+    "blablador-core": "0.1.5"
   },
   "devDependencies": {
     "@opencode/plugin": "2.1.4",
