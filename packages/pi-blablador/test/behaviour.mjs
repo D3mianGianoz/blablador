@@ -16,8 +16,6 @@ import { FAST, run } from "./pi-spawn.mjs";
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
 const PI = process.env.PI_BIN ?? "pi";
 const CODE = "blablador/alias-code";
-// The one alias on an sglang backend, which rejects reasoning_effort "none".
-const MISTRAL = "blablador/alias-mistral-large";
 const tmp = mkdtempSync(join(tmpdir(), "blablador-test-"));
 const started = performance.now();
 
@@ -67,30 +65,20 @@ const tests = {
 				"reasoning came back",
 				assistant(thought).some((message) => (message.content ?? []).some((block) => block.type === "thinking")),
 			);
-			// JSC pulls this alias without notice (AGENTS.md "Measured notes"), and the gateway's edges can
-			// disagree about it at the same instant (run 46047542817: /v1/models listed it while pi's own
-			// discovery did not) — so judge availability by what pi saw, not a second probe. The "Model ...
-			// not found for provider" warning means the request went out as a raw unknown id: its failure is
-			// availability, not effort mapping. A model pi *found* that still errors FAILs, so a genuine
-			// regression (effort "none" leaking to sglang) stays visible, and the detail below carries pi's
-			// own error text so a red run says *why*.
-			// A family with no off level: pi's `off` must send nothing, because the sglang backends 400
-			// reasoning_effort "none" and report it as a Tool schema error (AGENTS.md "Measured notes").
-			const silent = await run({ prompt: "Reply with exactly: OK", model: MISTRAL, args: ["--thinking", "off"] });
+			// A family with no off level: pi's `off` must send nothing. alias-fast (gpt-oss) 400s
+			// reasoning_effort "none" (AGENTS.md "Measured notes"), and it is in FALLBACK_MODELS, so
+			// one-shot model resolution always finds it — unlike a live-only alias, which pi fabricates
+			// from providerModels[0] and gives alias-code's map (off:"none"). That was the red run of
+			// 2026-11-27, not a missing alias; the persisted-catalog group covers the store path.
+			const silent = await run({ prompt: "Reply with exactly: OK", model: FAST, args: ["--thinking", "off"] });
 			const quiet = last(silent);
-			if (/Model "alias-mistral-large" not found for provider/.test(silent.err)) {
-				console.log(
-					"NOTE  alias-mistral-large is not in pi's live catalog (JSC pulls it without notice); skipping the off check",
-				);
-			} else {
-				check(
-					"thinking off sends no effort",
-					/OK/.test(said(quiet)),
-					`stop=${quiet.stopReason} said=${JSON.stringify(said(quiet).slice(0, 40))} err=${JSON.stringify(
-						(silent.err || JSON.stringify(quiet) || "").slice(-200),
-					)}`,
-				);
-			}
+			check(
+				"thinking off sends no effort",
+				/OK/.test(said(quiet)),
+				`stop=${quiet.stopReason} said=${JSON.stringify(said(quiet).slice(0, 40))} err=${JSON.stringify(
+					(silent.err || JSON.stringify(quiet) || "").slice(-200),
+				)}`,
+			);
 		},
 	},
 	tools: {
