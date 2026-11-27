@@ -11,7 +11,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
-import { fetchLiveModels } from "blablador-core";
 import { FAST, run } from "./pi-spawn.mjs";
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -52,7 +51,7 @@ const tests = {
 		},
 	},
 	thinking: {
-		note: "2 calls + discovery",
+		note: "2 calls",
 		run: async () => {
 			// The map that 400s: alias-code is a Qwen that only its root names, and the backend accepts
 			// just none|low|medium|xhigh, so `--thinking high` passes only if the qwen map sent xhigh. A
@@ -68,24 +67,22 @@ const tests = {
 				"reasoning came back",
 				assistant(thought).some((message) => (message.content ?? []).some((block) => block.type === "thinking")),
 			);
-			// JSC pulls this alias without notice (AGENTS.md "Measured notes"); while it is absent the call
-			// 404s — that is a NOTE, not a failure. Present, the check still FAILs on error, so a genuine
-			// regression (effort "none" leaking to sglang) stays visible. Discovery failing (or the catalog
-			// shrinking past MIN_CATALOG mid-churn) is logged, not swallowed: the check runs and the detail
-			// below carries pi's own error text, so a red run says *why*.
-			const live = await fetchLiveModels(process.env.BLABLADOR_API_TOKEN?.trim(), AbortSignal.timeout(15_000)).catch(
-				() => undefined,
-			);
-			if (live && !live.some((model) => model.id === "alias-mistral-large")) {
+			// JSC pulls this alias without notice (AGENTS.md "Measured notes"), and the gateway's edges can
+			// disagree about it at the same instant (run 46047542817: /v1/models listed it while pi's own
+			// discovery did not) — so judge availability by what pi saw, not a second probe. The "Model ...
+			// not found for provider" warning means the request went out as a raw unknown id: its failure is
+			// availability, not effort mapping. A model pi *found* that still errors FAILs, so a genuine
+			// regression (effort "none" leaking to sglang) stays visible, and the detail below carries pi's
+			// own error text so a red run says *why*.
+			// A family with no off level: pi's `off` must send nothing, because the sglang backends 400
+			// reasoning_effort "none" and report it as a Tool schema error (AGENTS.md "Measured notes").
+			const silent = await run({ prompt: "Reply with exactly: OK", model: MISTRAL, args: ["--thinking", "off"] });
+			const quiet = last(silent);
+			if (/Model "alias-mistral-large" not found for provider/.test(silent.err)) {
 				console.log(
-					"NOTE  alias-mistral-large is not in the live catalog (JSC pulls it without notice); skipping the off check",
+					"NOTE  alias-mistral-large is not in pi's live catalog (JSC pulls it without notice); skipping the off check",
 				);
 			} else {
-				if (live === undefined) console.log("NOTE  live discovery failed; the off check runs and reports the real error");
-				// A family with no off level: pi's `off` must send nothing, because the sglang backends 400
-				// reasoning_effort "none" and report it as a Tool schema error (AGENTS.md "Measured notes").
-				const silent = await run({ prompt: "Reply with exactly: OK", model: MISTRAL, args: ["--thinking", "off"] });
-				const quiet = last(silent);
 				check(
 					"thinking off sends no effort",
 					/OK/.test(said(quiet)),
