@@ -5,12 +5,13 @@
  * JSC guide says the alias set "comes and goes without notice", so the list is fetched live.
  * The catalog itself (fallback list, family/effort maps, live merge, token trimming) is shared
  * with opencode-blablador through blablador-core; this file is the pi-side adapter and keeps the
- * policy that is pi-specific: refresh TTL, force/allowNetwork handling, last-good retention.
+ * policy that is pi-specific: refresh TTL, force/allowNetwork handling, last-good retention and
+ * persistence through pi's model store.
  * Guide: https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_api_access/
  *
  * Auth: BLABLADOR_API_TOKEN (or /login blablador once a credential is stored for the provider).
  */
-import { Type } from "@earendil-works/pi-ai";
+import { Type, type AnyModel } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI, type ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import {
 	BASE_URL,
@@ -206,6 +207,12 @@ export default function blablador(pi: ExtensionAPI): void {
 		api: "openai-completions",
 		models,
 		async refreshModels(context) {
+			// Restore the last online catalog before the network decision. One-shot runs (pi -p,
+			// --list-models) resolve --model before any network refresh, so without this they see
+			// only the bundled list; the entry is our own published config list.
+			if (context.stored?.models.length) {
+				models = context.stored.models as unknown as ProviderModelConfig[];
+			}
 			if (fetchedAt && Date.now() - fetchedAt < REFRESH_TTL_MS && !context.force) return models;
 			if (!context.allowNetwork || context.signal.aborted) return models;
 			// resolveToken trims both paths: a key pasted with whitespace is exactly what the
@@ -217,6 +224,11 @@ export default function blablador(pi: ExtensionAPI): void {
 			try {
 				models = buildModels(await fetchLiveModels(token, context.signal));
 				fetchedAt = Date.now();
+				// Persist for the next process: the legacy registration wrapper only publishes an
+				// in-memory `update`, so without `persist` a one-shot run can never see the live
+				// catalog. The store's runtime shape wants provider/baseUrl on each row.
+				const persisted = models.map((model) => ({ ...model, provider: "blablador", baseUrl: BASE_URL }));
+				await context.publish({ persist: { models: persisted as unknown as AnyModel[] } });
 			} catch (error) {
 				if (!context.signal.aborted) {
 					console.error(`blablador: keeping ${models.length} cached models, /v1/models failed:`, error);

@@ -97,6 +97,110 @@ test("a family with no off level advertises none", () => {
 	assert.equal(mistral.reasoning, true);
 });
 
+// The store contract: refreshModels restores context.stored and publishes the live list, because
+// pi's one-shot runs resolve --model before any network refresh. Fake contexts, no network.
+function registeredProvider() {
+	let config;
+	blablador({
+		registerProvider: (_name, value) => {
+			config = value;
+		},
+		registerTool: () => {},
+	});
+	return config;
+}
+
+const LIVE_ROWS = [
+	{ id: "alias-code", root: "qwen", max_model_len: 131_072 },
+	{ id: "alias-fast", max_model_len: 131_072 },
+	{ id: "alias-large", max_model_len: 262_144 },
+	{ id: "alias-huge", max_model_len: 1_048_576 },
+	{ id: "alias-new", max_model_len: 262_144 },
+];
+
+function refreshContext(overrides) {
+	return {
+		allowNetwork: false,
+		signal: new AbortController().signal,
+		publish: async () => true,
+		...overrides,
+	};
+}
+
+function withGateway(rows, token, body) {
+	const previousFetch = globalThis.fetch;
+	const previousToken = process.env.BLABLADOR_API_TOKEN;
+	const previousError = console.error;
+	globalThis.fetch = async () => new Response(JSON.stringify({ data: rows }), { status: 200 });
+	process.env.BLABLADOR_API_TOKEN = token;
+	console.error = () => {};
+	return body().finally(() => {
+		globalThis.fetch = previousFetch;
+		console.error = previousError;
+		if (previousToken === undefined) delete process.env.BLABLADOR_API_TOKEN;
+		else process.env.BLABLADOR_API_TOKEN = previousToken;
+	});
+}
+
+test("restores the persisted catalog before any network call", async () => {
+	const provider = registeredProvider();
+	const stored = buildModels([{ id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 }]);
+	const got = await provider.refreshModels(refreshContext({ stored: { models: stored } }));
+	assert.deepEqual(
+		got.map((model) => model.id),
+		["alias-mistral-large"],
+		"a stored catalog must replace the bundled one even offline",
+	);
+});
+
+test("publishes the live catalog for the next process", async () => {
+	const provider = registeredProvider();
+	await withGateway(LIVE_ROWS, "test-token", async () => {
+		const published = [];
+		const got = await provider.refreshModels(
+			refreshContext({
+				allowNetwork: true,
+				force: true,
+				publish: async (publication) => {
+					published.push(publication);
+					return true;
+				},
+			}),
+		);
+		assert.ok(got.some((model) => model.id === "alias-new"), "the fetched list replaces the bundled one");
+		assert.equal(published.length, 1, "one live fetch publishes once");
+		assert.deepEqual(
+			published[0].persist.models.map((model) => model.id),
+			got.map((model) => model.id),
+		);
+	});
+});
+
+test("keeps the persisted catalog when the live answer is a glitch", async () => {
+	const provider = registeredProvider();
+	const stored = buildModels([{ id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 }]);
+	await withGateway([{ id: "alias-code", max_model_len: 131_072 }], "test-token", async () => {
+		const published = [];
+		const got = await provider.refreshModels(
+			refreshContext({
+				stored: { models: stored },
+				allowNetwork: true,
+				force: true,
+				publish: async (publication) => {
+					published.push(publication);
+					return true;
+				},
+			}),
+		);
+		assert.deepEqual(
+			got.map((model) => model.id),
+			["alias-mistral-large"],
+			"a shrunken answer must keep the restored list",
+		);
+		assert.equal(published.length, 0, "a glitch must not overwrite the store");
+	});
+});
+
 test("the gateway never sees the developer role", () => {
 	// Measured: role "developer" is HTTP 400 ("Unknown message role: developer"). pi sends it for
 	// reasoning models unless compat says otherwise, and it also does for a live-only alias that

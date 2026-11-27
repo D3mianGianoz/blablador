@@ -11,6 +11,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
+import { BASE_URL, fetchLiveModels } from "blablador-core";
+import { buildModels } from "../blablador.ts";
 import { FAST, run } from "./pi-spawn.mjs";
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -77,6 +79,41 @@ const tests = {
 				/OK/.test(said(quiet)),
 				`stop=${quiet.stopReason} said=${JSON.stringify(said(quiet).slice(0, 40))} err=${JSON.stringify(
 					(silent.err || JSON.stringify(quiet) || "").slice(-200),
+				)}`,
+			);
+		},
+	},
+	persisted: {
+		note: "1 call + 1 discovery",
+		run: async () => {
+			// One-shot runs resolve --model before any network refresh, so a live-only alias is
+			// otherwise fabricated from the fallback's first row (alias-code, qwen) and inherits its
+			// effort map. Seed pi's store and prove the restored catalog is used instead.
+			const live = await fetchLiveModels(process.env.BLABLADOR_API_TOKEN?.trim(), AbortSignal.timeout(15_000)).catch(
+				() => undefined,
+			);
+			const mistral = live && buildModels(live).find((model) => model.id === "alias-mistral-large");
+			if (!mistral) {
+				console.log("NOTE  alias-mistral-large is not in the live catalog; skipping the persisted-catalog check");
+				return;
+			}
+			const agentDir = mkdtempSync(join(tmpdir(), "blablador-agent-"));
+			writeFileSync(
+				join(agentDir, "models-store.json"),
+				JSON.stringify({ blablador: { models: [{ ...mistral, provider: "blablador", baseUrl: BASE_URL }] } }),
+			);
+			const restored = await run({
+				prompt: "Reply with exactly: OK",
+				model: "blablador/alias-mistral-large",
+				args: ["--thinking", "off"],
+				env: { PI_CODING_AGENT_DIR: agentDir },
+			});
+			const reply = last(restored);
+			check(
+				"persisted catalog is restored before model resolution",
+				!/not found for provider/.test(restored.err) && /OK/.test(said(reply)),
+				`stop=${reply.stopReason} said=${JSON.stringify(said(reply).slice(0, 40))} err=${JSON.stringify(
+					(restored.err || "").slice(-160),
 				)}`,
 			);
 		},
