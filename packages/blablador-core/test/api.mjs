@@ -7,7 +7,7 @@
 // the token is absent so CI without a secret stays green.
 //
 //   npm run test:live
-import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, BASE_URL, TOKEN_ENV, webSearch, tokenize } from "../index.js";
+import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, BASE_URL, TOKEN_ENV, webSearch, tokenize, rerank } from "../index.js";
 
 const token = (process.env[TOKEN_ENV] ?? "").trim();
 
@@ -76,6 +76,25 @@ try {
   );
 } catch (error) {
   check("POST /tokenize succeeds", false, String(error?.message ?? error));
+}
+
+// The rerank endpoint: one call proves /v1/rerank is live + authed and answers the shape both
+// hosts lower into their tool. One call is enough — the per-model rate bucket is tight, so no loop.
+try {
+  const { results } = await rerank(
+    "What is the capital of France?",
+    ["Berlin", "Paris"],
+    token,
+    undefined,
+    AbortSignal.timeout(30_000),
+  );
+  check(
+    "POST /v1/rerank returns indexed scores",
+    results.length === 2 && results.every((r) => Number.isInteger(r.index) && Number.isFinite(r.score)),
+    `results=${results.length}`,
+  );
+} catch (error) {
+  check("POST /v1/rerank succeeds", false, String(error?.message ?? error));
 }
 
 // The gateway's bad-token answer is NOT assertable: the same garbage string was served a cached

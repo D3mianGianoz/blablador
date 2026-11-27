@@ -22,6 +22,8 @@ Pure catalog logic and the gateway calls both hosts share:
 | `displayName` | picker row label: the alias with the deployment root, alias-first by default (`rootFirst` flips it for OpenCode), or the alias alone |
 | `mergeLiveModels`, `fetchLiveModels` | live `/v1/models` filtering and root/window merge |
 | `SEARCH_URL`, `webSearch` | anonymous SearXNG search, normalized for the host tool/websearch shapes |
+| `tokenize` | gateway `POST /tokenize` (on the root, not `/v1`): real token count plus the model's context ceiling |
+| `DEFAULT_RERANK_MODEL`, `rerank` | gateway `POST /v1/rerank`: rerank documents against a query, the guide's 4B reranker by default |
 | `resolveToken` | normalize a stored or env token the same way in both hosts |
 | `outputCap` | keep the output limit under the window so the prompt has room |
 
@@ -62,7 +64,7 @@ host pins bumped in the same commit as the version bump.
 
 ## What was checked
 
-`npm test`: 14 offline checks — catalog invariants (unique, chat-only, window > output,
+`npm test`: 25 offline checks — catalog invariants (unique, chat-only, window > output,
 `>= MIN_CATALOG`), required ids, the `none`/`off` level spelling both hosts depend on, the merge
 fixture, `resolveToken` trimming and precedence, and `outputCap` on shrunken windows. The live
 contract runs weekly (and on demand) via `.github/workflows/live.yml` once a `BLABLADOR_API_TOKEN`

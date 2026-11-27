@@ -12,6 +12,8 @@ supports.
 - **Web search** through Blablador's anonymous SearXNG instance, with no extra key.
 - **Token pre-flight** (`count_tokens`) to check a prompt fits before spending a request, where the
   backend supports it.
+- **Passage reranking** (`rerank`) to rank candidate passages or snippets by relevance before
+  spending a chat request on all of them.
 - **Env or `/connect` authentication**, with no plaintext token in the config file.
 - Uses OpenCode's native `@opencode/ai/providers/openai-compatible` driver for streaming and tools.
 
@@ -82,6 +84,30 @@ still charged.
 2026-11-16: `alias-fast`, `alias-code`, `alias-large`, `alias-eve` and the Qwen 3.8 aliases answer;
 the 1M deployments do not). For the rest the tool says the endpoint is not available instead of
 returning a count.
+
+An optional `reserve` parameter (in tokens) checks against a specific output/thinking budget instead
+of the model's output cap.
+
+## Rerank
+
+The plugin registers a `rerank` tool: it sends a query and a list of passages to the gateway's
+`/v1/rerank` endpoint (default `alias-qwen3-4b-reranker`, pass `model` to name another) and returns
+the passages re-ordered best-first, each with a relevance score. Use it when you already have
+candidate texts — web search results, file excerpts — and need to know which ones actually answer the
+query before reading or quoting them; taking the top few is just taking the first few lines.
+Rerankers are not chat models, so the tool has its own default model and the reranker aliases never
+appear in the picker.
+
+## Token budget and throttling
+
+Facts from JSC's access guide that change how you should use this plugin:
+
+- A reply with empty `content` and `finish_reason: "length"` means the reasoning budget was exhausted
+  (reasoning counts against the output cap) — raise max output tokens or lower the effort level; it
+  is not an empty answer.
+- There is no batch API: `/v1/batches` 500s. Fan out parallel work with bounded concurrency instead.
+- A 429 starts at 60 seconds and doubles on every violation, up to one hour, and is keyed on the
+  exact model string — retrying inside the window makes the block longer.
 
 ## Context ceilings
 

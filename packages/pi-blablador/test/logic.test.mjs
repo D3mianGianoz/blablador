@@ -50,6 +50,19 @@ test("registers the count_tokens tool", () => {
 	assert.equal(typeof count.execute, "function");
 });
 
+test("registers the rerank tool", () => {
+	// The rerank call is pinned in blablador-core; here we only check pi wires the tool.
+	const tools = [];
+	blablador({ registerProvider: () => {}, registerTool: (tool) => tools.push(tool) });
+	const rerank = tools.find((tool) => tool.name === "rerank");
+	assert.ok(rerank);
+	assert.equal(typeof rerank.execute, "function");
+	assert.deepEqual(
+		Object.keys(rerank.parameters.properties).sort(),
+		["documents", "model", "query"],
+	);
+});
+
 test("two aliases on one deployment stay distinguishable", () => {
 	const twins = buildModels([
 		{ id: "alias-a", root: "X/Y", contextWindow: 131_072 },

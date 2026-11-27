@@ -14,6 +14,7 @@ import { Type } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI, type ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import {
 	BASE_URL,
+	DEFAULT_RERANK_MODEL,
 	EFFORT,
 	FALLBACK_MODELS,
 	TOKEN_ENV,
@@ -22,6 +23,7 @@ import {
 	familyOf,
 	fetchLiveModels,
 	outputCap,
+	rerank,
 	resolveToken,
 	tokenize,
 	webSearch,
@@ -107,10 +109,13 @@ const countTokensTool = defineTool({
 	name: "count_tokens",
 	label: "Count tokens",
 	description:
-		"Count how many tokens a text uses against a Blablador model's context window. Use it to check a large input fits before processing it. Returns the token count and the model's max context length.",
+		"Count how many tokens a text uses against a Blablador model's context window. Use it to check a large input fits before processing it. By default it checks against the model's output cap; pass reserve (in tokens) to check against a specific output/thinking budget instead. Returns the token count and the model's max context length.",
 	parameters: Type.Object({
 		text: Type.String({ description: "The text to count" }),
 		model: Type.Optional(Type.String({ description: "Blablador alias to check against (default: the current model)" })),
+		reserve: Type.Optional(
+			Type.Integer({ minimum: 0, description: "Tokens to reserve for the model's output (replaces the default output cap when set)" }),
+		),
 	}),
 	async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 		// Resolve the token the same way the provider does: pi's auth store first, then the env var;
@@ -122,13 +127,57 @@ const countTokensTool = defineTool({
 		if (!modelId) return { content: [{ type: "text", text: "No model to count against; pass a model." }], details: {} };
 		try {
 			const { count, maxModelLen } = await tokenize(modelId, params.text, token, ctx.signal);
-			// Reserve the answer budget: a prompt that fills the window still 400s once output is asked for.
+			// A prompt that fills the window still 400s once output is asked for; an explicit reserve
+			// replaces the default headroom — the caller asked for a specific output/thinking budget.
+			const headroom = maxModelLen !== undefined ? params.reserve ?? outputCap(maxModelLen) : undefined;
 			const fits =
-				count !== undefined && maxModelLen !== undefined ? count <= maxModelLen - outputCap(maxModelLen) : undefined;
-			const text = `Counted ${count ?? "?"} tokens for "${modelId}" (max context ${maxModelLen ?? "?"}).${fits === false ? " Does NOT fit." : fits ? " Fits." : ""}`;
-			return { content: [{ type: "text", text }], details: { model: modelId, count, maxModelLen, fits } };
+				count !== undefined && maxModelLen !== undefined && headroom !== undefined
+					? count + headroom <= maxModelLen
+					: undefined;
+			const text = `Counted ${count ?? "?"} tokens for "${modelId}" (max context ${maxModelLen ?? "?"}, reserving ${headroom ?? "?"}).${fits === false ? " Does NOT fit." : fits ? " Fits." : ""}`;
+			return { content: [{ type: "text", text }], details: { model: modelId, count, maxModelLen, reserve: headroom, fits } };
 		} catch (error) {
 			return { content: [{ type: "text", text: `Token count failed: ${error instanceof Error ? error.message : String(error)}` }], details: {} };
+		}
+	},
+});
+
+// rerank: order the caller's own candidates with the gateway's reranker (shared call through
+// blablador-core). Rerankers are not chat models, so ctx.model is no default here.
+const rerankTool = defineTool({
+	name: "rerank",
+	label: "Rerank documents",
+	description:
+		`Rank a list of candidate passages or snippets by relevance to a query, using Blablador's reranker model (default ${DEFAULT_RERANK_MODEL}). Use it when you already have the candidates (for example from web search results) and need them ordered by relevance. Returns the documents re-ordered best-first, each with a relevance score.`,
+	parameters: Type.Object({
+		query: Type.String({ description: "The query to rank documents against" }),
+		documents: Type.Array(Type.String({ description: "A document to rank" }), {
+			description: "The candidate passages to rank",
+		}),
+		model: Type.Optional(
+			Type.String({ description: `Reranker model to use (default: ${DEFAULT_RERANK_MODEL})` }),
+		),
+	}),
+	async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+		// Same token resolution as count_tokens: auth store, then env; trimmed, the gateway 401s on whitespace.
+		const token = (await ctx.modelRegistry.getApiKeyForProvider("blablador").catch(() => undefined))?.trim();
+		if (!token)
+			return { content: [{ type: "text", text: "No Blablador API token configured (set BLABLADOR_API_TOKEN)." }], details: {} };
+		try {
+			const modelId = params.model ?? DEFAULT_RERANK_MODEL;
+			const { results } = await rerank(params.query, params.documents, token, params.model, ctx.signal);
+			// The model already holds the documents; what it needs is the order, so print them
+			// re-ordered best-first — taking the top N is then just taking the first N.
+			const ranked = [...results]
+				.sort((a, b) => b.score - a.score)
+				.map((result, position) => `${position + 1}. (score ${result.score})\n${params.documents[result.index]}`)
+				.join("\n\n");
+			return {
+				content: [{ type: "text", text: `Ranked ${results.length} documents for "${params.query}" (${modelId}), best first.\n\n${ranked}` }],
+				details: { model: modelId, results },
+			};
+		} catch (error) {
+			return { content: [{ type: "text", text: `Rerank failed: ${error instanceof Error ? error.message : String(error)}` }], details: {} };
 		}
 	},
 });
@@ -180,4 +229,5 @@ export default function blablador(pi: ExtensionAPI): void {
 	// Registered alongside the provider: a tool, not a model, so it shows in every blablador session.
 	pi.registerTool(webSearchTool);
 	pi.registerTool(countTokensTool);
+	pi.registerTool(rerankTool);
 }

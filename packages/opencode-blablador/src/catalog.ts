@@ -9,6 +9,7 @@
 export {
   BASE_URL,
   DEFAULT_CONTEXT,
+  DEFAULT_RERANK_MODEL,
   EFFORT,
   EXTRA_CHAT,
   FALLBACK_MODELS,
@@ -23,6 +24,7 @@ export {
   fetchLiveModels,
   mergeLiveModels,
   outputCap,
+  rerank,
   resolveToken,
   webSearch,
   tokenize,

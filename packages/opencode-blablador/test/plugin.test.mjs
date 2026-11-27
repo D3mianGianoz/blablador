@@ -607,6 +607,71 @@ test("registers the count_tokens tool and counts via /tokenize", async (t) => {
   // No output schema is declared, so the result must not carry output (the runtime rejects it).
   assert.equal(result.output, undefined);
   assert.equal(result.metadata.fits, true);
+
+  // A user reserve replaces the outputCap headroom: 5 + 120000 fits 131072, but add-on semantics
+  // (5 + 120000 + outputCap(131072)) would not — proves replace, not add.
+  const replaced = await countTool.execute(
+    { text: "hello world", model: "alias-fast", reserve: 120000 },
+    { sessionID: "s1", signal: new AbortController().signal },
+  );
+  assert.equal(replaced.metadata.fits, true);
+  // And a tight reserve fails where the default headroom passes.
+  const tight = await countTool.execute(
+    { text: "hello world", model: "alias-fast", reserve: 131068 },
+    { sessionID: "s1", signal: new AbortController().signal },
+  );
+  assert.equal(tight.metadata.fits, false);
+});
+
+test("registers the rerank tool and ranks via /rerank", async (t) => {
+  const h = harness({ token: "tok" });
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    h.restore();
+  });
+
+  let seen;
+  globalThis.fetch = async (url, init) => {
+    // /models (discovery) and /rerank (the tool) both hit the gateway; answer both.
+    if (String(url).endsWith("/rerank")) {
+      seen = { url: String(url), auth: init.headers.authorization, body: JSON.parse(init.body) };
+      return new Response(
+        JSON.stringify({ results: [{ index: 1, relevance_score: 0.94 }, { index: 0, relevance_score: 0.01 }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    return new Response(healthyPayload(Array.from({ length: MIN_CATALOG }, (_, i) => `alias-live-${i}`)), {
+      status: 200,
+    });
+  };
+
+  await plugin.setup(h.ctx);
+
+  const tool = h.tools.find((t) => t.name === "rerank");
+  assert.ok(tool, "rerank tool registered");
+  assert.equal(typeof tool.execute, "function");
+
+  const result = await tool.execute(
+    { query: "glue for cork", documents: ["alpha", "beta"] },
+    { sessionID: "s1", signal: new AbortController().signal },
+  );
+  assert.equal(seen.url, `${BASE_URL}/rerank`);
+  assert.equal(seen.auth, "Bearer tok");
+  assert.deepEqual(seen.body, {
+    model: "alias-qwen3-4b-reranker", // the core default, on the wire
+    query: "glue for cork",
+    documents: ["alpha", "beta"],
+  });
+  // The content is re-ordered: the 0.94 document ("beta") prints before the 0.01 one ("alpha").
+  assert.ok(result.content.indexOf("beta") < result.content.indexOf("alpha"));
+  assert.match(result.content, /0\.94/);
+  // No output schema is declared, so the result must not carry output (the runtime rejects it).
+  assert.equal(result.output, undefined);
+  assert.deepEqual(result.metadata, {
+    model: "alias-qwen3-4b-reranker",
+    results: [{ index: 1, score: 0.94 }, { index: 0, score: 0.01 }],
+  });
 });
 
 test("websearch leaves out a publish date SearXNG did not report", async (t) => {
