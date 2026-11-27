@@ -97,12 +97,21 @@ goes public (post-conversation). These are facts about the gateway, not about th
   allows only 5.
 - Effort probe (2026-10-22), per family — which words 400: qwen "high" (server default xhigh),
   gpt-oss "none" (no off level), kimi "medium"/"xhigh", deepseek "medium", muse "none".
-- `alias-mistral-large` was the one alias served by sglang, and its vocabulary has no off level:
-  `reasoning_effort: "none"` is HTTP 400 (measured 2026-11-03; low/medium/xhigh/max answer). It
+- `alias-mistral-large` is the one alias served by sglang, and its vocabulary has no off level:
+  `reasoning_effort: "none"` is HTTP 400 (measured 2026-11-03 and 2026-11-27; `low`/`medium`/
+  `high`/`xhigh`/`max` answer — the error text lists only low/medium/high, ignore that). It
   misreports itself as `1 validation error for Tool / function Field required`, so a 400 that looks
   like a tool-schema bug on this alias is the effort word. That family is why `mistral` exists. The
-  alias was gone on 2026-11-16 (404, absent from `/v1/models`), so it is not in the offline fallback;
-  the live merge re-surfaces it if JSC redeploys it, and the family/effort map stay for that.
+  alias flaps (404 on 2026-11-16, back on 11-22, live on 11-27), so it is not in the offline
+  fallback; the live merge re-surfaces it and the family/effort map stay.
+- **One-shot model resolution uses the static provider list, not the live catalog.** `pi -p` and
+  `--list-models` resolve `--model` before `refreshModels` runs (`main.js` creates the runtime with
+  `allowModelNetwork: false`; only the interactive TUI refreshes from the network). An alias not in
+  `FALLBACK_MODELS` is "not found", and pi fabricates a model by copying `providerModels[0]`
+  (alias-code, qwen), including its effort map whose `off` is `"none"`. That was the 2026-11-27 red
+  run (#29), not availability and not the edge cache. The adapter now restores `context.stored` and
+  `publish({ persist })`es its live catalog, so after one online refresh a later process (including
+  `-p`) resolves the live aliases with their real maps; a cold start still uses the static list.
 - Bad-token detail behind "varies by edge-cache state": the edge cache keys on the Authorization
   header and has served HTTP 200 (full catalog, even completions) for garbage tokens while 401-ing
   other strings.

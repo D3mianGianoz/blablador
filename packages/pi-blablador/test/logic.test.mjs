@@ -88,6 +88,15 @@ test("pi's no-thinking level is spelled off, not the shared none", () => {
 	assert.equal(byId.get("alias-eve").reasoning, false);
 });
 
+test("a family with no off level advertises none", () => {
+	// sglang 400s reasoning_effort "none" and blames the tool schema (AGENTS.md "Measured notes").
+	// alias-mistral-large is live-only now, so this fixture is the only place its map is pinned:
+	// `off` must stay absent so pi omits the field instead of inventing the rejected word.
+	const mistral = buildModels([{ id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 }])[0];
+	assert.equal(mistral.thinkingLevelMap?.off, undefined);
+	assert.equal(mistral.reasoning, true);
+});
+
 test("the gateway never sees the developer role", () => {
 	// Measured: role "developer" is HTTP 400 ("Unknown message role: developer"). pi sends it for
 	// reasoning models unless compat says otherwise, and it also does for a live-only alias that
