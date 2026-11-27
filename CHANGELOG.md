@@ -4,7 +4,7 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.3) are on npm; see git history for details.
 
-## Unreleased
+## 0.1.6
 
 ### Added
 - A `rerank` tool (pi + OpenCode) backed by `POST /v1/rerank` (default `alias-qwen3-4b-reranker`).
