@@ -258,3 +258,22 @@ export async function tokenize(model, prompt, token, signal) {
     maxModelLen: positiveWindow(body.max_model_len),
   };
 }
+
+// The guide's default reranker; alias-qwen3-8b-reranking exists for callers who want it.
+export const DEFAULT_RERANK_MODEL = "alias-qwen3-4b-reranker";
+
+// POST /v1/rerank (under /v1, unlike /tokenize which lives on the gateway root). Reranks the
+// documents against the query; each result carries its input-array index and the relevance score.
+export async function rerank(query, documents, token, model = DEFAULT_RERANK_MODEL, signal) {
+  const response = await fetch(`${BASE_URL}/rerank`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${(token ?? "").trim()}`, "content-type": "application/json" },
+    body: JSON.stringify({ model, query, documents }),
+    signal,
+  });
+  if (!response.ok) throw new Error(`POST /v1/rerank failed with HTTP ${response.status}`);
+  const body = await response.json();
+  if (!Array.isArray(body?.results)) throw new Error("POST /v1/rerank returned an unexpected payload");
+  // relevance_score -> score; hosts re-attach the originals via index.
+  return { results: body.results.map((entry) => ({ index: entry.index, score: entry.relevance_score })) };
+}

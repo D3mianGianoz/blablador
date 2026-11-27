@@ -74,6 +74,25 @@ spending a chat request — an over-long prompt 400s, and that request is still 
 the 1M deployments do not). For the rest the tool says the endpoint is not available instead of
 returning a count.
 
+An optional `reserve` parameter (in tokens) checks against a specific output/thinking budget instead
+of the model's output cap.
+
+## Rerank
+
+`rerank` scores a set of candidate passages against a query with the gateway's reranker
+(`alias-qwen3-4b-reranker` by default, pass `model` to name another) and returns them re-ordered
+best-first, each with a relevance score. Use it when you already hold the candidates (for example
+web-search snippets) and need them ordered; the reranker is not a chat model, so it never appears in
+`--list-models`.
+
+## Gateway facts from the JSC guide
+
+- A reply with empty `content` and `finish_reason: "length"` means the reasoning budget ran out, not
+  an error: raise max tokens or lower the thinking level.
+- There is no batch API: fan out with bounded concurrency instead.
+- 429 penalties start at 60 s and double per violation up to one hour, keyed on the exact model
+  string — retrying inside the window makes the block longer.
+
 ## Context windows
 
 The context windows the gateway enforces: 1,048,576 for the 1M deployments, 262,144 for the Qwen 3.8,

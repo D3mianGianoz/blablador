@@ -9,6 +9,7 @@ import * as core from "../index.js";
 import {
   BASE_URL,
   DEFAULT_CONTEXT,
+  DEFAULT_RERANK_MODEL,
   EFFORT,
   EXTRA_CHAT,
   FALLBACK_MODELS,
@@ -23,6 +24,7 @@ import {
   fetchLiveModels,
   mergeLiveModels,
   outputCap,
+  rerank,
   resolveToken,
   tokenize,
   webSearch,
@@ -35,6 +37,7 @@ test("the runtime exports match the declared .d.ts surface", async () => {
     "BASE_URL", "TOKEN_ENV", "DEFAULT_CONTEXT", "MAX_OUTPUT", "MIN_CATALOG", "NOT_CHAT",
     "EXTRA_CHAT", "VISION", "FALLBACK_MODELS", "EFFORT", "familyOf", "displayName",
     "outputCap", "resolveToken", "mergeLiveModels", "fetchLiveModels", "SEARCH_URL", "webSearch", "tokenize",
+    "DEFAULT_RERANK_MODEL", "rerank",
   ];
   for (const name of declared) {
     assert.ok(name in core, `${name} is declared in index.d.ts but missing from index.js`);
@@ -346,4 +349,61 @@ test("tokenize names a backend that has no tokenizer endpoint", async (t) => {
       headers: { "content-type": "text/html; charset=utf-8" },
     });
   await assert.rejects(tokenize("alias-huge", "x", "tok"), /not available for "alias-huge"/);
+});
+
+test("rerank posts to /v1/rerank and normalizes the results", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+
+  let seen;
+  globalThis.fetch = async (url, init) => {
+    seen = { url: String(url), init };
+    return new Response(
+      JSON.stringify({
+        model: "alias-qwen3-4b-reranker",
+        results: [
+          { index: 1, relevance_score: 0.91 },
+          { index: 0, relevance_score: 0.34 },
+        ],
+        usage: { total_tokens: 12 },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  };
+
+  const result = await rerank("What is the capital of France?", ["Berlin", "Paris"], "  tok  ");
+
+  // Under /v1 (the gateway root hosts /tokenize, not this).
+  assert.equal(seen.url, `${BASE_URL}/rerank`);
+  assert.equal(seen.init.method, "POST");
+  // The token is trimmed before it goes to the wire (a pasted key with spaces 401s).
+  assert.equal(seen.init.headers.authorization, "Bearer tok");
+  assert.deepEqual(JSON.parse(seen.init.body), {
+    model: DEFAULT_RERANK_MODEL, // the default, on the wire
+    query: "What is the capital of France?",
+    documents: ["Berlin", "Paris"],
+  });
+  // relevance_score -> score; everything else in the answer is dropped.
+  assert.deepEqual(result, { results: [{ index: 1, score: 0.91 }, { index: 0, score: 0.34 }] });
+});
+
+test("rerank rejects an unhealthy answer", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+
+  globalThis.fetch = async () => new Response("nope", { status: 404 });
+  await assert.rejects(rerank("q", ["a"], "tok"), /HTTP 404/);
+
+  globalThis.fetch = async () => new Response(JSON.stringify({ no_results: true }), { status: 200 });
+  await assert.rejects(rerank("q", ["a"], "tok"), /unexpected payload/);
+});
+
+test("the rerank aliases are not chat models", () => {
+  // A gateway rename that drops "rerank" from the alias would leak these into the picker.
+  assert.ok(NOT_CHAT.test("alias-qwen3-4b-reranker"));
+  assert.ok(NOT_CHAT.test("alias-qwen3-8b-reranking"));
 });

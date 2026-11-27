@@ -3,6 +3,7 @@ import type { SessionHttpRequest, SessionRequest } from "@opencode/plugin/promis
 import type { Credential } from "@opencode/plugin";
 import {
   BASE_URL,
+  DEFAULT_RERANK_MODEL,
   EFFORT,
   FALLBACK_MODELS,
   TOKEN_ENV,
@@ -11,6 +12,7 @@ import {
   familyOf,
   fetchLiveModels,
   outputCap,
+  rerank,
   resolveToken,
   tokenize,
   variantsFor,
@@ -173,17 +175,22 @@ export default Plugin.define({
       editor.add({
         name: "count_tokens",
         description:
-          "Count how many tokens a text uses against a Blablador model's context window. Use it to check a large input fits before processing it. Returns the token count and the model's max context length.",
+          "Count how many tokens a text uses against a Blablador model's context window. Use it to check a large input fits before processing it. By default it checks against the model's output cap; pass reserve (in tokens) to check against a specific output/thinking budget instead. Returns the token count and the model's max context length.",
         input: {
           type: "object",
           properties: {
             text: { type: "string", description: "The text to count" },
             model: { type: "string", description: "Blablador alias to check against (default: the current model)" },
+            reserve: {
+              type: "integer",
+              minimum: 0,
+              description: "Tokens to reserve for the model's output (replaces the default output cap when set)",
+            },
           },
           required: ["text"],
         },
         async execute(input, context) {
-          const { text, model } = input as { text: string; model?: string };
+          const { text, model, reserve } = input as { text: string; model?: string; reserve?: number };
           const token = await currentToken();
           if (!token) return { content: "No Blablador API token configured (set BLABLADOR_API_TOKEN)." };
           const session = await ctx.session.get({ sessionID: context.sessionID }).catch(() => undefined);
@@ -195,16 +202,63 @@ export default Plugin.define({
           if (!modelId) return { content: "No model to count against; pass a model." };
           try {
             const { count, maxModelLen } = await tokenize(modelId, text, token, context.signal);
-            // Reserve the answer budget: a prompt that fills the window still 400s once output is asked for.
-            const fits = count != null && maxModelLen != null ? count <= maxModelLen - outputCap(maxModelLen) : null;
+            // A prompt that fills the window still 400s once output is asked for; an explicit reserve
+            // replaces the default headroom — the caller asked for a specific output/thinking budget.
+            const headroom = maxModelLen != null ? (reserve ?? outputCap(maxModelLen)) : null;
+            const fits =
+              count != null && maxModelLen != null && headroom != null ? count + headroom <= maxModelLen : null;
             return {
-              content: `Counted ${count ?? "?"} tokens for "${modelId}" (max context ${maxModelLen ?? "?"}).${fits === false ? " Does NOT fit." : fits ? " Fits." : ""}`,
+              content: `Counted ${count ?? "?"} tokens for "${modelId}" (max context ${maxModelLen ?? "?"}, reserving ${headroom ?? "?"}).${fits === false ? " Does NOT fit." : fits ? " Fits." : ""}`,
               // metadata, not output: a Result.output requires a declared output schema, which this
               // tool does not have (OpenCode rejects it with "declared output without an output schema").
-              metadata: { model: modelId, count, maxModelLen, fits },
+              metadata: { model: modelId, count, maxModelLen, reserve: headroom, fits },
             };
           } catch (error) {
             return { content: `Token count failed: ${error instanceof Error ? error.message : String(error)}` };
+          }
+        },
+      });
+
+      // rerank: order the caller's own candidates with the gateway's reranker (shared call through
+      // blablador-core). Rerankers are not chat models, so the session model is no default here.
+      editor.add({
+        name: "rerank",
+        description:
+          `Rank candidate passages or snippets by relevance to a query, using the gateway's reranker (default ${DEFAULT_RERANK_MODEL}). Use it when you already have candidate texts — web search results, file excerpts — and need them ordered by relevance before reading or quoting them. Returns the documents re-ordered best-first, each with a relevance score. No extra key needed.`,
+        input: {
+          type: "object",
+          properties: {
+            query: { type: "string", description: "The question or topic to rank against" },
+            documents: {
+              type: "array",
+              items: { type: "string" },
+              description: "The candidate passages or snippets, in any order",
+            },
+            model: { type: "string", description: `Reranker alias to use (default: ${DEFAULT_RERANK_MODEL})` },
+          },
+          required: ["query", "documents"],
+        },
+        async execute(input, context) {
+          const { query, documents, model } = input as { query: string; documents: string[]; model?: string };
+          const token = await currentToken();
+          if (!token) return { content: "No Blablador API token configured (set BLABLADOR_API_TOKEN)." };
+          const modelId = model ?? DEFAULT_RERANK_MODEL;
+          try {
+            const { results } = await rerank(query, documents, token, model, context.signal);
+            // The model already holds the documents; what it needs is the order, so print them
+            // re-ordered best-first — taking the top N is then just taking the first N.
+            const ranked = [...results]
+              .sort((a, b) => b.score - a.score)
+              .map((result, position) => `${position + 1}. (score ${result.score})\n${documents[result.index]}`)
+              .join("\n\n");
+            return {
+              content: `Ranked ${results.length} documents for "${query}" (${modelId}), best first.\n\n${ranked}`,
+              // metadata, not output: a Result.output requires a declared output schema, which this
+              // tool does not have (OpenCode rejects it with "declared output without an output schema").
+              metadata: { model: modelId, results },
+            };
+          } catch (error) {
+            return { content: `Rerank failed: ${error instanceof Error ? error.message : String(error)}` };
           }
         },
       });

@@ -79,3 +79,25 @@ export declare function tokenize(
   token: string,
   signal?: AbortSignal,
 ): Promise<TokenCount>;
+
+/** The gateway's default reranker alias (the guide's model); a second alias, alias-qwen3-8b-reranking, exists. */
+export declare const DEFAULT_RERANK_MODEL: string;
+
+/** One reranked document: its position in the input array and the gateway's relevance score. */
+export interface RerankResult {
+  readonly index: number;
+  readonly score: number;
+}
+
+/** The answer of a /v1/rerank call, in the order the gateway returns it. */
+export interface RerankResponse {
+  readonly results: readonly RerankResult[];
+}
+
+export declare function rerank(
+  query: string,
+  documents: readonly string[],
+  token: string,
+  model?: string,
+  signal?: AbortSignal,
+): Promise<RerankResponse>;
