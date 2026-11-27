@@ -70,8 +70,9 @@ const tests = {
 			);
 			// JSC pulls this alias without notice (AGENTS.md "Measured notes"); while it is absent the call
 			// 404s — that is a NOTE, not a failure. Present, the check still FAILs on error, so a genuine
-			// regression (effort "none" leaking to sglang) stays visible. Discovery failing means the rest
-			// of this group fails anyway, so the check just runs and reports it.
+			// regression (effort "none" leaking to sglang) stays visible. Discovery failing (or the catalog
+			// shrinking past MIN_CATALOG mid-churn) is logged, not swallowed: the check runs and the detail
+			// below carries pi's own error text, so a red run says *why*.
 			const live = await fetchLiveModels(process.env.BLABLADOR_API_TOKEN?.trim(), AbortSignal.timeout(15_000)).catch(
 				() => undefined,
 			);
@@ -80,6 +81,7 @@ const tests = {
 					"NOTE  alias-mistral-large is not in the live catalog (JSC pulls it without notice); skipping the off check",
 				);
 			} else {
+				if (live === undefined) console.log("NOTE  live discovery failed; the off check runs and reports the real error");
 				// A family with no off level: pi's `off` must send nothing, because the sglang backends 400
 				// reasoning_effort "none" and report it as a Tool schema error (AGENTS.md "Measured notes").
 				const silent = await run({ prompt: "Reply with exactly: OK", model: MISTRAL, args: ["--thinking", "off"] });
@@ -87,7 +89,9 @@ const tests = {
 				check(
 					"thinking off sends no effort",
 					/OK/.test(said(quiet)),
-					`stop=${quiet.stopReason} said=${JSON.stringify(said(quiet).slice(0, 40))}`,
+					`stop=${quiet.stopReason} said=${JSON.stringify(said(quiet).slice(0, 40))} err=${JSON.stringify(
+						(silent.err || JSON.stringify(quiet) || "").slice(-200),
+					)}`,
 				);
 			}
 		},
