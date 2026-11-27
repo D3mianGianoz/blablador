@@ -42,9 +42,19 @@ jobs:
       - run: npm ci
       # Order is the contract: the hosts pin an exact blablador-core, so core must exist on the
       # registry before a host publish can resolve it. npm cannot re-publish a version (409), so
-      # the view-check makes the run idempotent.
+      # the view-check makes the run idempotent. OIDC publish returns before npm finishes processing
+      # (measured 2026-11-27: ~2.5 min, and core landed last), so wait for each version to resolve
+      # before the next package: a host must never be installable while its pinned core is not.
       - name: publish core, then the hosts
         run: |
+          wait_for() {
+            for _ in $(seq 1 60); do
+              npm view "$1@$2" version >/dev/null 2>&1 && return 0
+              sleep 5
+            done
+            echo "::error::$1@$2 did not become available on the registry"
+            return 1
+          }
           for pkg in blablador-core pi-blablador opencode-blablador; do
             v=$(node -p "require('./packages/$pkg/package.json').version")
             if npm view "$pkg@$v" version >/dev/null 2>&1; then
@@ -52,6 +62,7 @@ jobs:
             else
               npm publish -w "$pkg"
             fi
+            wait_for "$pkg" "$v"
           done
   # Validates the OIDC publish path without publishing anything: a --dry-run publish still
   # performs the full token exchange against the trusted-publisher configs, and its failure
