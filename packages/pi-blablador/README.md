@@ -116,6 +116,12 @@ the API returned today, 24 are noise — 16 duplicate "NN - …" deployment name
 new unaliased chat model stays invisible until it is added here, in a release; the alternative admits
 backends nobody has probed.
 
+Where the list comes from matters for one-shot runs. A network refresh (during an interactive
+session, when pi allows it) persists the live answer in pi's model store; every later process
+restores it before resolving `--model`, so `pi -p` and `--list-models` see live-only aliases with
+their real effort maps. Only a cold start with no store uses the bundled list — that list is also the
+only catalog that exists before the first network refresh, which is why it must stay non-empty.
+
 JSC throttles per account tier, so a long agent loop on a busy alias spends real time in backoff. Pi
 retries 429s on its own; nothing here needs configuring.
 

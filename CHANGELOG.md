@@ -4,6 +4,24 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.3) are on npm; see git history for details.
 
+## Unreleased
+
+### Added
+- A `rerank` tool (pi + OpenCode) backed by `POST /v1/rerank` (default `alias-qwen3-4b-reranker`).
+  Documents come back re-ordered best-first with their scores; the shared call lives in
+  `blablador-core` (`rerank`). `/v1/score` stays unexposed — one document is a one-element rerank.
+- `count_tokens` accepts an optional `reserve` that replaces the default output headroom, for a
+  caller that knows its output/thinking budget.
+
+### Fixed
+- Bio-generator aliases are excluded from the chat catalog (`NOT_CHAT`).
+- pi restores the last online catalog from pi's model store before resolving `--model`, and persists
+  every live fetch. One-shot runs (`pi -p`, `--list-models`) now see live-only aliases with their real
+  effort maps instead of fabricating them from the fallback's first row.
+- The live `thinking off` check runs on `alias-fast` and no longer skips. The red runs since
+  2026-11-16 were a synthetic fallback model inheriting qwen's `off:"none"`, not the alias being down
+  (#29); the check had been testing the wrong model's map.
+
 ## 0.1.5
 
 ### Added

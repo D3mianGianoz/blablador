@@ -20,6 +20,7 @@ export async function run({
 	model = FAST,
 	attachments = [],
 	args = [],
+	env = {},
 	killAfterMs,
 	graceMs = KILL_GRACE_MS,
 	timeoutMs = 300_000,
@@ -31,7 +32,7 @@ export async function run({
 			"--no-extensions", "-e", repo, "--model", model, "--no-session", "--mode", "json",
 			...args, "-p", ...attachments, prompt,
 		],
-		{ cwd: repo, stdio: ["ignore", "pipe", "pipe"] },
+		{ cwd: repo, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] },
 	);
 	let out = "";
 	let err = "";
