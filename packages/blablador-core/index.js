@@ -84,8 +84,8 @@ export const EFFORT = {
   kimi: { none: "none", minimal: "low", low: "low", medium: "high", high: "high", xhigh: "max", max: "max" },
   deepseek: { none: "none", minimal: "low", low: "low", medium: "high", high: "high", xhigh: "xhigh", max: "max" },
   muse: { minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },
-  // sglang: no "none" (400s it, blames the tool schema) and no "high" — the measured vocabulary is
-  // low/medium/xhigh/max — so the high level maps to xhigh (AGENTS.md "Measured notes").
+  // sglang: no "none" (400s it, blames the tool schema); the high level maps to xhigh
+  // (AGENTS.md "Measured notes").
   mistral: { minimal: "low", low: "low", medium: "medium", high: "xhigh", xhigh: "xhigh", max: "max" },
   // Fallback for unlisted families; if one ever 400s, give it a FAMILY pattern.
   generic: { none: "none", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },

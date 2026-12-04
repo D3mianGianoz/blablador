@@ -115,7 +115,7 @@ OpenAI-name shim for the *embedding* endpoint (`gpt-3.5-turbo`, `text-davinci-00
 cannot call tools (`trustllm-*`). Embeddings, rerankers, image/video/voice and the anonymizer are not
 chat models and never appear.
 
-The filter is an allowlist (`alias-*` plus those two ids), not a blocklist: of the 27 non-alias entries
+The filter is an allowlist (`alias-*` plus those ids), not a blocklist: of the 27 non-alias entries
 the API returned today, 24 are noise — 16 duplicate "NN - …" deployment names, 3 tool-broken
 `trustllm`, 3 embedding shims, an anonymizer, a whisper and two image generators. The price is that a
 new unaliased chat model stays invisible until it is added here, in a release; the alternative admits
