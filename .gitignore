@@ -4,3 +4,5 @@ node_modules/
 .pi/
 dist/
 *.log
+AGENTS.local.md
+research-notes.md

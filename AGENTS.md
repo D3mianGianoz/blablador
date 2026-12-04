@@ -66,35 +66,28 @@ makes that drift harder to cause; it does not make the rule optional.
   notice. Roots identify families: `alias-code` is a Qwen its id never admits; a wrong family
   sends a wrong `reasoning_effort` and the backend answers HTTP 400. That is why `EFFORT` exists
   per family and `FAMILY` matches root-first.
-- **Bad-token answers are not assertable.** The edge cache keys on the Authorization header and
-  has served HTTP 200 (full catalog, even completions) for garbage tokens while 401-ing other
-  strings. Never write a test that requires a bad token to fail; `test/api.mjs` keeps that path
-  as a NOTE for a reason.
+- **Bad-token answers are not assertable.** They vary by edge-cache state, so never write a test
+  that requires a bad token to fail; `test/api.mjs` keeps that path as a NOTE and proves auth only
+  through checks that do hold.
 - Whitespace in a token is exactly what the gateway 401s on — `resolveToken` trims every path in
   both hosts. Keep it that way.
 - The real output ceiling is 16,384 (`MAX_OUTPUT`); larger requests 400. `outputCap` shrinks the
   cap for windows smaller than the ceiling so the prompt keeps room. Do not "simplify" it back
   to a constant.
 - Windows and roots in `FALLBACK_MODELS` were measured against the gateway (probe trick below),
-  never copied from the guide — the guide is unverified against the live gateway. `alias-huge` was
-  confirmed served live on 2026-10-27 (an older note claiming the opposite was wrong).
+  never copied from the guide. `alias-huge` was confirmed served live on 2026-10-27 (an older note
+  claiming the opposite was wrong).
 
-## Measured notes — private, for the JSC conversation
+## Measured notes
 
-The 0.1.0 READMEs were trimmed of these before publish; restore them to the READMEs when the repo
-goes public (post-conversation). These are facts about the gateway, not about the packages:
+These are facts about the gateway, not about the packages:
 
 - Window probe: ask for more output than the gateway allows; the 400 body states the real ceiling.
   `POST /v1/chat/completions` with a tiny message and `max_tokens` above the ceiling, read
-  `max_model_len` from the error. The 1M deployments are 1,048,576 — the guide's rounded "1M" is
-  short by 48k. `alias-fast` and `deepseek-v4.1-flash-at-hzdr` accept any `max_tokens` and cannot
-  be probed this way. A completion's `response.model` names the deployment behind an alias — that
-  is how you notice a repoint.
-- The guide lags the live catalog: `alias-huge` serves MiMo-V2.6-Pro-RL, not the MiniMax-M2.7 it
-  lists; `alias-apertus` serves the 70B Apertus, not the 8B. Its OpenCode example uses a 98,304
-  cap on every model and 32,768 output tokens (over the gateway's 16,384 limit).
-- Throttling per account tier: roughly 30 requests a minute for external accounts; `alias-huge`
-  allows only 5.
+  `max_model_len` from the error. The 1M deployments are 1,048,576. `alias-fast` and
+  `deepseek-v4.1-flash-at-hzdr` accept any `max_tokens` and cannot be probed this way. A
+  completion's `response.model` names the deployment behind an alias — that is how you notice a
+  repoint.
 - Effort probe (2026-10-22), per family — which words 400: qwen "high" (server default xhigh),
   gpt-oss "none" (no off level), kimi "medium"/"xhigh", deepseek "medium", muse "none".
 - `alias-mistral-large` is the one alias served by sglang, and its vocabulary has no off level:
@@ -112,9 +105,6 @@ goes public (post-conversation). These are facts about the gateway, not about th
   run (#29), not availability and not the edge cache. The adapter now restores `context.stored` and
   `publish({ persist })`es its live catalog, so after one online refresh a later process (including
   `-p`) resolves the live aliases with their real maps; a cold start still uses the static list.
-- Bad-token detail behind "varies by edge-cache state": the edge cache keys on the Authorization
-  header and has served HTTP 200 (full catalog, even completions) for garbage tokens while 401-ing
-  other strings.
 - The SearXNG instance behind `webSearch` (`search.blablador.fz-juelich.de/search`) answers
   `q=…&format=json` anonymously — no auth header — as of 2026-11-16; `categories` and `time_range`
   are optional parameters.
@@ -135,24 +125,19 @@ goes public (post-conversation). These are facts about the gateway, not about th
 
 ## Known open bits
 
-- First publish done (2026-10-27): `blablador-core@0.1.0`, `pi-blablador@0.1.0` and
-  `opencode-blablador@0.1.0` are on npm in the order core → hosts. 0.1.1 (2026-10-28) was the
-  first release through the tag-triggered OIDC workflow; while the repo is private those
-  publishes carry no provenance attestation — the flip to public adds it automatically.
-  The `repository`/`homepage`
-  fields were dropped from the three
-  `package.json`s for 0.1.0 because this repo is private (the links 404 for npm visitors) — re-add
-  them, and restore the trimmed README prose (see "Measured notes"), in the bump that lands with
-  the public flip. Not a minute earlier: restored prose would ride in every npm tarball published
-  before the JSC conversation clears the findings.
-- This repo is deliberately private until the measured gateway findings are cleared in the
-  conversation with JSC, then flip public. The git history carries the work email in the older
-  commits — decide clean-repo (rename + fresh first push at the same URL) vs accept when the flip
-  happens. The standalone `D3mianGianoz/pi-blablador` GitHub repo (source until the monorepo
-  import, `175a159` from its `1a191a6`) is private and archived as of 2026-10-27: the archived
-  HEAD is the last self-contained `pi install git:` snapshot; the unpushed `1a191a6` (the
-  `blablador-core` refactor) was deliberately left off origin. `opencode-blablador` never had a
-  GitHub repo.
+- Publish history: 0.1.0 (2026-10-27) was the first npm publish, 0.1.1 (2026-10-28) the first
+  release through the tag-triggered OIDC workflow. The repo went public with 0.1.7: the
+  `repository`/`homepage` fields were restored to the three `package.json`s and the trimmed README
+  prose came back in sanitized form; releases from 0.1.7 on carry provenance attestation.
+- The repo was kept private until the findings about JSC's docs were cleared; JSC corrected their
+  docs in Nov/Dec 2026 and the flip landed with 0.1.7. The git history carries the work email in
+  nine older commits; that was accepted as-is. The standalone `D3mianGianoz/pi-blablador` GitHub
+  repo (source until the monorepo import, `175a159` from its `1a191a6`) is private and archived as
+  of 2026-10-27: the archived HEAD is the last self-contained `pi install git:` snapshot; the
+  unpushed `1a191a6` (the `blablador-core` refactor) was deliberately left off origin.
+  `opencode-blablador` never had a GitHub repo.
+- The repo stays under the personal account for the moment; a move to `HelmholtzAI-FZJ` was
+  discussed with JSC and is not happening right now.
 - The opencode live job pins the CLI from GitHub releases (`v2.2.0`) — `opencode-ai` on npm tops
   out at the 1.19.x line. Bump the pin alongside `@opencode/plugin` when it drifts.
 - Nothing else is waiting on a clever idea; if you find one, it probably belongs in a host.
