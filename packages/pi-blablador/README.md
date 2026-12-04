@@ -152,7 +152,8 @@ and a partial name runs one: `npm run test:live overflow`. `npm test` needs no t
 it pins the pi-side mapping (picker names, the effort map under pi's level names, the offline catalog
 shape) plus the one spawn behaviour that cannot be waited out live: `pi` ignoring the interrupt. The
 shared rules (family patterns, effort vocabularies, live merge, token trimming) are pinned by
-[blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core), the catalog package this provider depends on; its own live contract test (`npm run test:live` there) is the check that runs straight
+[blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core), the catalog package this provider
+depends on; its own live contract test (`npm run test:live` there) is the check that runs straight
 against `/v1/models`. CI runs the offline suites on every push, and a weekly job runs the live ones
 when the token secret is set. Before a release, `npm run test:all` runs both halves. Last full live
 run: 14/14.

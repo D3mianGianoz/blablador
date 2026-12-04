@@ -139,7 +139,8 @@ The mapping preserves intent where definitions differ: `high` becomes `xhigh` on
 `xhigh` and `max` clamp to `high` on gpt-oss.
 
 If JSC adds a family with its own vocabulary, add a pattern to `FAMILY` and an entry to `EFFORT`
-in [blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core), the shared catalog this plugin depends on; until then it uses the generic map.
+in [blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core), the shared catalog this
+plugin depends on; until then it uses the generic map.
 
 ## Live catalog
 
@@ -166,7 +167,8 @@ prompt always keeps room inside the window.
 ## Development
 
 The catalog rules (fallback list, family/effort maps, live merge, token trimming) live in
-[blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core); this package is the OpenCode adapter around them. It lives in a monorepo, so install from the
+[blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core);
+this package is the OpenCode adapter around them. It lives in a monorepo, so install from the
 repo root — the workspace links the core, no symlinks:
 
 ```bash
