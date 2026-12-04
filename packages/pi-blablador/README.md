@@ -13,6 +13,8 @@ alias set changes without notice and `/v1/models` only has the data at runtime.
 pi install npm:pi-blablador
 ```
 
+Development happens in the
+[blablador monorepo](https://github.com/D3mianGianoz/blablador/tree/main/packages/pi-blablador).
 Then `/reload`: `pi --list-models blablador` should list 22 fallback chat models; the live catalog
 can vary.
 
@@ -48,18 +50,18 @@ The tool is namespaced so it can coexist with extensions such as `pi-web-access`
 ## Thinking levels
 
 Every backend has its own `reasoning_effort` vocabulary and answers HTTP 400 for anything outside it,
-so the map is per model family:
+so the map is per model family, probed against the live API on 2026-10-22 and 2026-11-27:
 
-| family | accepts |
-|---|---|
-| qwen | none \| low \| medium \| xhigh |
-| oss (gpt-oss) | low \| medium \| high |
-| kimi | none \| low \| high \| max |
-| deepseek | none \| low \| high \| xhigh \| max |
-| muse | low \| medium \| high \| xhigh |
-| mistral (`alias-mistral-large`) | low \| medium \| high \| xhigh \| max |
-| generic (glm, minimax, mimo, aleph, …) | none \| low \| medium \| high \| xhigh |
-| none (apertus, eve, ocr) | — (the field is never sent) |
+| family | accepts | notes |
+|---|---|---|
+| qwen | none \| low \| medium \| xhigh | server default is xhigh; "high" 400s |
+| oss (gpt-oss) | low \| medium \| high | "none" 400s; no off |
+| kimi | none \| low \| high \| max | "medium" and "xhigh" 400 |
+| deepseek | none \| low \| high \| xhigh \| max | "medium" 400s |
+| muse | low \| medium \| high \| xhigh | "none" 400s |
+| mistral (`alias-mistral-large`) | low \| medium \| high \| xhigh \| max | "none" 400s; no off level |
+| generic (glm, minimax, mimo, aleph, …) | none \| low \| medium \| high \| xhigh | fallback for unlisted families |
+| none (apertus, eve, ocr) | — | the field is never sent |
 
 Pi's own levels are folded onto these, so you always pick from Pi's list: `--thinking high` on a Qwen
 model sends `xhigh`, `--thinking medium` on DeepSeek sends `high`, `--thinking minimal` sends `low`.
@@ -96,13 +98,15 @@ web-search snippets) and need them ordered; the reranker is not a chat model, so
 
 ## Context windows
 
-The context windows the gateway enforces: 1,048,576 for the 1M deployments, 262,144 for the Qwen 3.8,
-Apertus, OCR and Mistral families, and 131,072 for `alias-fast` and `alias-eve`. Output is capped at 16k
-tokens so reasoning cannot consume the whole answer budget.
+Measured, not guessed: ask the gateway for more output than it allows and the 400 states its real
+ceiling. That gives 1,048,576 for the 1M deployments, 262,144 for the Qwen 3.8, Apertus, OCR and
+Mistral families, and 131,072 for `alias-fast` and `alias-eve`. Output is capped at 16k tokens so
+reasoning cannot consume the whole answer budget.
 
 ## Which models appear
 
-`alias-*` ids, plus two verified unaliased ids (`deepseek-v4.1-flash-at-hzdr`, `Swift-Qwen3.8-27b`).
+`alias-*` ids, plus the verified unaliased ids: `deepseek-v4.1-flash-at-hzdr`, `Swift-Qwen3.8-27b`,
+and the Qwen 3.8-Flash-Next AWQ 940k build under its descriptive id.
 The alias is the stable handle — JSC's guide says to use it so the model behind it can change. Rows
 read `alias (deployment)`, alias first, so what you type leads the row:
 `alias-large (nvidia/Qwen3.8-Flash-Next-NVFP4)`. The rest of the catalog is either a descriptive
@@ -148,7 +152,7 @@ and a partial name runs one: `npm run test:live overflow`. `npm test` needs no t
 it pins the pi-side mapping (picker names, the effort map under pi's level names, the offline catalog
 shape) plus the one spawn behaviour that cannot be waited out live: `pi` ignoring the interrupt. The
 shared rules (family patterns, effort vocabularies, live merge, token trimming) are pinned by
-blablador-core, the catalog package this provider depends on; its own live contract test (`npm run test:live` there) is the check that runs straight
+[blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core), the catalog package this provider depends on; its own live contract test (`npm run test:live` there) is the check that runs straight
 against `/v1/models`. CI runs the offline suites on every push, and a weekly job runs the live ones
 when the token secret is set. Before a release, `npm run test:all` runs both halves. Last full live
 run: 14/14.
@@ -176,8 +180,19 @@ printed nothing.
 
 ## Maintaining it
 
-**Re-measure a window.** `/v1/models` leaves `max_model_len` blank for most aliases, so the bundled
-windows are measured values, not guide numbers; re-measure them when a deployment changes.
+**Re-measure a window.** `/v1/models` leaves `max_model_len` blank for most aliases, but ask for more
+output than the gateway allows and the 400 states its real ceiling — cheap, generates nothing:
+
+```bash
+curl -s -X POST https://api.blablador.fz-juelich.de/v1/chat/completions \
+  -H "Authorization: Bearer $BLABLADOR_API_TOKEN" -H "Content-Type: application/json" \
+  -d '{"model":"alias-code","messages":[{"role":"user","content":"hi"}],"max_tokens":2000000}' |
+  grep -o 'max_model_len[^,}]*'
+```
+
+`alias-fast` and `deepseek-v4.1-flash-at-hzdr` accept any `max_tokens`, so they cannot be probed and
+take what the API reports instead. A completion's `response.model` names the deployment behind an
+alias — that is how you notice JSC repointed one.
 
 **Two things look like bugs and are not.** The refresh merges `root`/`max_model_len` from the offline
 table because the live catalog omits them, and it can only add, never overwrite — dropping that reverts
@@ -191,7 +206,9 @@ thinking level, it has an unfamiliar effort vocabulary: add a family pattern to 
 `EFFORT` in blablador-core — there is no runtime detection.
 
 **Shared with OpenCode.** The catalog list, family/effort maps, live `/v1/models` merge and token
-trimming live in blablador-core; `blablador.ts` is the thin pi adapter over it (refresh TTL, `force`/`allowNetwork`, last-good
+trimming live in
+[blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core);
+`blablador.ts` is the thin pi adapter over it (refresh TTL, `force`/`allowNetwork`, last-good
 retention, pi's `off` level name). Change the rules there, never here — opencode-blablador reads
 the same rules and must not drift. Both packages live in this monorepo, so a root `npm install`
 links the core (no symlinks); publish order when the rules change: blablador-core first, then
@@ -205,6 +222,6 @@ the weekly live job (or by someone running `npm run test:live`), not by a per-pu
 commit you publish, not an earlier one.
 
 Publishing an unscoped name puts `blablador.ts` in a public registry: readable by anyone, cached by
-mirrors, and not really withdrawn by `npm unpublish`. The repo being private does not contain it.
+mirrors, and not really withdrawn by `npm unpublish`.
 
 MIT licensed.
