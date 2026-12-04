@@ -7,7 +7,8 @@
 //   npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import blablador, { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT, buildModels } from "../blablador.ts";
+import blablador, { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT, buildModels, rewordAuthEvents } from "../blablador.ts";
+import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 
 test("registration normalizes a whitespace-padded env token", () => {
 	// A pasted key with spaces 401s everything, and pi interpolates the env var verbatim into the
@@ -225,4 +226,37 @@ test("the offline catalog is usable on its own", () => {
 		assert.ok(model.maxTokens < model.contextWindow, `${model.id}: output cap exceeds its context window`);
 		assert.ok(!NOT_CHAT.test(model.id), `${model.id}: non-chat model in the fallback catalog`);
 	}
+});
+
+test("an expired-key 401 is reworded to the re-login hint, other errors are not", async () => {
+	// An expired PAT fails at generation, not at selection, with pi-ai's raw "401: {...}" that a user
+	// must already have guessed is the token. Only that is translated; a 400 (tool schema, mistral effort)
+	// and a success stream must pass through raw, or we would mask real gateway errors.
+	const message = (stopReason, errorMessage) => ({
+		role: "assistant",
+		content: [],
+		api: "openai-completions",
+		provider: "blablador",
+		model: "alias-code",
+		usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+		stopReason,
+		errorMessage,
+		timestamp: Date.now(),
+	});
+	const fake = (event) => {
+		const stream = createAssistantMessageEventStream();
+		stream.push(event);
+		stream.end();
+		return stream;
+	};
+
+	const rejected = await rewordAuthEvents(fake({ type: "error", reason: "error", error: message("error", '401: {"error":{"type":"invalid_api_key"}}') })).result();
+	assert.match(rejected.errorMessage, /\/login blablador/);
+	assert.ok(!rejected.errorMessage.includes("401"), "the raw status must not leak into the reworded message");
+
+	const schema = await rewordAuthEvents(fake({ type: "error", reason: "error", error: message("error", '400: {"error":{"type":"invalid_request_error"}}') })).result();
+	assert.equal(schema.errorMessage, '400: {"error":{"type":"invalid_request_error"}}');
+
+	const done = await rewordAuthEvents(fake({ type: "done", reason: "stop", message: message("stop") })).result();
+	assert.equal(done.errorMessage, undefined);
 });

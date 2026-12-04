@@ -11,7 +11,18 @@
  *
  * Auth: BLABLADOR_API_TOKEN (or /login blablador once a credential is stored for the provider).
  */
-import { Type, type AnyModel } from "@earendil-works/pi-ai";
+import {
+	Type,
+	createAssistantMessageEventStream,
+	type AnyModel,
+	type AssistantMessage,
+	type AssistantMessageEventStream,
+	type Api,
+	type Model,
+	type SimpleStreamOptions,
+	type TranscriptContext,
+} from "@earendil-works/pi-ai";
+import { streamSimple as streamOpenAICompletions } from "@earendil-works/pi-ai/api/openai-completions";
 import { defineTool, type ExtensionAPI, type ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import {
 	BASE_URL,
@@ -76,6 +87,50 @@ function chatModel(model: CatalogModel): ProviderModelConfig {
 
 export function buildModels(catalog: readonly CatalogModel[]): ProviderModelConfig[] {
 	return catalog.map(chatModel);
+}
+
+// The only 401 this gateway produces is a rejected PAT; name the key and the fix instead of the raw body.
+const BLABLADOR_AUTH_ERROR =
+	"Blablador rejected the API token (expired or invalid). Re-run `/login blablador` or refresh BLABLADOR_API_TOKEN; " +
+	"`pi auth check --provider blablador` says which.";
+
+function isAuthError(message: string | undefined): boolean {
+	if (!message) return false;
+	// pi-ai's formatProviderError renders "401: <body>"; the body carries the gateway's invalid_api_key.
+	return /\b401\b/.test(message) || /invalid[_ ]api[_ ]key/i.test(message) || /unauthorized/i.test(message);
+}
+
+// pi's built-in openai-completions stream turns an expired/revoked PAT into that raw 401 and the TUI shows
+// it verbatim, never naming the key or pointing at /login. We registered by name so we never own the request;
+// a streamSimple in the same ProviderConfig form (the composer calls it for every model whose api matches)
+// is the thin way to reword it without reimplementing the request: delegate to pi's own stream and only
+// translate the auth-failure error. (createAssistantMessageEventStream is exported "for use in extensions".)
+// Kept as its own exported function so the transform is testable offline without a live /v1/chat/completions.
+export function rewordAuthEvents(upstream: AssistantMessageEventStream): AssistantMessageEventStream {
+	const out = createAssistantMessageEventStream();
+	(async () => {
+		let result: AssistantMessage | undefined;
+		for await (let event of upstream) {
+			if (event.type === "error" && event.reason === "error" && isAuthError(event.error.errorMessage)) {
+				event = { ...event, error: { ...event.error, errorMessage: BLABLADOR_AUTH_ERROR } };
+			}
+			out.push(event);
+			if (event.type === "done") result = event.message;
+			else if (event.type === "error") result = event.error;
+		}
+		out.end(result);
+	})();
+	return out;
+}
+
+function streamSimpleRewordAuth(
+	model: Model<Api>,
+	context: TranscriptContext,
+	options?: SimpleStreamOptions,
+): AssistantMessageEventStream {
+	// Every blablador model is openai-completions; pi-ai's own stream is what the name form uses, so auth
+	// (the resolved key in options) and the onPayload/onResponse hooks behave identically.
+	return rewordAuthEvents(streamOpenAICompletions(model as Model<"openai-completions">, context, options));
 }
 
 // Blablador ships an anonymous SearXNG instance, so a search tool needs no extra key. The search
@@ -205,6 +260,7 @@ export default function blablador(pi: ExtensionAPI): void {
 		baseUrl: BASE_URL,
 		apiKey: `$${TOKEN_ENV}`,
 		api: "openai-completions",
+		streamSimple: streamSimpleRewordAuth,
 		models,
 		async refreshModels(context) {
 			// Restore the last online catalog before the network decision. One-shot runs (pi -p,

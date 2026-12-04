@@ -18,6 +18,11 @@ Earlier releases (0.1.0 – 0.1.3) are on npm; see git history for details.
   trimmed README prose is restored. This is the first release published with provenance
   attestation.
 
+### Fixed
+- pi: a rejected PAT now surfaces as the re-login hint (`/login blablador` or
+  `BLABLADOR_API_TOKEN`) instead of a raw `401: Invalid API key` at generation time; non-auth
+  errors (400, …) pass through untouched.
+
 ## 0.1.6
 
 ### Added
