@@ -154,6 +154,18 @@ test("displayName drops a root that is the alias itself", () => {
   assert.equal(displayName(model, true), "alias-mistral-large");
 });
 
+// JSC's descriptive ids name a deployment; the picker needs the model, not the queue number and prose.
+test("displayName keeps only the model name out of a descriptive id", () => {
+  const model = {
+    id: "90 - Qwen 3.8-Flash-Next-125B-AWQ-W4A16 on Juwels Booster - An excellent model from September 2026",
+    root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16",
+    contextWindow: 940_000,
+  };
+  assert.equal(displayName(model), "Qwen-3.8-Flash-Next-125B-AWQ-W4A16");
+  assert.equal(displayName(model, true), "Qwen-3.8-Flash-Next-125B-AWQ-W4A16");
+  assert.equal(displayName({ id: "My model on a server", root: null }), "My model on a server");
+});
+
 test("outputCap keeps the output limit under the window with prompt room", () => {
   assert.equal(outputCap(262_144), MAX_OUTPUT, "a normal window keeps the gateway ceiling");
   assert.equal(outputCap(1_048_576), MAX_OUTPUT);

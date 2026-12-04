@@ -25,7 +25,11 @@ export const NOT_CHAT = /embed|rerank|image|flux|video|voice|whisper|anonymizer|
 // Verified unaliased chat models; kept in FALLBACK_MODELS so `--model` resolves them.
 // shortcut: a new unaliased chat model needs a line here plus a release, because this is an
 // allowlist; switch to a blocklist if JSC adds unaliased chat models faster than that.
-export const EXTRA_CHAT = new Set(["deepseek-v4.1-flash-at-hzdr", "Swift-Qwen3.8-27b"]);
+export const EXTRA_CHAT = new Set([
+  "deepseek-v4.1-flash-at-hzdr",
+  "Swift-Qwen3.8-27b",
+  "90 - Qwen 3.8-Flash-Next-125B-AWQ-W4A16 on Juwels Booster - An excellent model from September 2026",
+]);
 
 // Only these claim image input: the gateway silently drops image parts on text backends.
 export const VISION = new Set([
@@ -64,6 +68,9 @@ export const FALLBACK_MODELS = [
   { id: "alias-ocr", root: null, contextWindow: 262_144 },
   { id: "deepseek-v4.1-flash-at-hzdr", root: null, contextWindow: 1_048_576 },
   { id: "Swift-Qwen3.8-27b", root: null, contextWindow: 262_144 },
+  // The 940k build: alias-large/alias-qwen3.8-flash-next route to the NVFP4 262k deployment (measured
+  // 2026-11-27); the id is JSC's descriptive name and can 404 after a repoint.
+  { id: "90 - Qwen 3.8-Flash-Next-125B-AWQ-W4A16 on Juwels Booster - An excellent model from September 2026", root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16", contextWindow: 940_000 },
 ];
 
 // Per-family reasoning_effort maps: backends 400 on values outside their own vocabulary, so no
@@ -107,10 +114,15 @@ export function familyOf(id, root = null) {
 
 /**
  * The alias must stay in the label: pickers search by name, and a bare deployment row hides the
- * id users actually type (blablador/alias-fast). `rootFirst` is host policy: pi searches by the
- * alias, OpenCode groups the aliases of one deployment together.
+ * id users actually type (blablador/alias-fast). JSC's numbered descriptive ids are the exception:
+ * show the model name because the full id is deployment prose. `rootFirst` is host policy: pi
+ * searches by the alias, OpenCode groups the aliases of one deployment together.
  */
 export function displayName(model, rootFirst = false) {
+  // "90 - Qwen ... on Juwels Booster - <flavour text>" names a deployment, not a model: the queue
+  // number, host and prose bury the name in a picker.
+  const descriptive = descriptiveLabel(model.id);
+  if (descriptive) return descriptive;
   // A root that is the alias itself (alias-mistral-large) would print the id twice.
   const root = rootLabel(model.root);
   if (!root || root === model.id) return model.id;
@@ -123,6 +135,14 @@ function rootLabel(root) {
   if (!root.startsWith("/")) return root;
   const parts = root.split("/").filter(Boolean);
   return parts[parts.length - 1] ?? null;
+}
+
+// Keeps the model name out of JSC's descriptive id: drop the queue number and everything from " on ".
+// " on " is JSC's separator (no model name in the catalog carries it), so this fires only on these.
+function descriptiveLabel(id) {
+  if (!/^\d+\s*-\s/.test(id) || !id.includes(" on ")) return null;
+  const name = id.replace(/^\d+\s*-\s*/, "").split(" on ")[0].trim();
+  return name ? name.replace(/\s+/g, "-") : null;
 }
 
 /**

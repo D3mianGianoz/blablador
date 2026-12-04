@@ -13,7 +13,8 @@ alias set changes without notice and `/v1/models` only has the data at runtime.
 pi install npm:pi-blablador
 ```
 
-Then `/reload`: `pi --list-models blablador` should list 21 chat models.
+Then `/reload`: `pi --list-models blablador` should list 22 fallback chat models; the live catalog
+can vary.
 
 ## Auth
 
@@ -162,7 +163,7 @@ run: 14/14.
 | context overflow | ✅ recognised, `compaction_start` then `compaction_end` |
 | abort | ✅ exits on SIGINT, no hard kill needed |
 | abort, when the interrupt is ignored | ✅ offline against a stub: SIGINT → SIGKILL, `hard_kill=true` |
-| catalog | ✅ 21 models listed, `thinking` column right for qwen, gpt-oss and eve |
+| catalog | ✅ 22 fallback models; live count varies, `thinking` column right for qwen, gpt-oss and eve |
 
 Deliberately not covered: malformed or partial streams (they need a mock server and live in pi-ai's
 stream code, which this extension does not touch), cross-provider session handoff (needs a second
