@@ -114,10 +114,15 @@ export function familyOf(id, root = null) {
 
 /**
  * The alias must stay in the label: pickers search by name, and a bare deployment row hides the
- * id users actually type (blablador/alias-fast). `rootFirst` is host policy: pi searches by the
- * alias, OpenCode groups the aliases of one deployment together.
+ * id users actually type (blablador/alias-fast). JSC's numbered descriptive ids are the exception:
+ * show the model name because the full id is deployment prose. `rootFirst` is host policy: pi
+ * searches by the alias, OpenCode groups the aliases of one deployment together.
  */
 export function displayName(model, rootFirst = false) {
+  // "90 - Qwen ... on Juwels Booster - <flavour text>" names a deployment, not a model: the queue
+  // number, host and prose bury the name in a picker.
+  const descriptive = descriptiveLabel(model.id);
+  if (descriptive) return descriptive;
   // A root that is the alias itself (alias-mistral-large) would print the id twice.
   const root = rootLabel(model.root);
   if (!root || root === model.id) return model.id;
@@ -130,6 +135,14 @@ function rootLabel(root) {
   if (!root.startsWith("/")) return root;
   const parts = root.split("/").filter(Boolean);
   return parts[parts.length - 1] ?? null;
+}
+
+// Keeps the model name out of JSC's descriptive id: drop the queue number and everything from " on ".
+// " on " is JSC's separator (no model name in the catalog carries it), so this fires only on these.
+function descriptiveLabel(id) {
+  if (!/^\d+\s*-\s/.test(id) || !id.includes(" on ")) return null;
+  const name = id.replace(/^\d+\s*-\s*/, "").split(" on ")[0].trim();
+  return name ? name.replace(/\s+/g, "-") : null;
 }
 
 /**
