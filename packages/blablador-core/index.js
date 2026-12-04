@@ -69,7 +69,8 @@ export const FALLBACK_MODELS = [
   { id: "deepseek-v4.1-flash-at-hzdr", root: null, contextWindow: 1_048_576 },
   { id: "Swift-Qwen3.8-27b", root: null, contextWindow: 262_144 },
   // The 940k build: alias-large/alias-qwen3.8-flash-next route to the NVFP4 262k deployment (measured
-  // 2026-11-27); the id is JSC's descriptive name and can 404 after a repoint.
+  // 2026-11-27); the id is JSC's descriptive name and can 404 after a repoint. Delete this row and
+  // the EXTRA_CHAT entry when JSC fixes the alias routing or ships a real alias for the AWQ build.
   { id: "90 - Qwen 3.8-Flash-Next-125B-AWQ-W4A16 on Juwels Booster - An excellent model from September 2026", root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16", contextWindow: 940_000 },
 ];
 
@@ -83,8 +84,8 @@ export const EFFORT = {
   kimi: { none: "none", minimal: "low", low: "low", medium: "high", high: "high", xhigh: "max", max: "max" },
   deepseek: { none: "none", minimal: "low", low: "low", medium: "high", high: "high", xhigh: "xhigh", max: "max" },
   muse: { minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },
-  // sglang: no "none" (400s it, blames the tool schema) and no "high" — the measured vocabulary is
-  // low/medium/xhigh/max — so the high level maps to xhigh (AGENTS.md "Measured notes").
+  // sglang: no "none" (400s it, blames the tool schema); the high level maps to xhigh
+  // (AGENTS.md "Measured notes").
   mistral: { minimal: "low", low: "low", medium: "medium", high: "xhigh", xhigh: "xhigh", max: "max" },
   // Fallback for unlisted families; if one ever 400s, give it a FAMILY pattern.
   generic: { none: "none", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },

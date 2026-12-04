@@ -3,8 +3,8 @@
 Shared [Blablador](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_api_access/)
 (Helmholtz / JSC) catalog contract for the two host plugins:
 
-- **pi-blablador** — the Pi provider
-- **opencode-blablador** — the OpenCode plugin
+- **[pi-blablador](https://github.com/D3mianGianoz/blablador/tree/main/packages/pi-blablador)** — the Pi provider
+- **[opencode-blablador](https://github.com/D3mianGianoz/blablador/tree/main/packages/opencode-blablador)** — the OpenCode plugin
 
 Before this package both hosts carried their own copy of the model catalog, the family/effort
 maps, the `/v1/models` merge and the fetch. One new alias or effort change meant editing two
@@ -19,7 +19,7 @@ Pure catalog logic and the gateway calls both hosts share:
 |---|---|
 | `FALLBACK_MODELS`, `VISION`, `EXTRA_CHAT`, `NOT_CHAT` | the verified offline catalog and its allow/block rules |
 | `EFFORT`, `familyOf` | per-family `reasoning_effort` vocabularies (a wrong word is an HTTP 400) |
-| `displayName` | picker row label: the alias with the deployment root, alias-first by default (`rootFirst` flips it for OpenCode), or the alias alone |
+| `displayName` | picker row label: the alias with the deployment root, alias-first by default (`rootFirst` flips it for OpenCode), the alias alone, or the model name out of a descriptive deployment id |
 | `mergeLiveModels`, `fetchLiveModels` | live `/v1/models` filtering and root/window merge |
 | `SEARCH_URL`, `webSearch` | anonymous SearXNG search, normalized for the host tool/websearch shapes |
 | `tokenize` | gateway `POST /tokenize` (on the root, not `/v1`): real token count plus the model's context ceiling |
@@ -56,7 +56,8 @@ else.
 
 ## Relationship to the hosts
 
-Both host adapters live beside this package in the blablador monorepo and pin an exact version
+Both host adapters live beside this package in the
+[blablador monorepo](https://github.com/D3mianGianoz/blablador) and pin an exact version
 (`"blablador-core": "0.1.0"`), so `npm install` at the repo root links this package into them —
 no symlinks. Published hosts resolve this package from the npm registry, so the publish order
 when the catalog changes is: this package first, then the hosts that want the change, with both
@@ -64,7 +65,7 @@ host pins bumped in the same commit as the version bump.
 
 ## What was checked
 
-`npm test`: 25 offline checks — catalog invariants (unique, chat-only, window > output,
+`npm test`: 26 offline checks — catalog invariants (unique, chat-only, window > output,
 `>= MIN_CATALOG`), required ids, the `none`/`off` level spelling both hosts depend on, the merge
 fixture, `resolveToken` trimming and precedence, and `outputCap` on shrunken windows. The live
 contract runs weekly (and on demand) via `.github/workflows/live.yml` once a `BLABLADOR_API_TOKEN`

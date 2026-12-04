@@ -31,5 +31,11 @@
     "test": "node --test \"test/**/*.test.mjs\"",
     "test:live": "node test/api.mjs",
     "prepublishOnly": "npm test"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/D3mianGianoz/blablador.git",
+    "directory": "packages/blablador-core"
+  },
+  "homepage": "https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core#readme"
 }

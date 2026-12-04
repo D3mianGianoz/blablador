@@ -4,6 +4,20 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.3) are on npm; see git history for details.
 
+## 0.1.7
+
+### Added
+- The 940k `Qwen3.8-Flash-Next` AWQ build as a selectable chat model under its descriptive id
+  (`90 - Qwen 3.8-Flash-Next-125B-AWQ-W4A16 on Juwels Booster - …`). The aliases
+  `alias-large`/`alias-qwen3.8-flash-next` route to the 262k NVFP4 deployment (measured
+  2026-11-27), so the descriptive id is the only way to reach the 940k window; it drops out again
+  if JSC repoints it.
+- `displayName` shows the model name out of a descriptive deployment id instead of the queue number
+  and prose.
+- The repo goes public: `repository` and `homepage` are back in the package manifests and the
+  trimmed README prose is restored. This is the first release published with provenance
+  attestation.
+
 ## 0.1.6
 
 ### Added

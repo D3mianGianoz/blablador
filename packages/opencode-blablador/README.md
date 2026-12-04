@@ -4,7 +4,7 @@ Blablador provider for [OpenCode](https://opencode.ai) v2. It registers the Helm
 Blablador gateway with the models, context ceilings, and reasoning levels the service actually
 supports.
 
-- **All chat aliases**, with a verified 21-model fallback catalog and live `/v1/models` discovery.
+- **All chat aliases**, with a verified 22-model fallback catalog and live `/v1/models` discovery.
 - **Measured context windows**: 1,048,576 / 262,144 / 131,072 tokens instead of a blanket 98k cap.
 - **16,384-token output ceiling**, matching the gateway limit that otherwise causes HTTP 400s.
 - **Per-family reasoning variants** that translate OpenCode's levels into each backend's
@@ -111,7 +111,7 @@ Facts from JSC's access guide that change how you should use this plugin:
 
 ## Context ceilings
 
-These numbers are the ceilings the gateway actually enforces.
+These numbers were measured against the gateway, not copied from the guide.
 
 | Context | Models |
 | --- | --- |
@@ -139,14 +139,15 @@ The mapping preserves intent where definitions differ: `high` becomes `xhigh` on
 `xhigh` and `max` clamp to `high` on gpt-oss.
 
 If JSC adds a family with its own vocabulary, add a pattern to `FAMILY` and an entry to `EFFORT`
-in blablador-core, the shared catalog this plugin depends on; until then it uses the generic map.
+in [blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core), the shared catalog this
+plugin depends on; until then it uses the generic map.
 
 ## Live catalog
 
 `GET /v1/models` carries no capability metadata and JSC says aliases come and go without notice.
 At startup the plugin:
 
-1. Keeps `alias-*` chat models plus the two verified unaliased chat models.
+1. Keeps `alias-*` chat models plus the verified unaliased chat models.
 2. Drops embeddings, rerankers, image/video/voice endpoints, and other non-chat models.
 3. Fills missing roots and context windows from the bundled catalog.
 4. Replaces the fallback list only if at least five chat models remain.
@@ -166,7 +167,8 @@ prompt always keeps room inside the window.
 ## Development
 
 The catalog rules (fallback list, family/effort maps, live merge, token trimming) live in
-blablador-core; this package is the OpenCode adapter around them. It lives in a monorepo, so install from the
+[blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core);
+this package is the OpenCode adapter around them. It lives in a monorepo, so install from the
 repo root — the workspace links the core, no symlinks:
 
 ```bash
