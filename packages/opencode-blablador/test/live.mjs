@@ -68,10 +68,12 @@ try {
   check("no fallback warning", !/keeping the .* catalog/.test(output), output.match(/blablador: keeping[^\\n]*/)?.[0] ?? "");
 
   // The plugin must be loaded at all: with a credential present, activation makes its models appear.
+  // The whole line after the prefix: model ids may contain spaces (the AWQ row's descriptive id),
+  // and `opencode models` prints exactly `blablador/<id>`, nothing after it.
   const ids = new Set(
     (listed.stdout ?? "")
       .split("\n")
-      .map((line) => /^blablador\/(\S+)/.exec(line)?.[1])
+      .map((line) => /^blablador\/(.+)/.exec(line)?.[1])
       .filter(Boolean),
   );
   check("plugin published models", ids.size >= 5, `ids=${ids.size}`);
