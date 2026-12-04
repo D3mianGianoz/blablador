@@ -12,6 +12,11 @@
     "jsc",
     "openai-compatible"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/D3mianGianoz/blablador.git",
+    "directory": "packages/opencode-blablador"
+  },
   "files": [
     "dist",
     "README.md",
