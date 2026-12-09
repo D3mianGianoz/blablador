@@ -7,8 +7,7 @@ supports.
 - **All chat aliases**, with a verified 22-model fallback catalog and live `/v1/models` discovery.
 - **Measured context windows**: 1,048,576 / 262,144 / 131,072 tokens instead of a blanket 98k cap.
 - **16,384-token output ceiling**, matching the gateway limit that otherwise causes HTTP 400s.
-- **Per-family reasoning variants** that translate OpenCode's levels into each backend's
-  `reasoning_effort` vocabulary.
+- **Per-family reasoning variants** that offer only the levels each backend accepts.
 - **Web search** through Blablador's anonymous SearXNG instance, with no extra key.
 - **Token pre-flight** (`count_tokens`) to check a prompt fits before spending a request, where the
   backend supports it.
@@ -122,21 +121,22 @@ These numbers were measured against the gateway, not copied from the guide.
 ## Reasoning levels
 
 Blablador backends accept different `reasoning_effort` values. Sending a value a backend does not
-know returns HTTP 400, so the plugin maps OpenCode's levels per family:
+know returns HTTP 400, so the plugin publishes only the variants each family accepts:
 
-| Family | Models | Backend vocabulary |
+| Family | Models | Levels offered |
 | --- | --- | --- |
-| Qwen | `alias-code`, `alias-large`, `alias-qwen*`, `Swift-Qwen3.8-27b` | `none`, `low`, `medium`, `xhigh` |
+| Qwen | `alias-code`, `alias-large`, `alias-qwen*`, `Swift-Qwen3.8-27b` | `none`, `low`, `high`, `xhigh` |
 | gpt-oss | `alias-fast` | `low`, `medium`, `high` |
-| Kimi | `alias-kimi-k3-1m` | `none`, `low`, `high`, `max` |
+| Kimi | `alias-kimi-k3-1m` | `none`, `low`, `medium`, `high`, `max` |
 | DeepSeek | `alias-deepseek-*`, `deepseek-v4.1-flash-at-hzdr` | `none`, `low`, `high`, `xhigh`, `max` |
 | Muse | `alias-muse-spark` | `low`, `medium`, `high`, `xhigh` |
-| Mistral | `alias-mistral-large` | `low`, `medium`, `high`, `xhigh`, `max` |
-| Generic | unlisted aliases | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
+| Mistral | `alias-mistral-large` | `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
+| Permissive | `alias-huge`, `alias-glm-5.3-flash`, `alias-mimo-v2.6-flash`, `alias-mimo-v2.6-pro`, `alias-aleph-kolibri-1` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
+| Generic | unlisted aliases | fallback guesses |
 | None | Apertus, Eve, OCR | the field is never sent |
 
-The mapping preserves intent where definitions differ: `high` becomes `xhigh` on Qwen, while
-`xhigh` and `max` clamp to `high` on gpt-oss.
+A level the backend does not accept is not offered as a variant, so a request never carries a
+rejected word.
 
 If JSC adds a family with its own vocabulary, add a pattern to `FAMILY` and an entry to `EFFORT`
 in [blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core), the shared catalog this

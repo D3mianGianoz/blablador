@@ -202,7 +202,7 @@ table because the live catalog omits them, and it can only add, never overwrite 
 Qwen models to the `generic` effort map, which they answer with HTTP 400. Same for the family match: it
 reads `root`, because `alias-code` is a Qwen whose id never says so. blablador-core's tests pin both, and
 the live `thinking` group asks `alias-code` for `--thinking high`, which only succeeds if the family map
-translated it to `xhigh`. The merge from the table is the half neither can reach: it only happens when
+sends a word the backend accepts. The merge from the table is the half neither can reach: it only happens when
 `/v1/models` leaves a `root` out, which needs a mock server (see "What was actually checked"). When a
 new alias 400s on every
 thinking level, it has an unfamiliar effort vocabulary: add a family pattern to `FAMILY` and an entry to
