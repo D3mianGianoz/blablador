@@ -49,6 +49,9 @@ export { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT } from "blablador-core";
 // The selector's manual refresh and `pi update` pass force:true, which bypasses this.
 const REFRESH_TTL_MS = 10 * 60 * 1000;
 
+// Same name and value as opencode-blablador's FETCH_TIMEOUT_MS; discovery bounds are host policy.
+const FETCH_TIMEOUT_MS = 10_000;
+
 // pi's own level names. blablador-core spells the no-reasoning level "none" (OpenCode sends it as
 // reasoning_effort "none"); pi calls the same level "off", so the key is remapped on the way in.
 type Level = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
@@ -278,7 +281,9 @@ export default function blablador(pi: ExtensionAPI): void {
 			const token = resolveToken(context.credential, process.env[TOKEN_ENV]);
 			if (!token) return models;
 			try {
-				models = buildModels(await fetchLiveModels(token, context.signal));
+				// Node fetch has no default timeout: bound discovery so a silent gateway cannot hang the refresh.
+				const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+				models = buildModels(await fetchLiveModels(token, AbortSignal.any([context.signal, timeout])));
 				fetchedAt = Date.now();
 				// Persist for the next process: the legacy registration wrapper only publishes an
 				// in-memory `update`, so without `persist` a one-shot run can never see the live
