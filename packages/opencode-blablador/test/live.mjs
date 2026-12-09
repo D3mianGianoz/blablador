@@ -65,7 +65,7 @@ try {
 
   // A fallback to the bundled catalog is only visible in --print-logs; if it fired, live discovery
   // broke somewhere inside the plugin while the gateway itself was fine.
-  check("no fallback warning", !/keeping the .* catalog/.test(output), output.match(/blablador: keeping[^\\n]*/)?.[0] ?? "");
+  check("no fallback warning", !/keeping the .* catalog/.test(output), output.match(/blablador: keeping[^\n]*/)?.[0] ?? "");
 
   // The plugin must be loaded at all: with a credential present, activation makes its models appear.
   // The whole line after the prefix: model ids may contain spaces (the AWQ row's descriptive id),

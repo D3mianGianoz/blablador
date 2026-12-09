@@ -57,8 +57,8 @@ else.
 ## Relationship to the hosts
 
 Both host adapters live beside this package in the
-[blablador monorepo](https://github.com/D3mianGianoz/blablador) and pin an exact version
-(`"blablador-core": "0.1.0"`), so `npm install` at the repo root links this package into them —
+[blablador monorepo](https://github.com/D3mianGianoz/blablador) and pin an exact version of this
+package, so `npm install` at the repo root links this package into them —
 no symlinks. Published hosts resolve this package from the npm registry, so the publish order
 when the catalog changes is: this package first, then the hosts that want the change, with both
 host pins bumped in the same commit as the version bump.
