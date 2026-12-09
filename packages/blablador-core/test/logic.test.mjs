@@ -70,9 +70,16 @@ test("the live merge filters a full live catalog down to real chat models", () =
   const ids = [
     "alias-code", "gpt-3.5-turbo", "text-davinci-003",
     "alias-bindcraft", "alias-bioemu2", "alias-esmfold2", "alias-proteina-complexa", "alias-rfdiffusion3",
+    "alias-visual-geometry", "alias-visual-geometry-omega",
   ].map((id) => ({ id, max_model_len: 262144 }));
   const kept = mergeLiveModels(ids).map((m) => m.id);
   assert.deepEqual(kept, ["alias-code"]);
+  // The command-driven room mapper is a chat-shaped shim: filtered. CellGemma and OCR are real chat
+  // models (the API reference serves OCR through chat completions with an image) and stay.
+  assert.ok(NOT_CHAT.test("alias-visual-geometry"));
+  assert.ok(NOT_CHAT.test("alias-visual-geometry-omega"));
+  assert.ok(!NOT_CHAT.test("alias-cellgemma"));
+  assert.ok(!NOT_CHAT.test("alias-ocr"));
 });
 
 test("the ids the hosts hard-require stay in the catalog", () => {
