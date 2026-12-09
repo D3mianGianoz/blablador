@@ -104,10 +104,9 @@ try {
   check("POST /v1/rerank succeeds", false, String(error?.message ?? error));
 }
 
-// The gateway's bad-token answer is NOT assertable: the same garbage string was served a cached
-// 200 with the full catalog and, minutes later, a 401 invalid_api_key (its edge cache keys on the
-// Authorization header and can serve stale entries). So this is a NOTE, not a check — the 401
-// *shape* matters (hosts show it verbatim), the status code is the gateway's mood.
+// The gateway's bad-token answer is NOT assertable: it varies by edge-cache state. So this is a
+// NOTE, not a check — the 401 *shape* matters (hosts show it verbatim), the status code is the
+// gateway's mood.
 try {
   const res = await fetch(`${BASE_URL}/models`, {
     headers: { authorization: "Bearer definitely-not-a-real-token", accept: "application/json" },
