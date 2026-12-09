@@ -202,7 +202,8 @@ const tests = {
 			const thinking = (id) => row(id).split(/\s+/)[thinkingCol] ?? "";
 			// JSC adds and drops aliases without notice, so a count would go red the day the catalog grows
 			// while the extension is fine: assert the ids that must always be there, and read the effort
-			// wiring off the thinking column (alias-code is a Qwen only its root names, alias-eve has none).
+			// wiring off the thinking column (alias-code is a Qwen only its root names; alias-eve's map is
+			// none|high, so pi reports it as thinking-capable).
 			const required = ["alias-code", "alias-fast", "alias-eve", "alias-huge", "Swift-Qwen3.8-27b"];
 			const missing = required.filter((id) => !row(id));
 			check("catalog ids", missing.length === 0, `rows=${rows.length} missing=${missing.join(",")}`);
@@ -211,7 +212,7 @@ const tests = {
 				thinkingCol > 0 &&
 					thinking("alias-code") === "yes" &&
 					thinking("alias-fast") === "yes" &&
-					thinking("alias-eve") === "no",
+					thinking("alias-eve") === "yes",
 				`col=${thinkingCol} code=${thinking("alias-code")} fast=${thinking("alias-fast")} eve=${thinking("alias-eve")}`,
 			);
 		},
