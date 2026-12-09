@@ -88,12 +88,14 @@ These are facts about the gateway, not about the packages:
   `deepseek-v4.1-flash-at-hzdr` accept any `max_tokens` and cannot be probed this way. A
   completion's `response.model` names the deployment behind an alias — that is how you notice a
   repoint.
-- Effort probe (2026-12-09), per family — accepted words now: qwen none/low/high/xhigh (high answers
-  again, medium and max 400), gpt-oss low/medium/high, kimi none/low/medium/high/max (the alias now
-  routes to a kimi-k31-pro deployment that takes medium), deepseek none/low/high/xhigh/max, muse
-  low/medium/high/xhigh, mistral minimal/low/medium/high/xhigh/max. The five rootless permissive
-  aliases (`alias-huge`, `alias-glm-5.3-flash`, both mimo aliases, `alias-aleph-kolibri-1`) take
-  every word. `EFFORT` maps each accepted word to itself and nulls the rest; only `generic` guesses.
+- Effort probe (2026-12-09, every live chat model): the vocabulary follows the alias, not the
+  weights — alias-code and alias-qwen38-27b both point at Qwen3.8-27B-FP8 yet accept different
+  words. qwen majority none/low/medium/xhigh; alias-code and Qwen4 none/low/high/xhigh; gpt-oss
+  low/medium/high; kimi none/low/medium/high/max; deepseek none/low/high/xhigh/max; muse
+  low/medium/high/xhigh; mistral minimal/low/medium/high/xhigh/max; alias-eve none/high while the
+  `20 - EVE` endpoint rejects every word; alias-ocr none through high; Apertus, Hydrogen, TrustLLM,
+  Arete, HyperQwen, MedGemma, Science, CellGemma and the five descriptive aliases take every word.
+  `EFFORT` maps each accepted word to itself and nulls the rest; only `generic` guesses.
 - `alias-mistral-large` is the one alias served by sglang, and its vocabulary has no off level:
   `reasoning_effort: "none"` is HTTP 400 (measured 2026-11-03, 2026-11-27 and 2026-12-09;
   `minimal`/`low`/`medium`/`high`/`xhigh`/`max` answer — the error text lists only low/medium/high,

@@ -93,13 +93,24 @@ test("VISION and the measured context groups stay put", () => {
   assert.equal(byID.get("alias-apertus")?.contextWindow, 262_144);
 });
 
-test("family comes from the root, not the alias name", () => {
-  assert.equal(familyOf("alias-code", "Qwen/Qwen3.8-27B-FP8"), "qwen");
-  assert.equal(familyOf("alias-code", null), "generic");
+test("the family comes from the root when a pattern can read it, and from the alias where the vocabulary demands it", () => {
+  // The vocabulary follows the alias: alias-code and alias-qwen38-27b share Qwen3.8-27B-FP8, but
+  // only the former accepts "high" (measured 2026-12-09).
+  assert.equal(familyOf("alias-code", "Qwen/Qwen3.8-27B-FP8"), "qwen-code");
+  assert.equal(familyOf("alias-code", null), "qwen-code");
+  assert.equal(familyOf("alias-qwen38-27b", "Qwen/Qwen3.8-27B-FP8"), "qwen");
+  assert.equal(familyOf("alias-qwen4-35b", "Qwen/Qwen4-35B-A3B-FP8"), "qwen-code");
+  assert.equal(familyOf("07 - Qwen4-35B - Multimodal model from Dec 2026", "Qwen/Qwen4-35B-A3B-FP8"), "qwen-code");
+  assert.equal(familyOf("90 - Qwen 4-35B-A3B on Juwels Booster", "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B"), "qwen-code");
+  assert.equal(familyOf("alias-large", "nvidia/Qwen3.8-Flash-Next-NVFP4"), "qwen");
   assert.equal(familyOf("alias-fast", "openai/gpt-oss-120b"), "oss");
-  assert.equal(familyOf("alias-eve", "eve-esa/EVE-Instruct"), "none");
+  assert.equal(familyOf("alias-eve", "eve-esa/EVE-Instruct"), "eve");
+  assert.equal(familyOf("alias-ocr", null), "ocr");
+  assert.equal(familyOf("alias-apertus", null), "permissive");
   assert.equal(familyOf("alias-muse-spark", null), "muse");
   assert.equal(familyOf("alias-mistral-large", null), "mistral");
+  // One EVE endpoint rejects every effort word, so it never sends the field.
+  assert.equal(familyOf("20 - EVE-Instruct - Expert Earth Observation and Earth Science (ES) domains", null), "none");
   // A pattern too loose is the same 400 a wrong family causes: bare /oss/ would match "colossus".
   assert.equal(familyOf("alias-colossus", null), "generic");
 });
@@ -113,7 +124,11 @@ test("every effort family maps onto a known backend vocabulary", () => {
     }
   }
   // Measured 2026-12-09: a level the backend rejects is null (hidden), never a translation.
-  assert.equal(EFFORT.qwen.medium, null);
+  assert.equal(EFFORT.qwen.medium, "medium");
+  assert.equal(EFFORT.qwen.high, null);
+  // alias-code and Qwen4 take high; the other Qwen builds take medium.
+  assert.equal(EFFORT["qwen-code"].high, "high");
+  assert.equal(EFFORT["qwen-code"].medium, null);
   // The kimi alias now routes to a kimi-k31-pro deployment that accepts "medium" as itself.
   assert.equal(EFFORT.kimi.medium, "medium");
   // The "none"/"off" level is the one both hosts spell differently; it must exist where allowed.
@@ -124,6 +139,11 @@ test("every effort family maps onto a known backend vocabulary", () => {
   // Its error text lists only low|medium|high, but the other words answer too (measured).
   assert.equal(EFFORT.mistral.minimal, "minimal");
   assert.equal(EFFORT.mistral.high, "high");
+  // alias-eve and 70 - EVE take none|high; OCR is chat-shaped per the API reference and stops at high.
+  assert.equal(EFFORT.eve.high, "high");
+  assert.equal(EFFORT.eve.medium, null);
+  assert.equal(EFFORT.ocr.high, "high");
+  assert.equal(EFFORT.ocr.xhigh, null);
   // Every family except the generic fallback now sends identity words: no silent translations.
   for (const [family, rule] of Object.entries(EFFORT)) {
     if (rule === null || family === "generic") continue;
@@ -132,13 +152,21 @@ test("every effort family maps onto a known backend vocabulary", () => {
       assert.equal(effort, level, `${family}.${level} must send its own name`);
     }
   }
-  // The five measured permissive aliases share one family instead of the generic guesses.
+  // The measured all-words models share one family instead of the generic guesses.
   for (const id of [
     "alias-huge",
     "alias-glm-5.3-flash",
     "alias-mimo-v2.6-flash",
     "alias-mimo-v2.6-pro",
     "alias-aleph-kolibri-1",
+    "alias-apertus",
+    "alias-arete",
+    "alias-hyper-arete",
+    "alias-hyperqwen",
+    "alias-medgemma",
+    "alias-science",
+    "alias-cellgemma",
+    "trustllm-v2-8b-sft",
   ]) {
     assert.equal(familyOf(id, null), "permissive", `${id} must take the measured family`);
   }

@@ -85,8 +85,14 @@ test("pi's no-thinking level is spelled off, not the shared none", () => {
 	assert.equal(byId.get("alias-code").thinkingLevelMap?.none, undefined);
 	assert.equal(byId.get("alias-code").reasoning, true);
 	assert.equal(byId.get("alias-fast").thinkingLevelMap?.off, undefined);
-	assert.equal(byId.get("alias-eve").thinkingLevelMap, undefined, "eve has no reasoning to map");
-	assert.equal(byId.get("alias-eve").reasoning, false);
+	// alias-eve takes none|high; the 20 - EVE endpoint rejects every word, so it carries no map.
+	assert.equal(byId.get("alias-eve").thinkingLevelMap?.off, "none");
+	assert.equal(byId.get("alias-eve").thinkingLevelMap?.high, "high");
+	const anyEve = buildModels([
+		{ id: "20 - EVE-Instruct - Expert Earth Observation and Earth Science (ES) domains", root: null, contextWindow: 131_072 },
+	])[0];
+	assert.equal(anyEve.thinkingLevelMap, undefined, "the 20 - EVE endpoint rejects every effort word");
+	assert.equal(anyEve.reasoning, false);
 });
 
 test("a family with no off level advertises none", () => {

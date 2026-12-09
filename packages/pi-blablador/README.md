@@ -50,24 +50,28 @@ The tool is namespaced so it can coexist with extensions such as `pi-web-access`
 ## Thinking levels
 
 Every backend has its own `reasoning_effort` vocabulary and answers HTTP 400 for anything outside it,
-so the map is per model family, probed against the live API on 2026-10-22, 2026-11-27 and 2026-12-09.
-The picker offers `off` plus exactly the levels below; a level a backend rejects is hidden, and a
-request for it is clamped to the nearest available one:
+so the map is per model family, probed against the live API on 2026-10-22, 2026-11-27 and 2026-12-09
+(the last pass covered every live chat model). The picker offers `off` plus exactly the levels below;
+a level a backend rejects is hidden, and a request for it is clamped to the nearest available one:
 
 | family | levels sent | unavailable |
 |---|---|---|
-| qwen | none \| low \| high \| xhigh | minimal, medium, max |
+| qwen (alias-large, alias-qwen3.8-flash-next, alias-qwen38-27b, alias-qwen38-quick, Swift-Qwen3.8-27b, the AWQ build) | none \| low \| medium \| xhigh | minimal, high, max |
+| qwen-code (alias-code, alias-qwen4-35b) | none \| low \| high \| xhigh | minimal, medium, max |
 | oss (gpt-oss) | low \| medium \| high | none, minimal, xhigh, max |
 | kimi | none \| low \| medium \| high \| max | minimal, xhigh |
 | deepseek | none \| low \| high \| xhigh \| max | minimal, medium |
 | muse | low \| medium \| high \| xhigh | none, minimal, max |
 | mistral (`alias-mistral-large`) | minimal \| low \| medium \| high \| xhigh \| max | none |
-| alias-huge, alias-glm-5.3-flash, alias-mimo-v2.6-flash, alias-mimo-v2.6-pro, alias-aleph-kolibri-1 | none \| minimal \| low \| medium \| high \| xhigh \| max | — |
+| eve (`alias-eve`) | none \| high | minimal, low, medium, xhigh, max |
+| ocr (`alias-ocr`) | none \| minimal \| low \| medium \| high | xhigh, max |
+| permissive (huge, glm, mimo ×2, kolibri, apertus, arete ×2, hyperqwen ×2, medgemma, science, cellgemma, hydrogen, TrustLLM ×3) | none \| minimal \| low \| medium \| high \| xhigh \| max | — |
 | other unlisted families | none \| low \| medium \| high \| xhigh | fallback guesses |
-| none (apertus, eve, ocr) | — | the field is never sent |
+| `20 - EVE-Instruct` | — | every word 400s; the field is never sent |
 
 A level that is offered is sent as its own name. The generic row is the one exception: it still
-guesses for unmeasured backends.
+guesses for unmeasured backends. The vocabulary follows the alias, not the weights: `alias-code` and
+`alias-qwen38-27b` both point at Qwen3.8-27B-FP8 yet accept different words.
 
 ## Count tokens
 

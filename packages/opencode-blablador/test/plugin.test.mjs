@@ -226,7 +226,7 @@ test("registers the integration, provider, models, and hooks", async (t) => {
   assert.equal(record.models.get("alias-fast").name, "openai/gpt-oss-120b (alias-fast)");
   assert.deepEqual([...record.models.get("alias-code").capabilities.input], ["text", "image"]);
   assert.deepEqual([...record.models.get("alias-fast").capabilities.input], ["text"]);
-  assert.deepEqual(record.models.get("alias-apertus").variants, []);
+  assert.equal(record.models.get("alias-apertus").variants.length, 7, "Apertus takes every word");
 
   const qwenHigh = record.models
     .get("alias-code")
@@ -269,13 +269,15 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
   context(qwenMax);
   assert.deepEqual(qwenMax.options, { reasoningEffort: "xhigh" });
 
-  const apertus = request("alias-apertus", {
+  // A family with no reasoning: the 20 - EVE endpoint rejects every effort word, so the field is
+  // stripped instead of mapped.
+  const anyEve = request("20 - EVE-Instruct - Expert Earth Observation and Earth Science (ES) domains", {
     maxTokens: 8,
     reasoningEffort: "high",
     reasoning_effort: "high",
   });
-  context(apertus);
-  assert.deepEqual(apertus.options, { maxTokens: 8 });
+  context(anyEve);
+  assert.deepEqual(anyEve.options, { maxTokens: 8 });
 
   // An unknown level clamps from the weakest end, mirroring pi's clamp.
   const unknown = request("alias-code", { reasoningEffort: "turbo" });

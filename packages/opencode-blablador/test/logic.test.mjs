@@ -32,12 +32,19 @@ test("variantsFor publishes only the levels each family's backend accepts", () =
   const model = (id, root = null) => ({ id, root, contextWindow: 262_144 });
 
   // Measured 2026-12-09: every family is identity; a rejected level (null) gets no variant.
-  const qwen = variantsFor(model("alias-code", "Qwen/Qwen3.8-27B-FP8"));
-  assert.deepEqual(qwen.map((variant) => variant.id).sort(), ["high", "low", "none", "xhigh"]);
-  assert.deepEqual(qwen.find((variant) => variant.id === "high"), {
+  // alias-code and Qwen4 take high; the other Qwen 3.8 builds take medium.
+  const code = variantsFor(model("alias-code", "Qwen/Qwen3.8-27B-FP8"));
+  assert.deepEqual(code.map((variant) => variant.id).sort(), ["high", "low", "none", "xhigh"]);
+  assert.deepEqual(code.find((variant) => variant.id === "high"), {
     id: "high",
     reasoningEffort: "high",
   });
+
+  const qwen = variantsFor(model("alias-large", "nvidia/Qwen3.8-Flash-Next-NVFP4"));
+  assert.deepEqual(qwen.map((variant) => variant.id).sort(), ["low", "medium", "none", "xhigh"]);
+
+  const qwen4 = variantsFor(model("alias-qwen4-35b", "Qwen/Qwen4-35B-A3B-FP8"));
+  assert.deepEqual(qwen4.map((variant) => variant.id).sort(), ["high", "low", "none", "xhigh"]);
 
   const oss = variantsFor(model("alias-fast", "openai/gpt-oss-120b"));
   assert.deepEqual(oss.map((variant) => variant.id).sort(), ["high", "low", "medium"]);
@@ -54,6 +61,25 @@ test("variantsFor publishes only the levels each family's backend accepts", () =
   const mistral = variantsFor(model("alias-mistral-large"));
   assert.deepEqual(mistral.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "xhigh"]);
 
+  // eve takes none|high; OCR is chat-shaped per the API reference and stops at high; Apertus is
+  // permissive.
+  const eve = variantsFor(model("alias-eve", "eve-esa/EVE-Instruct"));
+  assert.deepEqual(eve.map((variant) => variant.id).sort(), ["high", "none"]);
+
+  const ocr = variantsFor(model("alias-ocr"));
+  assert.deepEqual(ocr.map((variant) => variant.id).sort(), ["high", "low", "medium", "minimal", "none"]);
+
+  const apertus = variantsFor(model("alias-apertus"));
+  assert.deepEqual(apertus.map((variant) => variant.id).sort(), [
+    "high",
+    "low",
+    "max",
+    "medium",
+    "minimal",
+    "none",
+    "xhigh",
+  ]);
+
   const permissive = variantsFor(model("alias-huge"));
   assert.deepEqual(permissive.map((variant) => variant.id).sort(), [
     "high",
@@ -66,13 +92,18 @@ test("variantsFor publishes only the levels each family's backend accepts", () =
   ]);
 
   // Every variant carries the word it will send; a null level is never offered.
-  for (const variant of [...qwen, ...oss, ...kimi, ...deepseek, ...muse, ...mistral, ...permissive]) {
+  for (const variant of [
+    ...code, ...qwen, ...qwen4, ...oss, ...kimi, ...deepseek, ...muse, ...mistral, ...eve, ...ocr, ...apertus, ...permissive,
+  ]) {
     assert.equal(variant.reasoningEffort, variant.id);
   }
 
-  for (const id of ["alias-apertus", "alias-apertus-70b", "alias-eve", "alias-ocr"]) {
-    assert.deepEqual(variantsFor(model(id)), [], `${id} must not advertise reasoning levels`);
-  }
+  // The one family with no reasoning: the 20 - EVE endpoint rejects every effort word.
+  assert.deepEqual(
+    variantsFor(model("20 - EVE-Instruct - Expert Earth Observation and Earth Science (ES) domains")),
+    [],
+    "the 20 - EVE endpoint rejects every word; no variants",
+  );
 });
 
 test("the none level OpenCode advertises sends reasoning_effort none where allowed", () => {
