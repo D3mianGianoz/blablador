@@ -1,6 +1,6 @@
 {
   "name": "opencode-blablador",
-  "version": "0.1.7",
+  "version": "0.2.0",
   "description": "Blablador (Helmholtz / JSC) provider plugin for OpenCode: measured context windows, live catalog, and reasoning effort mapping",
   "type": "module",
   "license": "MIT",
@@ -44,7 +44,7 @@
     "@opencode/plugin": ">=2.1.4"
   },
   "dependencies": {
-    "blablador-core": "0.1.7"
+    "blablador-core": "0.2.0"
   },
   "devDependencies": {
     "@opencode/plugin": "2.1.4",

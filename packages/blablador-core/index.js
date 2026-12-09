@@ -75,19 +75,24 @@ export const FALLBACK_MODELS = [
 ];
 
 // Per-family reasoning_effort maps: backends 400 on values outside their own vocabulary, so no
-// single map works. Keys are the user-facing level names, values the word the backend accepts.
-// The "none" level is pi's `off`: pi never sends the field, OpenCode sends "none". What each
-// family accepts: pi-blablador README "Thinking levels".
+// single map works. Keys are the user-facing level names; a level maps to itself, and a level the
+// backend rejects is null, which both hosts hide (pi clamps a request to the nearest available).
+// The "none" level is pi's `off`: pi never sends the field, OpenCode sends "none". Measured
+// 2026-12-09 against the live gateway: qwen and kimi moved, mistral answers everything but "none".
+// What each family accepts: pi-blablador README "Thinking levels".
 export const EFFORT = {
-  qwen: { none: "none", minimal: "low", low: "low", medium: "medium", high: "xhigh", xhigh: "xhigh", max: "xhigh" },
-  oss: { minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "high", max: "high" },
-  kimi: { none: "none", minimal: "low", low: "low", medium: "high", high: "high", xhigh: "max", max: "max" },
-  deepseek: { none: "none", minimal: "low", low: "low", medium: "high", high: "high", xhigh: "xhigh", max: "max" },
-  muse: { minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },
-  // sglang: no "none" (400s it, blames the tool schema); the high level maps to xhigh
-  // (AGENTS.md "Measured notes").
-  mistral: { minimal: "low", low: "low", medium: "medium", high: "xhigh", xhigh: "xhigh", max: "max" },
-  // Fallback for unlisted families; if one ever 400s, give it a FAMILY pattern.
+  qwen: { none: "none", low: "low", high: "high", xhigh: "xhigh", minimal: null, medium: null, max: null },
+  oss: { low: "low", medium: "medium", high: "high", minimal: null, xhigh: null, max: null },
+  kimi: { none: "none", low: "low", medium: "medium", high: "high", max: "max", minimal: null, xhigh: null },
+  deepseek: { none: "none", low: "low", high: "high", xhigh: "xhigh", max: "max", minimal: null, medium: null },
+  muse: { low: "low", medium: "medium", high: "high", xhigh: "xhigh", minimal: null, max: null },
+  // sglang 400s "none" and its error text lists only low|medium|high, but minimal/xhigh/max answer
+  // too (AGENTS.md "Measured notes").
+  mistral: { minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
+  // alias-huge, alias-glm-5.3-flash, both mimo aliases and aleph-kolibri-1 take every word
+  // (measured 2026-12-09).
+  permissive: { none: "none", minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
+  // Fallback for unlisted families; if one ever 400s, give it a FAMILY pattern. Guesses, not measured.
   generic: { none: "none", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },
   // No reasoning, and the field risks a 400: never send it.
   none: null,
@@ -104,6 +109,8 @@ const FAMILY = [
   [/gpt-oss|(^|[-/])oss($|[-.])/, "oss"],
   [/muse/, "muse"],
   [/mistral/, "mistral"],
+  // The five measured permissive aliases; their roots are null, so the id is all there is.
+  [/alias-huge|alias-glm-5\.3-flash|alias-mimo-v2\.6-(flash|pro)|alias-aleph-kolibri-1/, "permissive"],
 ];
 
 const KNOWN = new Map(FALLBACK_MODELS.map((model) => [model.id, model]));

@@ -109,16 +109,39 @@ test("every effort family maps onto a known backend vocabulary", () => {
     if (rule === null) continue;
     for (const [level, effort] of Object.entries(rule)) {
       assert.ok(level.length > 0, `${family} has an empty level`);
-      assert.equal(typeof effort, "string", `${family}.${level} must be a string`);
+      assert.ok(effort === null || typeof effort === "string", `${family}.${level} must be a string or null`);
     }
   }
+  // Measured 2026-12-09: a level the backend rejects is null (hidden), never a translation.
+  assert.equal(EFFORT.qwen.medium, null);
+  // The kimi alias now routes to a kimi-k31-pro deployment that accepts "medium" as itself.
+  assert.equal(EFFORT.kimi.medium, "medium");
   // The "none"/"off" level is the one both hosts spell differently; it must exist where allowed.
   assert.equal(EFFORT.qwen.none, "none");
   // Measured: the sglang backend behind alias-mistral-large 400s "none" and reports it as a Tool
   // schema error, so an absent level is what keeps pi from sending the field (as with gpt-oss).
   assert.equal("none" in EFFORT.mistral, false);
-  // Its vocabulary is low/medium/xhigh/max, so the high level must not send the word "high".
-  assert.equal(EFFORT.mistral.high, "xhigh");
+  // Its error text lists only low|medium|high, but the other words answer too (measured).
+  assert.equal(EFFORT.mistral.minimal, "minimal");
+  assert.equal(EFFORT.mistral.high, "high");
+  // Every family except the generic fallback now sends identity words: no silent translations.
+  for (const [family, rule] of Object.entries(EFFORT)) {
+    if (rule === null || family === "generic") continue;
+    for (const [level, effort] of Object.entries(rule)) {
+      if (effort === null) continue;
+      assert.equal(effort, level, `${family}.${level} must send its own name`);
+    }
+  }
+  // The five measured permissive aliases share one family instead of the generic guesses.
+  for (const id of [
+    "alias-huge",
+    "alias-glm-5.3-flash",
+    "alias-mimo-v2.6-flash",
+    "alias-mimo-v2.6-pro",
+    "alias-aleph-kolibri-1",
+  ]) {
+    assert.equal(familyOf(id, null), "permissive", `${id} must take the measured family`);
+  }
 });
 
 test("every fallback catalog family has an EFFORT entry", () => {

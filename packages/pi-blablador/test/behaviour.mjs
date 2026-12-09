@@ -51,21 +51,23 @@ const tests = {
 		},
 	},
 	thinking: {
-		note: "2 calls",
+		note: "3 calls",
 		run: async () => {
-			// The map that 400s: alias-code is a Qwen that only its root names, and the backend accepts
-			// just none|low|medium|xhigh, so `--thinking high` passes only if the qwen map sent xhigh. A
-			// wrong family sends the raw "high" and the call dies with HTTP 400.
+			// The qwen deployment takes none|low|high|xhigh (measured 2026-12-09), so `--thinking high`
+			// is sent as high and must reach the backend; a wrong family sends a rejected word and 400s.
 			const thought = await run({ prompt: "Reply with exactly: OK", model: CODE, args: ["--thinking", "high"] });
 			const reply = last(thought);
 			check(
-				"thinking high maps to xhigh",
+				"thinking high is accepted as itself",
 				/OK/.test(said(reply)),
 				`stop=${reply.stopReason} said=${JSON.stringify(said(reply).slice(0, 40))}`,
 			);
+			// The strongest accepted level is the one that must produce thinking blocks; a trivial
+			// prompt at "high" may skip them.
+			const deepest = await run({ prompt: "Reply with exactly: OK", model: CODE, args: ["--thinking", "xhigh"] });
 			check(
-				"reasoning came back",
-				assistant(thought).some((message) => (message.content ?? []).some((block) => block.type === "thinking")),
+				"thinking xhigh returns reasoning",
+				assistant(deepest).some((message) => (message.content ?? []).some((block) => block.type === "thinking")),
 			);
 			// A family with no off level: pi's `off` must send nothing. alias-fast (gpt-oss) 400s
 			// reasoning_effort "none" (AGENTS.md "Measured notes"), and it is in FALLBACK_MODELS, so

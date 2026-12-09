@@ -18,6 +18,7 @@ import {
   variantsFor,
   webSearch,
   type CatalogModel,
+  type EffortMap,
   type Level,
 } from "./catalog.js";
 
@@ -30,6 +31,25 @@ const MISTRAL_GATEWAY_ID = "alias-mistral-large";
 
 function gatewayModelId(id: string): string {
   return id === MISTRAL_NEUTRAL_ID ? MISTRAL_GATEWAY_ID : id;
+}
+
+const LEVELS: readonly Level[] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+// pi clamps a request for a level the backend rejects to the nearest available one; mirror that, or
+// a stored variant silently drops to the weakest word.
+function clampEffort(rule: EffortMap, requested: string): string {
+  const from = Math.max(LEVELS.indexOf(requested as Level), 0);
+  for (const level of LEVELS.slice(from)) {
+    const word = rule[level];
+    if (typeof word === "string") return word;
+  }
+  for (let i = from - 1; i >= 0; i--) {
+    const level = LEVELS[i];
+    if (!level) continue;
+    const word = rule[level];
+    if (typeof word === "string") return word;
+  }
+  return "low";
 }
 
 // Re-discovery TTL. A TUI outlives its startup conditions: the alias set moves, a failed fetch has to
@@ -277,7 +297,7 @@ export default Plugin.define({
       const rule = EFFORT[familyOf(modelId, catalog.roots.get(modelId) ?? null)];
       if (!rule) return;
       const mapped = typeof requested === "string" ? rule[requested as Level] : undefined;
-      options.reasoningEffort = mapped ?? "low";
+      options.reasoningEffort = typeof mapped === "string" ? mapped : clampEffort(rule, String(requested));
     };
 
     // A stored key with stray whitespace 401s every chat even when discovery is fine, because
