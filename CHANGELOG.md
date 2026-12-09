@@ -4,6 +4,22 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
+## 0.2.2
+
+### Changed
+- `EFFORT` follows the alias, not the weights. Probing every live chat model on 2026-12-09 showed
+  `alias-code` and `alias-qwen38-27b` share `Qwen/Qwen3.8-27B-FP8` yet accept different words, so
+  `qwen` keeps none/low/medium/xhigh and the new `qwen-code` family takes none/low/high/xhigh
+  (`alias-code`, both Qwen4 deployments). `eve` is none/high, `ocr` stops at `high`; `20 - EVE`
+  rejects every word, and `hyperqwen`/`apertus` take all of them.
+
+### Fixed
+- The chat catalog no longer lists the room-mapper aliases `alias-visual-geometry` and its
+  `-omega` twin: they pass the `alias-*` allowlist but only answer to commands.
+- pi's catalog refresh is bounded at 10s. Node fetch has no default timeout, so a gateway that
+  accepted the connection and never answered used to stall the action that triggered the refresh;
+  a timeout now keeps the cached catalog.
+
 ## 0.2.1
 
 ### Fixed
