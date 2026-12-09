@@ -12,7 +12,6 @@
  * Auth: BLABLADOR_API_TOKEN (or /login blablador once a credential is stored for the provider).
  */
 import {
-	Type,
 	createAssistantMessageEventStream,
 	type AnyModel,
 	type AssistantMessage,
@@ -22,8 +21,9 @@ import {
 	type SimpleStreamOptions,
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { streamSimple as streamOpenAICompletions } from "@earendil-works/pi-ai/api/openai-completions";
+import { streamSimple as streamOpenAICompletions } from "@earendil-works/pi-ai/compat";
 import { defineTool, type ExtensionAPI, type ProviderModelConfig } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 import {
 	BASE_URL,
 	DEFAULT_RERANK_MODEL,

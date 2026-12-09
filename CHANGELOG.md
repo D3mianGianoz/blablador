@@ -4,6 +4,17 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
+## 0.2.1
+
+### Fixed
+- pi: `pi install npm:pi-blablador` now loads. The host packages were optional peers with version
+  ranges, so pi neither installed them nor mapped its own modules for them, and the adapter's
+  `@earendil-works/pi-ai/api/openai-completions` import (never aliased by the loader) died with
+  `Cannot find module`. They are now required peers with the `"*"` range pi's package contract
+  asks for, and the code imports only aliased entrypoints: `@earendil-works/pi-ai`,
+  `@earendil-works/pi-ai/compat` and `typebox` for the schema helper (pi-ai stopped exporting
+  `Type` after 1.4).
+
 ## 0.2.0
 
 ### Changed
