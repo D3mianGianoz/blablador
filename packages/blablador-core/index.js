@@ -78,10 +78,13 @@ export const FALLBACK_MODELS = [
 // single map works. Keys are the user-facing level names; a level maps to itself, and a level the
 // backend rejects is null, which both hosts hide (pi clamps a request to the nearest available).
 // The "none" level is pi's `off`: pi never sends the field, OpenCode sends "none". Measured
-// 2026-12-09 against the live gateway: qwen and kimi moved, mistral answers everything but "none".
+// 2026-12-09 against every live chat model: the vocabulary follows the alias, not the weights
+// (alias-code and alias-qwen38-27b both point at Qwen3.8-27B-FP8 but accept different words).
 // What each family accepts: pi-blablador README "Thinking levels".
 export const EFFORT = {
-  qwen: { none: "none", low: "low", high: "high", xhigh: "xhigh", minimal: null, medium: null, max: null },
+  // The majority of the Qwen 3.8/4 builds; alias-code and Qwen4 take high instead (see qwen-code).
+  qwen: { none: "none", low: "low", medium: "medium", xhigh: "xhigh", minimal: null, high: null, max: null },
+  "qwen-code": { none: "none", low: "low", high: "high", xhigh: "xhigh", minimal: null, medium: null, max: null },
   oss: { low: "low", medium: "medium", high: "high", minimal: null, xhigh: null, max: null },
   kimi: { none: "none", low: "low", medium: "medium", high: "high", max: "max", minimal: null, xhigh: null },
   deepseek: { none: "none", low: "low", high: "high", xhigh: "xhigh", max: "max", minimal: null, medium: null },
@@ -89,8 +92,13 @@ export const EFFORT = {
   // sglang 400s "none" and its error text lists only low|medium|high, but minimal/xhigh/max answer
   // too (AGENTS.md "Measured notes").
   mistral: { minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
+  // alias-eve and 70 - EVE take none|high; the 20 - EVE endpoint rejects every word (see FAMILY).
+  eve: { none: "none", high: "high", minimal: null, low: null, medium: null, xhigh: null, max: null },
+  // The API reference serves OCR through /v1/chat/completions with an image; xhigh/max 400.
+  ocr: { none: "none", minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: null, max: null },
   // alias-huge, alias-glm-5.3-flash, both mimo aliases and aleph-kolibri-1 take every word
-  // (measured 2026-12-09).
+  // (measured 2026-12-09), as do the Hydrogen, TrustLLM, Arete, HyperQwen, MedGemma, Science and
+  // CellGemma deployments.
   permissive: { none: "none", minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
   // Fallback for unlisted families; if one ever 400s, give it a FAMILY pattern. Guesses, not measured.
   generic: { none: "none", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },
@@ -100,7 +108,16 @@ export const EFFORT = {
 
 // Matched against "<root> <id>" lowercased; root is what identifies a family when the alias name doesn't.
 const FAMILY = [
-  [/apertus|(^|[-/])eve(-|d|\/|$)|(^|[-])ocr(-|$)/, "none"],
+  // One EVE endpoint rejects every effort word; the others take none|high (measured 2026-12-09).
+  [/20 - eve/, "none"],
+  [/(^|[-/])eve(-|d|\/|$)/, "eve"],
+  [/(^|[-])ocr(-|$)/, "ocr"],
+  [/apertus/, "permissive"],
+  // HyperQwen is a quantized Qwen3.8 build but permissive, and its name contains "qwen".
+  [/hyperqwen/, "permissive"],
+  // The alias decides, not the root: alias-code and Qwen4 share a vocabulary the other Qwen builds
+  // reject (AGENTS.md "Measured notes").
+  [/alias-code|qwen4/, "qwen-code"],
   [/qwen/, "qwen"],
   [/kimi/, "kimi"],
   [/deepseek/, "deepseek"],
@@ -109,8 +126,8 @@ const FAMILY = [
   [/gpt-oss|(^|[-/])oss($|[-.])/, "oss"],
   [/muse/, "muse"],
   [/mistral/, "mistral"],
-  // The five measured permissive aliases; their roots are null, so the id is all there is.
-  [/alias-huge|alias-glm-5\.3-flash|alias-mimo-v2\.6-(flash|pro)|alias-aleph-kolibri-1/, "permissive"],
+  // The permissive family: the rootless aliases plus every deployment measured to take all seven.
+  [/alias-huge|alias-glm-5\.3-flash|alias-mimo-v2\.6-(flash|pro)|alias-aleph-kolibri-1|hydrogen|trustllm|arete|medgemma|science|cellgemma/, "permissive"],
 ];
 
 const KNOWN = new Map(FALLBACK_MODELS.map((model) => [model.id, model]));
