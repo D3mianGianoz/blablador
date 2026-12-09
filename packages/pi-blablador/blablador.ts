@@ -278,7 +278,11 @@ export default function blablador(pi: ExtensionAPI): void {
 			const token = resolveToken(context.credential, process.env[TOKEN_ENV]);
 			if (!token) return models;
 			try {
-				models = buildModels(await fetchLiveModels(token, context.signal));
+				// Node fetch has no default timeout: a gateway that accepts the connection and never
+				// answers would hang the pi action that triggered this refresh. Same bound as
+				// opencode-blablador's FETCH_TIMEOUT_MS.
+				const timeout = AbortSignal.timeout(10_000);
+				models = buildModels(await fetchLiveModels(token, AbortSignal.any([context.signal, timeout])));
 				fetchedAt = Date.now();
 				// Persist for the next process: the legacy registration wrapper only publishes an
 				// in-memory `update`, so without `persist` a one-shot run can never see the live
