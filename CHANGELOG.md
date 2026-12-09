@@ -2,9 +2,17 @@
 
 Notable changes to the blablador packages. The monorepo releases in lockstep: a bump moves
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
-Earlier releases (0.1.0 – 0.1.3) are on npm; see git history for details.
+Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
-## 0.1.7
+## 0.2.0
+
+### Changed
+- Every `EFFORT` map now sends each word the backend accepts as itself, and hides a level the
+  backend rejects (`null`): the pickers offer only the real vocabulary, and pi clamps a request for
+  a hidden level to the nearest available one. Measured against the live gateway on 2026-12-09:
+  qwen takes none/low/high/xhigh (medium and max now 400), the kimi alias now takes medium, and the
+  five descriptive-id aliases (`alias-huge`, `alias-glm-5.3-flash`, both mimo aliases,
+  `alias-aleph-kolibri-1`) take every word and share the `permissive` family.
 
 ### Added
 - The 940k `Qwen3.8-Flash-Next` AWQ build as a selectable chat model under its descriptive id
