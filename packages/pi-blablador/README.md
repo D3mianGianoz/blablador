@@ -66,7 +66,8 @@ request for it is clamped to the nearest available one:
 | other unlisted families | none \| low \| medium \| high \| xhigh | fallback guesses |
 | none (apertus, eve, ocr) | — | the field is never sent |
 
-A level that is offered is sent as its own name; nothing is silently translated.
+A level that is offered is sent as its own name. The generic row is the one exception: it still
+guesses for unmeasured backends.
 
 ## Count tokens
 

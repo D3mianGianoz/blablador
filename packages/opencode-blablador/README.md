@@ -136,7 +136,7 @@ know returns HTTP 400, so the plugin publishes only the variants each family acc
 | None | Apertus, Eve, OCR | the field is never sent |
 
 A level the backend does not accept is not offered as a variant, so a request never carries a
-rejected word.
+rejected word for a measured family (the generic row still guesses).
 
 If JSC adds a family with its own vocabulary, add a pattern to `FAMILY` and an entry to `EFFORT`
 in [blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core), the shared catalog this
