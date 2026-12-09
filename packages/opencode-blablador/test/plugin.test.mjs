@@ -259,10 +259,15 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
   context(qwen);
   assert.deepEqual(qwen.options, { maxTokens: 256, reasoningEffort: "high" });
 
-  // A level the picker hides (null in the map) falls back to the accepted "low" word.
+  // A hidden level clamps like pi: oss has no xhigh, so the request sends its strongest word.
   const oss = request("alias-fast", { reasoning_effort: "xhigh" });
   context(oss);
-  assert.deepEqual(oss.options, { reasoningEffort: "low" });
+  assert.deepEqual(oss.options, { reasoningEffort: "high" });
+
+  // qwen has no max: the nearest available level (xhigh) is sent, not the weakest.
+  const qwenMax = request("alias-code", { reasoning_effort: "max" });
+  context(qwenMax);
+  assert.deepEqual(qwenMax.options, { reasoningEffort: "xhigh" });
 
   const apertus = request("alias-apertus", {
     maxTokens: 8,
@@ -272,9 +277,10 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
   context(apertus);
   assert.deepEqual(apertus.options, { maxTokens: 8 });
 
+  // An unknown level clamps from the weakest end, mirroring pi's clamp.
   const unknown = request("alias-code", { reasoningEffort: "turbo" });
   context(unknown);
-  assert.deepEqual(unknown.options, { reasoningEffort: "low" });
+  assert.deepEqual(unknown.options, { reasoningEffort: "none" });
 
   const untouched = request("alias-code", {});
   context(untouched);
