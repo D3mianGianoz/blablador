@@ -30,7 +30,7 @@ export interface RemoteModel {
 
 /** User-facing reasoning level. OpenCode labels "off" as "none"; pi's own name for it is "off". */
 export type Level = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
-export type EffortMap = Partial<Record<Level, string>>;
+export type EffortMap = Partial<Record<Level, string | null>>;
 
 export declare const FALLBACK_MODELS: readonly CatalogModel[];
 export declare const EFFORT: Record<string, EffortMap | null>;

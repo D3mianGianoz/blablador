@@ -28,47 +28,47 @@ test("dist re-exports the shared core surface", () => {
   }
 });
 
-test("variantsFor maps each user level to the family vocabulary", () => {
+test("variantsFor publishes only the levels each family's backend accepts", () => {
   const model = (id, root = null) => ({ id, root, contextWindow: 262_144 });
 
+  // Measured 2026-12-09: every family is identity; a rejected level (null) gets no variant.
   const qwen = variantsFor(model("alias-code", "Qwen/Qwen3.8-27B-FP8"));
-  assert.deepEqual(qwen.find((variant) => variant.id === "minimal"), {
-    id: "minimal",
-    reasoningEffort: "low",
-  });
+  assert.deepEqual(qwen.map((variant) => variant.id).sort(), ["high", "low", "none", "xhigh"]);
   assert.deepEqual(qwen.find((variant) => variant.id === "high"), {
     id: "high",
-    reasoningEffort: "xhigh",
-  });
-  assert.deepEqual(qwen.find((variant) => variant.id === "max"), {
-    id: "max",
-    reasoningEffort: "xhigh",
+    reasoningEffort: "high",
   });
 
   const oss = variantsFor(model("alias-fast", "openai/gpt-oss-120b"));
-  assert.equal(oss.some((variant) => variant.id === "none"), false);
-  assert.deepEqual(oss.find((variant) => variant.id === "xhigh"), {
-    id: "xhigh",
-    reasoningEffort: "high",
-  });
+  assert.deepEqual(oss.map((variant) => variant.id).sort(), ["high", "low", "medium"]);
 
   const kimi = variantsFor(model("alias-kimi-k3-1m"));
-  assert.deepEqual(kimi.find((variant) => variant.id === "xhigh"), {
-    id: "xhigh",
-    reasoningEffort: "max",
-  });
+  assert.deepEqual(kimi.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "none"]);
 
   const deepseek = variantsFor(model("alias-deepseek-v41-flash-booster"));
-  assert.deepEqual(deepseek.find((variant) => variant.id === "medium"), {
-    id: "medium",
-    reasoningEffort: "high",
-  });
+  assert.deepEqual(deepseek.map((variant) => variant.id).sort(), ["high", "low", "max", "none", "xhigh"]);
 
   const muse = variantsFor(model("alias-muse-spark"));
-  assert.deepEqual(muse.find((variant) => variant.id === "max"), {
-    id: "max",
-    reasoningEffort: "xhigh",
-  });
+  assert.deepEqual(muse.map((variant) => variant.id).sort(), ["high", "low", "medium", "xhigh"]);
+
+  const mistral = variantsFor(model("alias-mistral-large"));
+  assert.deepEqual(mistral.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "xhigh"]);
+
+  const permissive = variantsFor(model("alias-huge"));
+  assert.deepEqual(permissive.map((variant) => variant.id).sort(), [
+    "high",
+    "low",
+    "max",
+    "medium",
+    "minimal",
+    "none",
+    "xhigh",
+  ]);
+
+  // Every variant carries the word it will send; a null level is never offered.
+  for (const variant of [...qwen, ...oss, ...kimi, ...deepseek, ...muse, ...mistral, ...permissive]) {
+    assert.equal(variant.reasoningEffort, variant.id);
+  }
 
   for (const id of ["alias-apertus", "alias-apertus-70b", "alias-eve", "alias-ocr"]) {
     assert.deepEqual(variantsFor(model(id)), [], `${id} must not advertise reasoning levels`);

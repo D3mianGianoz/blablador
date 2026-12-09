@@ -53,11 +53,11 @@ const REFRESH_TTL_MS = 10 * 60 * 1000;
 // reasoning_effort "none"); pi calls the same level "off", so the key is remapped on the way in.
 type Level = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
-function thinkingLevelMap(id: string, root: string | null): Partial<Record<Level, string>> | undefined {
+function thinkingLevelMap(id: string, root: string | null): Partial<Record<Level, string | null>> | undefined {
 	const effort = EFFORT[familyOf(id, root)];
 	if (!effort) return undefined; // no reasoning, and the field risks a 400 (README "Thinking levels")
-	const map: Partial<Record<Level, string>> = {};
-	for (const [level, value] of Object.entries(effort)) {
+	const map: Partial<Record<Level, string | null>> = {};
+	for (const [level, value] of Object.entries(effort) as Array<[string, string | null]>) {
 		if (level === "none") map.off = value;
 		else map[level as Level] = value;
 	}

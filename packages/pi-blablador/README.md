@@ -50,21 +50,23 @@ The tool is namespaced so it can coexist with extensions such as `pi-web-access`
 ## Thinking levels
 
 Every backend has its own `reasoning_effort` vocabulary and answers HTTP 400 for anything outside it,
-so the map is per model family, probed against the live API on 2026-10-22 and 2026-11-27:
+so the map is per model family, probed against the live API on 2026-10-22, 2026-11-27 and 2026-12-09.
+The picker offers `off` plus exactly the levels below; a level a backend rejects is hidden, and a
+request for it is clamped to the nearest available one:
 
-| family | accepts | notes |
+| family | levels sent | unavailable |
 |---|---|---|
-| qwen | none \| low \| medium \| xhigh | server default is xhigh; "high" 400s |
-| oss (gpt-oss) | low \| medium \| high | "none" 400s; no off |
-| kimi | none \| low \| high \| max | "medium" and "xhigh" 400 |
-| deepseek | none \| low \| high \| xhigh \| max | "medium" 400s |
-| muse | low \| medium \| high \| xhigh | "none" 400s |
-| mistral (`alias-mistral-large`) | low \| medium \| high \| xhigh \| max | "none" 400s; no off level |
-| generic (glm, minimax, mimo, aleph, …) | none \| low \| medium \| high \| xhigh | fallback for unlisted families |
+| qwen | none \| low \| high \| xhigh | minimal, medium, max |
+| oss (gpt-oss) | low \| medium \| high | none, minimal, xhigh, max |
+| kimi | none \| low \| medium \| high \| max | minimal, xhigh |
+| deepseek | none \| low \| high \| xhigh \| max | minimal, medium |
+| muse | low \| medium \| high \| xhigh | none, minimal, max |
+| mistral (`alias-mistral-large`) | minimal \| low \| medium \| high \| xhigh \| max | none |
+| alias-huge, alias-glm-5.3-flash, alias-mimo-v2.6-flash, alias-mimo-v2.6-pro, alias-aleph-kolibri-1 | none \| minimal \| low \| medium \| high \| xhigh \| max | — |
+| other unlisted families | none \| low \| medium \| high \| xhigh | fallback guesses |
 | none (apertus, eve, ocr) | — | the field is never sent |
 
-Pi's own levels are folded onto these, so you always pick from Pi's list: `--thinking high` on a Qwen
-model sends `xhigh`, `--thinking medium` on DeepSeek sends `high`, `--thinking minimal` sends `low`.
+A level that is offered is sent as its own name; nothing is silently translated.
 
 ## Count tokens
 

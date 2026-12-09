@@ -231,11 +231,11 @@ test("registers the integration, provider, models, and hooks", async (t) => {
   const qwenHigh = record.models
     .get("alias-code")
     .variants.find((variant) => variant.id === "high");
-  assert.equal(qwenHigh.settings.reasoningEffort, "xhigh");
-  const ossHigh = record.models
-    .get("alias-fast")
-    .variants.find((variant) => variant.id === "xhigh");
-  assert.equal(ossHigh.settings.reasoningEffort, "high");
+  assert.equal(qwenHigh.settings.reasoningEffort, "high");
+  assert.equal(
+    record.models.get("alias-fast").variants.some((variant) => variant.id === "xhigh"),
+    false,
+  );
 
   assert.deepEqual(
     h.hooks.map((hook) => hook.name),
@@ -257,11 +257,12 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
 
   const qwen = request("alias-code", { maxTokens: 256, reasoningEffort: "high" });
   context(qwen);
-  assert.deepEqual(qwen.options, { maxTokens: 256, reasoningEffort: "xhigh" });
+  assert.deepEqual(qwen.options, { maxTokens: 256, reasoningEffort: "high" });
 
+  // A level the picker hides (null in the map) falls back to the accepted "low" word.
   const oss = request("alias-fast", { reasoning_effort: "xhigh" });
   context(oss);
-  assert.deepEqual(oss.options, { reasoningEffort: "high" });
+  assert.deepEqual(oss.options, { reasoningEffort: "low" });
 
   const apertus = request("alias-apertus", {
     maxTokens: 8,
@@ -340,7 +341,7 @@ test("Mistral experiment preserves tool history without changing the gateway ali
     options: { reasoningEffort: "high" },
   };
   context(reasoning);
-  assert.deepEqual(reasoning.options, { reasoningEffort: "xhigh" });
+  assert.deepEqual(reasoning.options, { reasoningEffort: "high" });
 
   const countTool = h.tools.find((tool) => tool.name === "count_tokens");
   await countTool.execute(

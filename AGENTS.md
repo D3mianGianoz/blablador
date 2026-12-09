@@ -88,15 +88,20 @@ These are facts about the gateway, not about the packages:
   `deepseek-v4.1-flash-at-hzdr` accept any `max_tokens` and cannot be probed this way. A
   completion's `response.model` names the deployment behind an alias — that is how you notice a
   repoint.
-- Effort probe (2026-10-22), per family — which words 400: qwen "high" (server default xhigh),
-  gpt-oss "none" (no off level), kimi "medium"/"xhigh", deepseek "medium", muse "none".
+- Effort probe (2026-12-09), per family — accepted words now: qwen none/low/high/xhigh (high answers
+  again, medium and max 400), gpt-oss low/medium/high, kimi none/low/medium/high/max (the alias now
+  routes to a kimi-k31-pro deployment that takes medium), deepseek none/low/high/xhigh/max, muse
+  low/medium/high/xhigh, mistral minimal/low/medium/high/xhigh/max. The five rootless permissive
+  aliases (`alias-huge`, `alias-glm-5.3-flash`, both mimo aliases, `alias-aleph-kolibri-1`) take
+  every word. `EFFORT` maps each accepted word to itself and nulls the rest; only `generic` guesses.
 - `alias-mistral-large` is the one alias served by sglang, and its vocabulary has no off level:
-  `reasoning_effort: "none"` is HTTP 400 (measured 2026-11-03 and 2026-11-27; `low`/`medium`/
-  `high`/`xhigh`/`max` answer — the error text lists only low/medium/high, ignore that). It
-  misreports itself as `1 validation error for Tool / function Field required`, so a 400 that looks
-  like a tool-schema bug on this alias is the effort word. That family is why `mistral` exists. The
-  alias flaps (404 on 2026-11-16, back on 11-22, live on 11-27), so it is not in the offline
-  fallback; the live merge re-surfaces it and the family/effort map stay.
+  `reasoning_effort: "none"` is HTTP 400 (measured 2026-11-03, 2026-11-27 and 2026-12-09;
+  `minimal`/`low`/`medium`/`high`/`xhigh`/`max` answer — the error text lists only low/medium/high,
+  ignore that). It misreports itself as `1 validation error for Tool / function Field required`, so a
+  400 that looks like a tool-schema bug on this alias is the effort word. That family is why
+  `mistral` exists. The alias flaps (404 on 2026-11-16, back on 11-22, stalled on completions once on
+  2026-12-09, recovered), so it is not in the offline fallback; the live merge re-surfaces it and the
+  family/effort map stay.
 - **One-shot model resolution uses the static provider list, not the live catalog.** `pi -p` and
   `--list-models` resolve `--model` before `refreshModels` runs (`main.js` creates the runtime with
   `allowModelNetwork: false`; only the interactive TUI refreshes from the network). An alias not in
@@ -126,11 +131,11 @@ These are facts about the gateway, not about the packages:
 ## Known open bits
 
 - Publish history: 0.1.0 (2026-10-27) was the first npm publish, 0.1.1 (2026-10-28) the first
-  release through the tag-triggered OIDC workflow. The repo went public with 0.1.7: the
+  release through the tag-triggered OIDC workflow. The repo went public with 0.2.0: the
   `repository`/`homepage` fields were restored to the three `package.json`s and the trimmed README
-  prose came back in sanitized form; releases from 0.1.7 on carry provenance attestation.
+  prose came back in sanitized form; releases from 0.2.0 on carry provenance attestation.
 - The repo was kept private until the findings about JSC's docs were cleared; JSC corrected their
-  docs in Nov/Dec 2026 and the flip landed with 0.1.7. The git history carries the work email in
+  docs in Nov/Dec 2026 and the flip landed with 0.2.0. The git history carries the work email in
   nine older commits; that was accepted as-is. The standalone `D3mianGianoz/pi-blablador` GitHub
   repo (source until the monorepo import, `175a159` from its `1a191a6`) is private and archived as
   of 2026-10-27: the archived HEAD is the last self-contained `pi install git:` snapshot; the

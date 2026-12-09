@@ -51,8 +51,11 @@ export interface ModelVariant {
 export function variantsFor(model: Pick<CatalogModel, "id" | "root">): ModelVariant[] {
   const effort: EffortMap | null | undefined = EFFORT[familyOf(model.id, model.root)];
   if (!effort) return [];
-  return (Object.entries(effort) as Array<[Level, string]>).map(([id, reasoningEffort]) => ({
-    id,
-    reasoningEffort,
-  }));
+  // A null level means the backend rejects that word; offering it would 400 on selection.
+  return (Object.entries(effort) as Array<[Level, string | null]>)
+    .filter((entry): entry is [Level, string] => typeof entry[1] === "string")
+    .map(([id, reasoningEffort]) => ({
+      id,
+      reasoningEffort,
+    }));
 }
