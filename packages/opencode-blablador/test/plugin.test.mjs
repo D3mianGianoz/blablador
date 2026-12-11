@@ -232,7 +232,7 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
   await plugin.setup(h.ctx);
 
   const context = h.hooks.find((hook) => hook.name === "context").callback;
-  const request = (id, options) => ({ model: { id, providerID: "blablador" }, options });
+  const request = (id, options) => ({ model: { id, providerID: "blablador" }, system: [], options });
 
   const qwen = request("alias-code", { maxTokens: 256, reasoningEffort: "high" });
   context(qwen);
@@ -266,6 +266,30 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
   const untouched = request("alias-code", {});
   context(untouched);
   assert.deepEqual(untouched.options, {});
+});
+
+test("keeps the gpt-oss Harmony recipient prefixed", async (t) => {
+  const h = harness();
+  t.after(h.restore);
+  await plugin.setup(h.ctx);
+
+  const context = h.hooks.find((hook) => hook.name === "context").callback;
+  const request = (id) => ({ model: { id, providerID: "blablador" }, system: [], options: {} });
+
+  // A gateway that requires the `functions.` prefix drops a bare Harmony recipient, so gpt-oss
+  // gets one line that keeps the prefix.
+  const oss = request("alias-fast");
+  context(oss);
+  assert.equal(oss.system.length, 1);
+  assert.match(oss.system[0].text, /functions\.<tool_name>/);
+
+  context(oss);
+  assert.equal(oss.system.length, 1, "the hint is added once, not per hook run");
+
+  // Other families do not speak Harmony; the server prompt stays untouched.
+  const qwen = request("alias-code");
+  context(qwen);
+  assert.deepEqual(qwen.system, []);
 });
 
 test("Mistral experiment preserves tool history without changing the gateway alias", async (t) => {
@@ -330,6 +354,7 @@ test("Mistral experiment preserves tool history without changing the gateway ali
   const context = h.hooks.find((hook) => hook.name === "context").callback;
   const reasoning = {
     model: { id: "alias-blablador-large", providerID: "blablador" },
+    system: [],
     options: { reasoningEffort: "high" },
   };
   context(reasoning);
