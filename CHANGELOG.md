@@ -12,6 +12,9 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   an interactive refresh persists the live catalog. Confirmed roots fill missing context windows
   and propagate vision support to new aliases.
 
+### Added
+- `rateBucket` identifies the named chat rate-policy rows; other model strings use `default`.
+
 ## 0.2.3
 
 ### Removed

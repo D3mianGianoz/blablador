@@ -100,6 +100,9 @@ Facts from JSC's access guide that change how you should use this plugin:
 - There is no batch API: `/v1/batches` 500s. Fan out parallel work with bounded concurrency instead.
 - A 429 starts at 60 seconds and doubles on every violation, up to one hour, and is keyed on the
   exact model string — retrying inside the window makes the block longer.
+- Most experimental aliases and descriptive names use the shared `default` rate (20 requests/minute
+  for external users). Prefer a named-row alias when throughput matters; `alias-eve` and `alias-ocr`
+  are named exceptions. See the [rate-limit guide](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_rate_limits/).
 
 ## Context ceilings
 

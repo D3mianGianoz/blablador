@@ -34,6 +34,17 @@ export const EXTRA_CHAT = new Set([
   "deepseek-v4.1-flash-at-hzdr",
 ]);
 
+// Dec 2026: https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_rate_limits/
+// Non-chat named rows also include alias-clef, alias-embeddings, alias-qwen3-8b-embeddings and faster-whisper-large-v3.
+const NAMED_RATE_BUCKETS = new Set([
+  "alias-fast", "alias-code", "alias-large", "alias-huge", "alias-eve", "alias-ocr",
+  "deepseek-v4.1-flash-at-hzdr",
+]);
+
+export function rateBucket(id) {
+  return NAMED_RATE_BUCKETS.has(id) ? id : "default";
+}
+
 // Roots are confirmed by /v1/models; windows were measured against the gateway, not the guide.
 export const ROOTS = {
   "Qwen/Qwen3.8-27B-FP8": { contextWindow: 262_144, vision: true },

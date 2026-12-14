@@ -36,6 +36,8 @@ export declare const FALLBACK_MODELS: readonly CatalogModel[];
 export declare const EFFORT: Record<string, EffortMap | null>;
 
 export declare function familyOf(id: string, root?: string | null): string;
+/** Named chat policy row, or "default"; rate policy is maintained manually. */
+export declare function rateBucket(id: string): string;
 export declare function supportsVision(model: Pick<CatalogModel, "id" | "root">): boolean;
 export declare function displayName(model: CatalogModel, rootFirst?: boolean): string;
 export declare function outputCap(contextWindow: number): number;

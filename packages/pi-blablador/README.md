@@ -92,6 +92,9 @@ web-search snippets) and need them ordered; the reranker is not a chat model, so
 - There is no batch API: fan out with bounded concurrency instead.
 - 429 penalties start at 60 s and double per violation up to one hour, keyed on the exact model
   string — retrying inside the window makes the block longer.
+- Most experimental aliases and descriptive names use the shared `default` rate (20 requests/minute
+  for external users). Prefer a named-row alias when throughput matters; `alias-eve` and `alias-ocr`
+  are named exceptions. See the [rate-limit guide](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_rate_limits/).
 
 ## Context windows
 

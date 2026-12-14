@@ -23,6 +23,7 @@ import {
   fetchLiveModels,
   mergeLiveModels,
   outputCap,
+  rateBucket,
   rerank,
   resolveToken,
   supportsVision,
@@ -34,7 +35,7 @@ import {
 test("the runtime exports match the declared .d.ts surface", async () => {
   const declared = [
     "BASE_URL", "TOKEN_ENV", "DEFAULT_CONTEXT", "MAX_OUTPUT", "MIN_CATALOG", "NOT_CHAT",
-    "EXTRA_CHAT", "VISION", "ROOTS", "FALLBACK_MODELS", "EFFORT", "familyOf", "supportsVision", "displayName",
+    "EXTRA_CHAT", "VISION", "ROOTS", "FALLBACK_MODELS", "EFFORT", "familyOf", "rateBucket", "supportsVision", "displayName",
     "outputCap", "resolveToken", "mergeLiveModels", "fetchLiveModels", "tokenize",
     "DEFAULT_RERANK_MODEL", "rerank",
   ];
@@ -111,6 +112,15 @@ test("a new alias inherits window and vision from a confirmed root", () => {
   assert.equal(supportsVision(model), true);
   assert.equal(supportsVision({ id: "alias-new", root: "openai/gpt-oss-120b" }), false);
   assert.equal(mergeLiveModels([{ id: "alias-new", root: model.root, max_model_len: 65_536 }])[0].contextWindow, 65_536);
+});
+
+test("rate buckets follow exact named chat ids rather than deployments", () => {
+  for (const id of [
+    "alias-fast", "alias-code", "alias-large", "alias-huge", "alias-eve", "alias-ocr",
+    "deepseek-v4.1-flash-at-hzdr",
+  ]) assert.equal(rateBucket(id), id);
+  for (const id of ["alias-qwen38-27b", "alias-qwen38-quick", "alias-embeddings", "Alias-fast", "unknown"])
+    assert.equal(rateBucket(id), "default");
 });
 
 test("the family comes from the root when a pattern can read it, and from the alias where the vocabulary demands it", () => {
