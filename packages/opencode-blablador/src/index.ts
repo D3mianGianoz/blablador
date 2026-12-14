@@ -28,6 +28,13 @@ const FETCH_TIMEOUT_MS = 10_000;
 const MISTRAL_NEUTRAL_ID = "alias-blablador-large";
 const MISTRAL_GATEWAY_ID = "alias-mistral-large";
 
+// gpt-oss can omit the `functions.` prefix (and occasionally use a `comment` channel) in Harmony
+// tool-call headers; a gateway that requires the prefix drops the whole call, so the turn stalls
+// with reasoning only. Keep the recipient prefixed. Remove once the gateway accepts bare names
+// (vLLM >= 0.22.0, PR #42454).
+const HARMONY_TOOL_HINT =
+  "When you call a tool, address it as `functions.<tool_name>` and pass JSON arguments.";
+
 function gatewayModelId(id: string): string {
   return id === MISTRAL_NEUTRAL_ID ? MISTRAL_GATEWAY_ID : id;
 }
@@ -267,13 +274,23 @@ export default Plugin.define({
     // V2 has no chat.params. These hooks build every request shape, so mapping here covers the
     // agent loop plus compaction, title generation, and synthetic requests.
     const sanitize = (event: SessionRequest) => {
+      const modelId = gatewayModelId(event.model.id);
+
+      // See HARMONY_TOOL_HINT: only gpt-oss speaks Harmony, and the hint is idempotent because the
+      // hook can fire more than once per request shape.
+      if (
+        familyOf(modelId, catalog.roots.get(modelId) ?? null) === "oss" &&
+        !event.system.some((part) => part.text === HARMONY_TOOL_HINT)
+      ) {
+        event.system.push({ type: "text", text: HARMONY_TOOL_HINT });
+      }
+
       const options = event.options;
       const requested = options.reasoningEffort ?? options.reasoning_effort;
       delete options.reasoningEffort;
       delete options.reasoning_effort;
       if (requested === undefined) return;
 
-      const modelId = gatewayModelId(event.model.id);
       const rule = EFFORT[familyOf(modelId, catalog.roots.get(modelId) ?? null)];
       if (!rule) return;
       const mapped = typeof requested === "string" ? rule[requested as Level] : undefined;
