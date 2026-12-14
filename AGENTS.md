@@ -148,6 +148,6 @@ These are facts about the gateway, not about the packages:
   `opencode-blablador` never had a GitHub repo.
 - The repo stays under the personal account for the moment; a move to `HelmholtzAI-FZJ` was
   discussed with JSC and is not happening right now.
-- The opencode live job pins the CLI from GitHub releases (`v2.2.0`) — `opencode-ai` on npm tops
+- The opencode live job pins the CLI from GitHub releases (`v2.5.1`) — `opencode-ai` on npm tops
   out at the 1.19.x line. Bump the pin alongside `@opencode/plugin` when it drifts.
 - Nothing else is waiting on a clever idea; if you find one, it probably belongs in a host.

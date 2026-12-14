@@ -56,7 +56,7 @@ jobs:
         # OpenCode 2.x ships via GitHub releases only — npm "latest" (1.19.x) is the old line.
         # Pinned to the current 2.x release; bump alongside @opencode/plugin when it drifts.
         run: |
-          gh release download v2.2.0 -R sst/opencode -p opencode-linux-x64.tar.gz
+          gh release download v2.5.1 -R sst/opencode -p opencode-linux-x64.tar.gz
           tar -xzf opencode-linux-x64.tar.gz
           echo "$PWD" >> "$GITHUB_PATH"
         env:

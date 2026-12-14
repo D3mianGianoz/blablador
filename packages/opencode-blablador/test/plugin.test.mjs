@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect } from "effect";
-import { LLMRequest, Message } from "@opencode/ai";
-import { OpenAIChat } from "@opencode/ai/protocols/openai-chat";
+import { ai, Message } from "@opencode/ai";
 import { OpenAICompatible } from "@opencode/ai/providers/openai-compatible";
 import plugin, { REFRESH_TTL_MS } from "../dist/index.js";
 import { BASE_URL, FALLBACK_MODELS, MAX_OUTPUT, MIN_CATALOG } from "../dist/catalog.js";
@@ -277,6 +275,7 @@ test("Mistral experiment preserves tool history without changing the gateway ali
   });
   const originalFetch = globalThis.fetch;
   let tokenizeBody;
+  let wire;
   t.after(() => {
     globalThis.fetch = originalFetch;
     h.restore();
@@ -285,6 +284,15 @@ test("Mistral experiment preserves tool history without changing the gateway ali
     if (String(url).endsWith("/tokenize")) {
       tokenizeBody = JSON.parse(init.body);
       return Response.json({ count: 5, max_model_len: 262144 });
+    }
+    if (String(url).endsWith("/chat/completions")) {
+      // The real transport applies the model's body override here, so this is the wire the gateway
+      // sees; the canned chunk is the minimum the OpenAI stream parser accepts.
+      wire = JSON.parse(init.body);
+      return new Response(
+        'data: {"id":"1","object":"chat.completion.chunk","created":0,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
     }
     return Response.json({
       data: [...FALLBACK_MODELS, { id: "alias-mistral-large" }],
@@ -295,15 +303,14 @@ test("Mistral experiment preserves tool history without changing the gateway ali
   const ids = ["call_shared_prefix_first", "call_shared_prefix_second"];
   for (const id of ["alias-mistral-large", "alias-code"]) {
     const info = h.providers.get("blablador").models.get(id);
-    const model = OpenAICompatible.configure({
+    const model = OpenAICompatible.model(info.modelID, {
       provider: "blablador",
       baseURL: BASE_URL,
       apiKey: "offline-token",
-    }).model(info.modelID);
-    const request = new LLMRequest({
+      body: info.body,
+    });
+    await ai.text({
       model,
-      system: [],
-      tools: [],
       messages: [
         Message.user("Check both."),
         Message.assistant(ids.map((id) => ({
@@ -312,11 +319,7 @@ test("Mistral experiment preserves tool history without changing the gateway ali
         ...ids.map((id) => Message.tool({ id, name: "bash", result: "ok" })),
         Message.user("Continue."),
       ],
-      http: { body: info.body },
     });
-    const body = await Effect.runPromise(OpenAIChat.protocol.body.from(request));
-    const prepared = await Effect.runPromise(model.route.prepareTransport(body, request));
-    const wire = JSON.parse(new TextDecoder().decode(prepared.request.body.body));
 
     assert.equal(wire.model, id);
     assert.deepEqual(wire.messages[1].tool_calls.map((call) => call.id), ids);
