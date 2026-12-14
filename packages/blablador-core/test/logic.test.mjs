@@ -16,6 +16,7 @@ import {
   MAX_OUTPUT,
   MIN_CATALOG,
   NOT_CHAT,
+  ROOTS,
   TOKEN_ENV,
   VISION,
   displayName,
@@ -51,6 +52,13 @@ test("fallback catalog is unique, chat-only, and big enough for the glitch guard
     "alias-code", "alias-eve", "alias-fast", "alias-huge", "alias-large",
     "deepseek-v4.1-flash-at-hzdr",
   ].sort());
+  // Seed and ROOTS must agree on every shared root: inheritance fills new aliases from ROOTS,
+  // so a divergence would silently hand them the wrong picker window.
+  for (const row of FALLBACK_MODELS) {
+    if (row.root != null) {
+      assert.equal(ROOTS[row.root]?.contextWindow, row.contextWindow, `${row.id} (root ${row.root})`);
+    }
+  }
   assert.ok(
     FALLBACK_MODELS.length >= MIN_CATALOG,
     `offline catalog (${FALLBACK_MODELS.length}) must stay at or above MIN_CATALOG (${MIN_CATALOG})`,

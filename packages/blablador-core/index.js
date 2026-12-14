@@ -77,7 +77,7 @@ export const VISION = new Set([
 ]);
 
 export function supportsVision(model) {
-  return VISION.has(model.id) || (model.root != null && ROOTS[model.root]?.vision === true);
+  return VISION.has(model.id) || ROOTS[model.root]?.vision === true;
 }
 
 // The offline floor contains only docs-stable ids or ids with a named rate-limit policy row.
@@ -268,7 +268,7 @@ export function mergeLiveModels(data) {
     models.push({
       id,
       root,
-      contextWindow: liveWindow ?? known?.contextWindow ?? (root === null ? undefined : ROOTS[root]?.contextWindow) ?? DEFAULT_CONTEXT,
+      contextWindow: liveWindow ?? known?.contextWindow ?? ROOTS[root]?.contextWindow ?? DEFAULT_CONTEXT,
     });
   }
   return models;
