@@ -49,9 +49,8 @@ npm run test:live # direct /v1/models contract, needs BLABLADOR_API_TOKEN, skips
 ```
 
 The offline suite is the shared invariants. The live suite is the **only** test that proves
-discovery, auth, and the shared search call work against the real service — the host suites can pass
-on the bundled fallback when `/v1/models` is broken, so the direct assertions live here and nowhere
-else.
+discovery and auth work against the real service — the host suites can pass on the bundled fallback
+when `/v1/models` is broken, so the direct assertions live here and nowhere else.
 
 ## Relationship to the hosts
 
