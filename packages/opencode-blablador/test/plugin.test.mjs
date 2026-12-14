@@ -116,8 +116,6 @@ function harness(options = {}) {
     },
   };
 
-  const websearchProviders = [];
-  let websearchDefault = options.websearchDefault;
   const tools = [];
 
   const ctx = {
@@ -151,21 +149,6 @@ function harness(options = {}) {
       },
       get: async () => state.session,
     },
-    websearch: {
-      transform: async (callback) => {
-        callback({
-          add: (definition) => websearchProviders.push(definition),
-          default: {
-            get: () => websearchDefault,
-            set: (selection) => {
-              websearchDefault = selection;
-            },
-          },
-        });
-        return { dispose: async () => {} };
-      },
-      reload: async () => {},
-    },
     tool: {
       transform: async (callback) => {
         callback({ add: (tool) => tools.push(tool) });
@@ -184,8 +167,6 @@ function harness(options = {}) {
     providers,
     hooks,
     disposals,
-    websearchProviders,
-    websearchDefault: () => websearchDefault,
     tools,
     reloads: () => reloads,
     restore: () => {
@@ -558,26 +539,6 @@ test("credential switch re-discovers and reloads the provider", async (t) => {
   assert.equal(record.models.has("alias-just-appeared"), true, "the new catalog is published");
 });
 
-test("registers the Blablador websearch provider as the default", async (t) => {
-  const h = harness();
-  t.after(h.restore);
-  await plugin.setup(h.ctx);
-  assert.equal(h.websearchProviders.length, 1);
-  assert.equal(h.websearchProviders[0].id, "blablador");
-  assert.equal(typeof h.websearchProviders[0].execute, "function");
-  // Set as the default so OpenCode's built-in websearch tool routes here without user config.
-  assert.equal(h.websearchDefault(), "blablador");
-});
-
-test("keeps a websearch default the user already configured", async (t) => {
-  for (const preset of ["google", false]) {
-    const h = harness({ websearchDefault: preset });
-    t.after(h.restore);
-    await plugin.setup(h.ctx);
-    assert.equal(h.websearchDefault(), preset);
-  }
-});
-
 test("registers the count_tokens tool and counts via /tokenize", async (t) => {
   const h = harness({ token: "tok" });
   const originalFetch = globalThis.fetch;
@@ -681,31 +642,4 @@ test("registers the rerank tool and ranks via /rerank", async (t) => {
     model: "alias-qwen3-4b-reranker",
     results: [{ index: 1, score: 0.94 }, { index: 0, score: 0.01 }],
   });
-});
-
-test("websearch leaves out a publish date SearXNG did not report", async (t) => {
-  const h = harness({ token: "tok" });
-  const originalFetch = globalThis.fetch;
-  t.after(() => {
-    globalThis.fetch = originalFetch;
-    h.restore();
-  });
-
-  globalThis.fetch = async (url) => {
-    if (String(url).startsWith("https://search.blablador.fz-juelich.de/search")) {
-      return new Response(JSON.stringify({ results: [{ title: "t", url: "https://example.com", content: "c" }] }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    }
-    return new Response(healthyPayload(Array.from({ length: MIN_CATALOG }, (_, i) => `alias-live-${i}`)), {
-      status: 200,
-    });
-  };
-
-  await plugin.setup(h.ctx);
-  const provider = h.websearchProviders.find((entry) => entry.id === "blablador");
-  const results = await provider.execute({ query: "q" }, { signal: new AbortController().signal });
-  // OpenCode's Result schema rejects a present `published: undefined`; the key must be absent.
-  assert.deepEqual(results[0], { url: "https://example.com", title: "t", content: "c", time: {} });
 });

@@ -22,13 +22,11 @@ export {
   outputCap,
   rerank,
   resolveToken,
-  webSearch,
   tokenize,
   type CatalogModel,
   type EffortMap,
   type Level,
   type RemoteModel,
-  type SearchResult,
   type TokenCount,
 } from "blablador-core";
 
