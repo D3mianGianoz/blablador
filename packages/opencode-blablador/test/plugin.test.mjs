@@ -205,7 +205,7 @@ test("registers the integration, provider, models, and hooks", async (t) => {
   assert.equal(record.models.get("alias-fast").name, "openai/gpt-oss-120b (alias-fast)");
   assert.deepEqual([...record.models.get("alias-code").capabilities.input], ["text", "image"]);
   assert.deepEqual([...record.models.get("alias-fast").capabilities.input], ["text"]);
-  assert.equal(record.models.get("alias-apertus").variants.length, 7, "Apertus takes every word");
+  assert.equal(record.models.get("alias-eve").variants.length, 2, "EVE exposes its variants");
 
   const qwenHigh = record.models
     .get("alias-code")

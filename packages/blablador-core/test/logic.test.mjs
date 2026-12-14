@@ -25,6 +25,7 @@ import {
   outputCap,
   rerank,
   resolveToken,
+  supportsVision,
   tokenize,
 } from "../index.js";
 
@@ -33,7 +34,7 @@ import {
 test("the runtime exports match the declared .d.ts surface", async () => {
   const declared = [
     "BASE_URL", "TOKEN_ENV", "DEFAULT_CONTEXT", "MAX_OUTPUT", "MIN_CATALOG", "NOT_CHAT",
-    "EXTRA_CHAT", "VISION", "FALLBACK_MODELS", "EFFORT", "familyOf", "displayName",
+    "EXTRA_CHAT", "VISION", "ROOTS", "FALLBACK_MODELS", "EFFORT", "familyOf", "supportsVision", "displayName",
     "outputCap", "resolveToken", "mergeLiveModels", "fetchLiveModels", "tokenize",
     "DEFAULT_RERANK_MODEL", "rerank",
   ];
@@ -44,6 +45,10 @@ test("the runtime exports match the declared .d.ts surface", async () => {
 });
 
 test("fallback catalog is unique, chat-only, and big enough for the glitch guard", () => {
+  assert.deepEqual(FALLBACK_MODELS.map((m) => m.id).sort(), [
+    "alias-code", "alias-eve", "alias-fast", "alias-huge", "alias-large",
+    "deepseek-v4.1-flash-at-hzdr",
+  ].sort());
   assert.ok(
     FALLBACK_MODELS.length >= MIN_CATALOG,
     `offline catalog (${FALLBACK_MODELS.length}) must stay at or above MIN_CATALOG (${MIN_CATALOG})`,
@@ -84,7 +89,7 @@ test("the ids the hosts hard-require stay in the catalog", () => {
   const byID = new Map(FALLBACK_MODELS.map((m) => [m.id, m]));
   // These carry the effort-map and picker wiring the host suites assert on; if one disappears the
   // live catalog changed and the hosts must be re-checked, so fail loudly here.
-  for (const id of ["alias-code", "alias-fast", "alias-eve", "alias-huge", "alias-qwen38-quick", "deepseek-v4.1-flash-at-hzdr"]) {
+  for (const id of ["alias-code", "alias-fast", "alias-eve", "alias-huge", "deepseek-v4.1-flash-at-hzdr"]) {
     assert.ok(byID.has(id), `${id} is required by the host tests`);
   }
   assert.equal(byID.get("alias-fast")?.contextWindow, 131_072);
@@ -94,8 +99,18 @@ test("the ids the hosts hard-require stay in the catalog", () => {
 test("VISION and the measured context groups stay put", () => {
   assert.ok(VISION.has("alias-code"), "alias-code is the vision smoke-test alias");
   assert.ok(!VISION.has("alias-fast"), "alias-fast is text-only; claiming vision hides dropped images");
-  const byID = new Map(FALLBACK_MODELS.map((m) => [m.id, m]));
-  assert.equal(byID.get("alias-apertus")?.contextWindow, 262_144);
+  assert.deepEqual([...VISION].sort(), [
+    "alias-code", "alias-large", "alias-ocr", "alias-qwen3.8-27b", "alias-qwen3.8-flash-next",
+    "alias-qwen38-27b", "alias-qwen38-quick",
+  ].sort());
+});
+
+test("a new alias inherits window and vision from a confirmed root", () => {
+  const [model] = mergeLiveModels([{ id: "alias-new", root: "Qwen/Qwen3.8-27B-FP8" }]);
+  assert.deepEqual(model, { id: "alias-new", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 });
+  assert.equal(supportsVision(model), true);
+  assert.equal(supportsVision({ id: "alias-new", root: "openai/gpt-oss-120b" }), false);
+  assert.equal(mergeLiveModels([{ id: "alias-new", root: model.root, max_model_len: 65_536 }])[0].contextWindow, 65_536);
 });
 
 test("the family comes from the root when a pattern can read it, and from the alias where the vocabulary demands it", () => {
@@ -420,4 +435,125 @@ test("the rerank aliases are not chat models", () => {
   // A gateway rename that drops "rerank" from the alias would leak these into the picker.
   assert.ok(NOT_CHAT.test("alias-qwen3-4b-reranker"));
   assert.ok(NOT_CHAT.test("alias-qwen3-8b-reranking"));
+});
+
+// Top-level merge fields from the saved 2026-12-14 /v1/models answer; expected is from core 0.2.3.
+test("the 2026-12-14 gateway payload keeps its pre-redesign merge", () => {
+  const payload = [
+    {"id":"70 - EVE-Instruct - Expert Earth Observation and Earth Science (ES) domains","root":"eve-esa/EVE-Instruct","max_model_len":131072},
+    {"id":"alias-eve","root":"eve-esa/EVE-Instruct","max_model_len":131072},
+    {"id":"01 - GPT-OSS-120b - an open model released by OpenAI in August 2025","root":"openai/gpt-oss-120b","max_model_len":131072},
+    {"id":"alias-fast","root":"openai/gpt-oss-120b","max_model_len":131072},
+    {"id":"02 - Qwen3.8-Flash-Next-NVFP4, general purpose large model","root":"nvidia/Qwen3.8-Flash-Next-NVFP4","max_model_len":262144},
+    {"id":"alias-large","root":"nvidia/Qwen3.8-Flash-Next-NVFP4","max_model_len":262144},
+    {"id":"alias-qwen3.8-flash-next","root":"nvidia/Qwen3.8-Flash-Next-NVFP4","max_model_len":262144},
+    {"id":"alias-embeddings","root":"Qwen/Qwen3-Embedding-8B","max_model_len":8192},
+    {"id":"gpt-3.5-turbo","root":"Qwen/Qwen3-Embedding-8B","max_model_len":8192},
+    {"id":"text-davinci-003","root":"Qwen/Qwen3-Embedding-8B","max_model_len":8192},
+    {"id":"text-embedding-ada-002","root":"Qwen/Qwen3-Embedding-8B","max_model_len":8192},
+    {"id":"alias-qwen3-8b-embeddings","root":"Qwen/Qwen3-Embedding-8B","max_model_len":8192},
+    {"id":"07 - Qwen3.8-27B-FP8 - Multimodal model from Aug 2026","root":"Qwen/Qwen3.8-27B-FP8","max_model_len":262144},
+    {"id":"alias-qwen38-27b","root":"Qwen/Qwen3.8-27B-FP8","max_model_len":262144},
+    {"id":"alias-code","root":"Qwen/Qwen3.8-27B-FP8","max_model_len":262144},
+    {"id":"07 - Qwen4-35B - Multimodal model from Dec 2026","root":"Qwen/Qwen4-35B-A3B-FP8","max_model_len":1048576},
+    {"id":"alias-qwen4-35b","root":"Qwen/Qwen4-35B-A3B-FP8","max_model_len":1048576},
+    {"id":"999 - FLUX.2-dev - An image generator (Black Forest Labs)","root":"/p/scratch/chpsadm/strube1/models/FLUX.2-dev","max_model_len":null},
+    {"id":"999 - Qwen-Image-2.1 on JUWELS Booster (generation + editing)","root":"/p/scratch/chpsadm/strube1/models/Qwen-Image-2.1"},
+    {"id":"Anonymizer: M-size ShinrAI PII 1.3","root":null},
+    {"id":"Apertus 1.5 70B (Swiss AI) - fully open, many European languages, 256k context","root":"/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B","max_model_len":262144},
+    {"id":"Bienenelfe 1.1 (Aleph Alpha) - German-made model, 256k context","root":"/p/scratch/chpsadm/strube1/models/Kolibri-1.1","max_model_len":262144},
+    {"id":"CellGemma E4B - single-cell perturbation response (Google DeepMind)","root":"/p/scratch/chpsadm/strube1/models/cellgemma-e4b","max_model_len":16384},
+    {"id":"DeepSeek V4.1 Flash 1214 - fast reasoning & coding, 1M context","root":"/p/scratch/chpsadm/strube1/models/DeepSeek-V4.1-Flash-1214","max_model_len":1048576},
+    {"id":"EVE - Earth observation & Earth science expert, 128k context","root":"/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving","max_model_len":131072},
+    {"id":"Ergo (Amazon) - coding & agentic tool use, 512k context","root":"/p/scratch/chpsadm/strube1/models/Ergo","max_model_len":524288},
+    {"id":"GLM-5.3 Flash - very fast general chat & coding, 1M context","root":"/p/scratch/chpsadm/strube1/models/GLM-5.3-Flash-AWQ-W4A16","max_model_len":1048576},
+    {"id":"Hydrogen 1.0 - science: chemistry, materials, life sciences, 256k context","root":"/p/scratch/chpsadm/strube1/models/Hydrogen-1.0-NVFP4","max_model_len":262144},
+    {"id":"Kimi K3.1 Pro - strongest all-rounder: reasoning, code, images, 1M context","root":"/p/scratch/chpsadm/strube1/models/Kimi-K3.1-Pro","max_model_len":1048576},
+    {"id":"MedGemma 2 - medical text & image questions, 128k context","root":"/p/scratch/chpsadm/strube1/models/medgemma-2-26b-a4b-it","max_model_len":131072},
+    {"id":"MiMo V2.6 Flash - fastest reasoning model, 512k context","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Flash-RL","max_model_len":524288},
+    {"id":"MiMo V2.6 Pro - deep reasoning & math, 1M context","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL","max_model_len":1048576},
+    {"id":"Mistral 4 Large - European model, multilingual, 256k context","root":"alias-mistral-large","max_model_len":262144},
+    {"id":"Muse Spark Open 816B - large general model, 1M context","root":"/p/scratch/chpsadm/strube1/models/Muse-Spark-Open-816B-A42B","max_model_len":1048576},
+    {"id":"Qwen 3.8 Flash Next 125B - strong general model, ~940k context","root":"/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16","max_model_len":940000},
+    {"id":"Qwen 4 35B - very fast everyday chat, code & images, 256k context","root":"/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B","max_model_len":262144},
+    {"id":"Swift Qwen 3.8 27B - quick answers & code, 256k context","root":"/p/scratch/chpsadm/strube1/models/Swift-1.5-Qwen3.8-27b","max_model_len":262144},
+    {"id":"alias-aleph-kolibri-1","root":"/p/scratch/chpsadm/strube1/models/Kolibri-1.1","max_model_len":262144},
+    {"id":"alias-anonymizer","root":null},
+    {"id":"alias-apertus","root":"/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B","max_model_len":262144},
+    {"id":"alias-apertus-70b","root":"/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B","max_model_len":262144},
+    {"id":"alias-arete","root":"/p/haicluster/llama/FastChat/models/HyperArete-27B-W4A16","max_model_len":150000},
+    {"id":"alias-bienenelfe-1.1","root":"/p/scratch/chpsadm/strube1/models/Kolibri-1.1","max_model_len":262144},
+    {"id":"alias-bindcraft","root":"/p/scratch/chpsadm/strube1/molecular/src/bindcraft","max_model_len":null},
+    {"id":"alias-bioemu2","root":"/p/scratch/chpsadm/strube1/molecular/src/bioemu2","max_model_len":null},
+    {"id":"alias-cellgemma","root":"/p/scratch/chpsadm/strube1/models/cellgemma-e4b","max_model_len":16384},
+    {"id":"alias-clef","root":"/p/scratch/chpsadm/strube1/models/clef-flash","max_model_len":16384},
+    {"id":"alias-deepseek-v41-flash-booster","root":"/p/scratch/chpsadm/strube1/models/DeepSeek-V4.1-Flash-1214","max_model_len":1048576},
+    {"id":"alias-ergo","root":"/p/scratch/chpsadm/strube1/models/Ergo","max_model_len":524288},
+    {"id":"alias-esmfold2","root":"/p/scratch/chpsadm/strube1/molecular/src/esmfold2","max_model_len":null},
+    {"id":"alias-flux2","root":"/p/scratch/chpsadm/strube1/models/FLUX.2-dev","max_model_len":null},
+    {"id":"alias-glm-5.3-flash","root":"/p/scratch/chpsadm/strube1/models/GLM-5.3-Flash-AWQ-W4A16","max_model_len":1048576},
+    {"id":"alias-huge","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL","max_model_len":1048576},
+    {"id":"alias-hyper-arete","root":"/p/haicluster/llama/FastChat/models/HyperArete-27B-W4A16","max_model_len":150000},
+    {"id":"alias-hyperqwen","root":"/p/haicluster/llama/FastChat/models/HyperQwen/models/Qwen3.8-27B-W4A16-AutoRound","max_model_len":150000},
+    {"id":"alias-hyperqwen-27b","root":"/p/haicluster/llama/FastChat/models/HyperQwen/models/Qwen3.8-27B-W4A16-AutoRound","max_model_len":150000},
+    {"id":"alias-image","root":"/p/scratch/chpsadm/strube1/models/Qwen-Image-2.1"},
+    {"id":"alias-kimi-k3-1m","root":"/p/scratch/chpsadm/strube1/models/Kimi-K3.1-Pro","max_model_len":1048576},
+    {"id":"alias-kimi-k31-pro","root":"/p/scratch/chpsadm/strube1/models/Kimi-K3.1-Pro","max_model_len":1048576},
+    {"id":"alias-medgemma","root":"/p/scratch/chpsadm/strube1/models/medgemma-2-26b-a4b-it","max_model_len":131072},
+    {"id":"alias-mimo-v2.6-flash","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Flash-RL","max_model_len":524288},
+    {"id":"alias-mimo-v2.6-pro","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL","max_model_len":1048576},
+    {"id":"alias-mistral-large","root":"alias-mistral-large","max_model_len":262144},
+    {"id":"alias-muse-spark","root":"/p/scratch/chpsadm/strube1/models/Muse-Spark-Open-816B-A42B","max_model_len":1048576},
+    {"id":"alias-ocr","root":null,"max_model_len":262144},
+    {"id":"alias-proteina-complexa","root":"/p/scratch/chpsadm/strube1/molecular/src/proteina-complexa","max_model_len":null},
+    {"id":"alias-qwen3-4b-embeddings","root":"/p/scratch/chpsadm/strube1/models/Qwen3-Embedding-4B","max_model_len":32768},
+    {"id":"alias-qwen3-4b-reranker","root":"/p/scratch/chpsadm/strube1/models/Qwen3-Reranker-4B","max_model_len":32768},
+    {"id":"alias-qwen3-4b-reranking","root":"/p/scratch/chpsadm/strube1/models/Qwen3-Reranker-4B","max_model_len":32768},
+    {"id":"alias-qwen3-8b-reranking","root":"/p/scratch/chpsadm/strube1/models/Qwen3-Reranker-8B","max_model_len":131072},
+    {"id":"alias-qwen38-quick","root":"/p/scratch/chpsadm/strube1/models/Swift-1.5-Qwen3.8-27b","max_model_len":262144},
+    {"id":"alias-rfdiffusion3","root":"/p/scratch/chpsadm/strube1/molecular/src/rfdiffusion3","max_model_len":null},
+    {"id":"alias-science","root":"/p/scratch/chpsadm/strube1/models/Hydrogen-1.0-NVFP4","max_model_len":262144},
+    {"id":"alias-video","root":null},
+    {"id":"alias-visual-geometry","root":"alias-visual-geometry","max_model_len":32768},
+    {"id":"alias-voice-drama3","root":"/p/scratch/chpsadm/strube1/drama3-a100-20261014/models/drama-3","max_model_len":262144},
+    {"id":"deepseek-v4.1-flash-at-hzdr","root":null,"max_input_tokens":1048576},
+    {"id":"faster-whisper-large-v3","root":null},
+    {"id":"vggt-omega-1b","root":"vggt-omega-1b","max_model_len":32768},
+  ];
+  const expected = [
+    {"id":"alias-eve","root":"eve-esa/EVE-Instruct","contextWindow":131072},
+    {"id":"alias-fast","root":"openai/gpt-oss-120b","contextWindow":131072},
+    {"id":"alias-large","root":"nvidia/Qwen3.8-Flash-Next-NVFP4","contextWindow":262144},
+    {"id":"alias-qwen3.8-flash-next","root":"nvidia/Qwen3.8-Flash-Next-NVFP4","contextWindow":262144},
+    {"id":"alias-qwen38-27b","root":"Qwen/Qwen3.8-27B-FP8","contextWindow":262144},
+    {"id":"alias-code","root":"Qwen/Qwen3.8-27B-FP8","contextWindow":262144},
+    {"id":"alias-qwen4-35b","root":"Qwen/Qwen4-35B-A3B-FP8","contextWindow":1048576},
+    {"id":"alias-aleph-kolibri-1","root":"/p/scratch/chpsadm/strube1/models/Kolibri-1.1","contextWindow":262144},
+    {"id":"alias-apertus","root":"/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B","contextWindow":262144},
+    {"id":"alias-apertus-70b","root":"/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B","contextWindow":262144},
+    {"id":"alias-arete","root":"/p/haicluster/llama/FastChat/models/HyperArete-27B-W4A16","contextWindow":150000},
+    {"id":"alias-bienenelfe-1.1","root":"/p/scratch/chpsadm/strube1/models/Kolibri-1.1","contextWindow":262144},
+    {"id":"alias-cellgemma","root":"/p/scratch/chpsadm/strube1/models/cellgemma-e4b","contextWindow":16384},
+    {"id":"alias-deepseek-v41-flash-booster","root":"/p/scratch/chpsadm/strube1/models/DeepSeek-V4.1-Flash-1214","contextWindow":1048576},
+    {"id":"alias-ergo","root":"/p/scratch/chpsadm/strube1/models/Ergo","contextWindow":524288},
+    {"id":"alias-glm-5.3-flash","root":"/p/scratch/chpsadm/strube1/models/GLM-5.3-Flash-AWQ-W4A16","contextWindow":1048576},
+    {"id":"alias-huge","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL","contextWindow":1048576},
+    {"id":"alias-hyper-arete","root":"/p/haicluster/llama/FastChat/models/HyperArete-27B-W4A16","contextWindow":150000},
+    {"id":"alias-hyperqwen","root":"/p/haicluster/llama/FastChat/models/HyperQwen/models/Qwen3.8-27B-W4A16-AutoRound","contextWindow":150000},
+    {"id":"alias-hyperqwen-27b","root":"/p/haicluster/llama/FastChat/models/HyperQwen/models/Qwen3.8-27B-W4A16-AutoRound","contextWindow":150000},
+    {"id":"alias-kimi-k3-1m","root":"/p/scratch/chpsadm/strube1/models/Kimi-K3.1-Pro","contextWindow":1048576},
+    {"id":"alias-kimi-k31-pro","root":"/p/scratch/chpsadm/strube1/models/Kimi-K3.1-Pro","contextWindow":1048576},
+    {"id":"alias-medgemma","root":"/p/scratch/chpsadm/strube1/models/medgemma-2-26b-a4b-it","contextWindow":131072},
+    {"id":"alias-mimo-v2.6-flash","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Flash-RL","contextWindow":524288},
+    {"id":"alias-mimo-v2.6-pro","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL","contextWindow":1048576},
+    {"id":"alias-mistral-large","root":"alias-mistral-large","contextWindow":262144},
+    {"id":"alias-muse-spark","root":"/p/scratch/chpsadm/strube1/models/Muse-Spark-Open-816B-A42B","contextWindow":1048576},
+    {"id":"alias-ocr","root":null,"contextWindow":262144},
+    {"id":"alias-qwen38-quick","root":"/p/scratch/chpsadm/strube1/models/Swift-1.5-Qwen3.8-27b","contextWindow":262144},
+    {"id":"alias-science","root":"/p/scratch/chpsadm/strube1/models/Hydrogen-1.0-NVFP4","contextWindow":262144},
+    {"id":"deepseek-v4.1-flash-at-hzdr","root":null,"contextWindow":1048576},
+  ];
+  assert.equal(payload.length, 79);
+  assert.equal(expected.length, 31);
+  assert.equal(JSON.stringify(mergeLiveModels(payload)), JSON.stringify(expected));
 });

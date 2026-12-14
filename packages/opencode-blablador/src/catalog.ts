@@ -22,6 +22,7 @@ export {
   outputCap,
   rerank,
   resolveToken,
+  supportsVision,
   tokenize,
   type CatalogModel,
   type EffortMap,

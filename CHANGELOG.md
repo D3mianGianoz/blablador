@@ -4,6 +4,14 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
+## 0.3.0 (unreleased)
+
+### Changed
+- The offline catalog is a six-model floor of documented stable aliases and named rate-limit rows.
+  Experimental aliases are discovered live; a cold pi one-shot cannot reliably resolve them before
+  an interactive refresh persists the live catalog. Confirmed roots fill missing context windows
+  and propagate vision support to new aliases.
+
 ## 0.2.3
 
 ### Removed

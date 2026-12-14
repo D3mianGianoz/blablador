@@ -34,40 +34,48 @@ export const EXTRA_CHAT = new Set([
   "deepseek-v4.1-flash-at-hzdr",
 ]);
 
-// Only these claim image input: the gateway silently drops image parts on text backends.
+// Roots are confirmed by /v1/models; windows were measured against the gateway, not the guide.
+export const ROOTS = {
+  "Qwen/Qwen3.8-27B-FP8": { contextWindow: 262_144, vision: true },
+  "nvidia/Qwen3.8-Flash-Next-NVFP4": { contextWindow: 262_144, vision: true },
+  "openai/gpt-oss-120b": { contextWindow: 131_072 },
+  "eve-esa/EVE-Instruct": { contextWindow: 131_072 },
+  "/p/scratch/chpsadm/strube1/models/Swift-1.5-Qwen3.8-27b": { contextWindow: 262_144, vision: true },
+  "/p/scratch/chpsadm/strube1/models/Kolibri-1.1": { contextWindow: 262_144 },
+  "/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B": { contextWindow: 262_144 },
+  "/p/scratch/chpsadm/strube1/models/DeepSeek-V4.1-Flash-1214": { contextWindow: 1_048_576 },
+  "/p/scratch/chpsadm/strube1/models/GLM-5.3-Flash-AWQ-W4A16": { contextWindow: 1_048_576 },
+  "/p/scratch/chpsadm/strube1/models/Kimi-K3.1-Pro": { contextWindow: 1_048_576 },
+  "/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Flash-RL": { contextWindow: 524_288 },
+  "/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL": { contextWindow: 1_048_576 },
+  "/p/scratch/chpsadm/strube1/models/Muse-Spark-Open-816B-A42B": { contextWindow: 1_048_576 },
+};
+
+// Only confirmed vision deployments and id exceptions claim image input; text backends drop images.
+const VISION_ROOT_IDS = {
+  "alias-code": "Qwen/Qwen3.8-27B-FP8",
+  "alias-qwen38-27b": "Qwen/Qwen3.8-27B-FP8",
+  "alias-large": "nvidia/Qwen3.8-Flash-Next-NVFP4",
+  "alias-qwen3.8-flash-next": "nvidia/Qwen3.8-Flash-Next-NVFP4",
+  "alias-qwen38-quick": "/p/scratch/chpsadm/strube1/models/Swift-1.5-Qwen3.8-27b",
+};
 export const VISION = new Set([
-  "alias-code",
-  "alias-large",
-  "alias-qwen38-27b",
+  ...Object.keys(VISION_ROOT_IDS).filter((id) => ROOTS[VISION_ROOT_IDS[id]]?.vision),
   "alias-qwen3.8-27b",
-  "alias-qwen3.8-flash-next",
-  "alias-qwen38-quick",
   "alias-ocr",
 ]);
 
-// Offline catalog and merge source: what a picker shows until /v1/models is reachable, and the
-// only place that knows root/windows the live catalog omits. Roots are confirmed by /v1/models,
-// never the guide (an invented name would stick in the picker forever); windows are measured
-// against the gateway, not read off the docs.
+export function supportsVision(model) {
+  return VISION.has(model.id) || (model.root != null && ROOTS[model.root]?.vision === true);
+}
+
+// The offline floor contains only docs-stable ids or ids with a named rate-limit policy row.
 export const FALLBACK_MODELS = [
   { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
   { id: "alias-large", root: "nvidia/Qwen3.8-Flash-Next-NVFP4", contextWindow: 262_144 },
-  { id: "alias-qwen3.8-flash-next", root: "nvidia/Qwen3.8-Flash-Next-NVFP4", contextWindow: 262_144 },
-  { id: "alias-qwen38-27b", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
-  { id: "alias-qwen38-quick", root: null, contextWindow: 262_144 },
   { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 },
   { id: "alias-huge", root: null, contextWindow: 1_048_576 },
-  { id: "alias-kimi-k3-1m", root: null, contextWindow: 1_048_576 },
-  { id: "alias-glm-5.3-flash", root: null, contextWindow: 1_048_576 },
-  { id: "alias-deepseek-v41-flash-booster", root: null, contextWindow: 1_048_576 },
-  { id: "alias-mimo-v2.6-flash", root: null, contextWindow: 1_048_576 },
-  { id: "alias-mimo-v2.6-pro", root: null, contextWindow: 1_048_576 },
-  { id: "alias-muse-spark", root: null, contextWindow: 1_048_576 },
-  { id: "alias-aleph-kolibri-1", root: null, contextWindow: 262_144 },
-  { id: "alias-apertus", root: null, contextWindow: 262_144 },
-  { id: "alias-apertus-70b", root: null, contextWindow: 262_144 },
   { id: "alias-eve", root: "eve-esa/EVE-Instruct", contextWindow: 131_072 },
-  { id: "alias-ocr", root: null, contextWindow: 262_144 },
   { id: "deepseek-v4.1-flash-at-hzdr", root: null, contextWindow: 1_048_576 },
 ];
 
@@ -215,10 +223,11 @@ export function mergeLiveModels(data) {
     const known = KNOWN.get(id);
     const liveRoot = typeof entry.root === "string" && entry.root.length > 0 ? entry.root : undefined;
     const liveWindow = positiveWindow(entry.max_model_len) ?? positiveWindow(entry.max_input_tokens);
+    const root = liveRoot ?? known?.root ?? null;
     models.push({
       id,
-      root: liveRoot ?? known?.root ?? null,
-      contextWindow: liveWindow ?? known?.contextWindow ?? DEFAULT_CONTEXT,
+      root,
+      contextWindow: liveWindow ?? known?.contextWindow ?? (root === null ? undefined : ROOTS[root]?.contextWindow) ?? DEFAULT_CONTEXT,
     });
   }
   return models;

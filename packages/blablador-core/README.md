@@ -17,7 +17,7 @@ Pure catalog logic and the gateway calls both hosts share:
 
 | Export | Role |
 |---|---|
-| `FALLBACK_MODELS`, `VISION`, `EXTRA_CHAT`, `NOT_CHAT` | the verified offline catalog and its allow/block rules |
+| `FALLBACK_MODELS`, `ROOTS`, `VISION`, `supportsVision`, `EXTRA_CHAT`, `NOT_CHAT` | the offline floor, measured deployments, and chat/vision rules |
 | `EFFORT`, `familyOf` | per-family `reasoning_effort` vocabularies (a wrong word is an HTTP 400) |
 | `displayName` | picker row label: the alias with the deployment root, alias-first by default (`rootFirst` flips it for OpenCode), the alias alone, or the model name out of a descriptive deployment id |
 | `mergeLiveModels`, `fetchLiveModels` | live `/v1/models` filtering and root/window merge |
@@ -63,7 +63,7 @@ host pins bumped in the same commit as the version bump.
 
 ## What was checked
 
-`npm test`: 24 offline checks — catalog invariants (unique, chat-only, window > output,
+`npm test`: offline checks — catalog invariants (unique, chat-only, window > output,
 `>= MIN_CATALOG`), required ids, the `none`/`off` level spelling both hosts depend on, the merge
 fixture, `resolveToken` trimming and precedence, and `outputCap` on shrunken windows. The live
 contract runs weekly (and on demand) via `.github/workflows/live.yml` once a `BLABLADOR_API_TOKEN`
