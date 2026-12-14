@@ -171,6 +171,9 @@ test("the family comes from the root when a pattern can read it, and from the al
   assert.equal(familyOf("alias-apertus", null), "permissive");
   assert.equal(familyOf("alias-muse-spark", null), "muse");
   assert.equal(familyOf("alias-mistral-large", null), "mistral");
+  // Ergo and Bienenelfe joined measured buckets on 2026-12-14 (effort probe, AGENTS.md technique).
+  assert.equal(familyOf("alias-ergo", null), "mistral");
+  assert.equal(familyOf("alias-bienenelfe-1.1", null), "permissive");
   // One EVE endpoint rejects every effort word, so it never sends the field.
   assert.equal(familyOf("20 - EVE-Instruct - Expert Earth Observation and Earth Science (ES) domains", null), "none");
   // A pattern too loose is the same 400 a wrong family causes: bare /oss/ would match "colossus".
@@ -229,6 +232,7 @@ test("every effort family maps onto a known backend vocabulary", () => {
     "alias-science",
     "alias-cellgemma",
     "trustllm-v2-8b-sft",
+    "alias-bienenelfe-1.1",
   ]) {
     assert.equal(familyOf(id, null), "permissive", `${id} must take the measured family`);
   }

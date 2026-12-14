@@ -114,7 +114,7 @@ export const EFFORT = {
   ocr: { none: "none", minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: null, max: null },
   // alias-huge, alias-glm-5.3-flash, both mimo aliases and aleph-kolibri-1 take every word
   // (measured 2026-12-09), as do the Hydrogen, TrustLLM, Arete, HyperQwen, MedGemma, Science and
-  // CellGemma deployments.
+  // CellGemma deployments; Bienenelfe joined on 2026-12-14.
   permissive: { none: "none", minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
   // Fallback for unlisted families; if one ever 400s, give it a FAMILY pattern. Guesses, not measured.
   generic: { none: "none", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },
@@ -142,8 +142,11 @@ const FAMILY = [
   [/gpt-oss|(^|[-/])oss($|[-.])/, "oss"],
   [/muse/, "muse"],
   [/mistral/, "mistral"],
+  // Ergo (Amazon) measured 2026-12-14: minimal..max answer, "none" returns HTTP 500, so it shares
+  // mistral's vocabulary (no off level).
+  [/ergo/, "mistral"],
   // The permissive family: the rootless aliases plus every deployment measured to take all seven.
-  [/alias-huge|alias-glm-5\.3-flash|alias-mimo-v2\.6-(flash|pro)|alias-aleph-kolibri-1|hydrogen|trustllm|arete|medgemma|science|cellgemma/, "permissive"],
+  [/alias-huge|alias-glm-5\.3-flash|alias-mimo-v2\.6-(flash|pro)|alias-aleph-kolibri-1|hydrogen|trustllm|arete|medgemma|science|cellgemma|bienenelfe/, "permissive"],
 ];
 
 const KNOWN = new Map(FALLBACK_MODELS.map((model) => [model.id, model]));
