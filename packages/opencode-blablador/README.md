@@ -4,7 +4,7 @@ Blablador provider for [OpenCode](https://opencode.ai) v2. It registers the Helm
 Blablador gateway with the models, context ceilings, and reasoning levels the service actually
 supports.
 
-- **All chat aliases**, with a verified 22-model fallback catalog and live `/v1/models` discovery.
+- **All chat aliases**, with a verified 19-model fallback catalog and live `/v1/models` discovery.
 - **Measured context windows**: 1,048,576 / 262,144 / 131,072 tokens instead of a blanket 98k cap.
 - **16,384-token output ceiling**, matching the gateway limit that otherwise causes HTTP 400s.
 - **Per-family reasoning variants** that offer only the levels each backend accepts.
