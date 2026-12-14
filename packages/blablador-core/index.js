@@ -76,6 +76,8 @@ export const VISION = new Set([
   "alias-ocr",
 ]);
 
+// VISION stays exported because hosts and tests pin its id set; supportsVision is the runtime
+// check and is strictly stronger: it also covers new aliases on a vision root.
 export function supportsVision(model) {
   return VISION.has(model.id) || ROOTS[model.root]?.vision === true;
 }
@@ -160,7 +162,8 @@ export function familyOf(id, root = null) {
  * Compares the offline seed against a live catalog: seed rows that vanished, live ids the seed
  * never knew, and known rows whose root or window moved. Pure so it is testable offline; the live
  * suite prints it as a NOTE, because aliases come and go on their own and only the required-alias
- * check is a hard failure.
+ * check is a hard failure. rootChanged only fires when both roots are known: a null-root seed row
+ * (alias-huge) cannot report a repoint offline, its moves surface through windowChanged/familyGaps.
  */
 export function diffCatalog(seed, live) {
   const liveById = new Map(live.map((model) => [model.id, model]));
