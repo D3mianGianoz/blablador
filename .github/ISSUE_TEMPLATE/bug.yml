@@ -1,0 +1,75 @@
+name: Bug report
+description: Something in blablador-core, pi-blablador or opencode-blablador is broken
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A short, reproducible case is worth more than a long description. For a gateway problem
+        (an alias 404s, an effort level 400s, a completion comes back empty), quote the exact
+        request and the gateway's answer.
+
+  - type: textarea
+    id: what-happens
+    attributes:
+      label: What happens
+      description: The actual behaviour and what you expected instead. Quote the real output, error text or payload.
+      placeholder: |
+        I ran ... and got ...
+        I expected ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence that shows the problem.
+      placeholder: |
+        1. Config: ...
+        2. Run: ...
+        3. Observe: ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      description: Which package is affected?
+      multiple: true
+      options:
+        - blablador-core
+        - pi-blablador
+        - opencode-blablador
+        - the Blablador gateway itself (not this repo)
+    validations:
+      required: true
+
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Package version, host version (pi or OpenCode), OS.
+      placeholder: blablador-core 0.2.2, opencode 2.4.4, macOS 15.2
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Logs, HTTP status and body, the failing test name. Optional, but it usually is the fix.
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: before-submit
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and found no duplicate.
+          required: true
+        - label: No API token or other secret is pasted in this report.
+          required: true
