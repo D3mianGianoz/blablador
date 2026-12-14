@@ -8,7 +8,6 @@ supports.
 - **Measured context windows**: 1,048,576 / 262,144 / 131,072 tokens instead of a blanket 98k cap.
 - **16,384-token output ceiling**, matching the gateway limit that otherwise causes HTTP 400s.
 - **Per-family reasoning variants** that offer only the levels each backend accepts.
-- **Web search** through Blablador's anonymous SearXNG instance, with no extra key.
 - **Token pre-flight** (`count_tokens`) to check a prompt fits before spending a request, where the
   backend supports it.
 - **Passage reranking** (`rerank`) to rank candidate passages or snippets by relevance before
@@ -66,12 +65,6 @@ default applies.
 
 The output cap is 16,384 tokens, including reasoning tokens.
 
-## Web search
-
-The plugin registers Blablador's anonymous SearXNG instance as a websearch provider, so OpenCode's
-built-in search tool needs no extra key. It becomes the default only when none is configured; an
-explicit `websearch` setting in `opencode.jsonc` is left alone. Results are capped at six, with
-title, URL, and snippet.
 ## Count tokens
 
 The plugin registers a `count_tokens` tool: it sends a text to the gateway's `/tokenize` endpoint and

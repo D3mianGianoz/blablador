@@ -7,7 +7,7 @@
 // the token is absent so CI without a secret stays green.
 //
 //   npm run test:live
-import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, BASE_URL, TOKEN_ENV, webSearch, tokenize, rerank } from "../index.js";
+import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank } from "../index.js";
 
 const token = (process.env[TOKEN_ENV] ?? "").trim();
 
@@ -53,23 +53,6 @@ if (models) {
   // live one is missing, so a smaller live window is real and the adapter follows it.
   const tight = models.filter((m) => m.contextWindow <= MAX_OUTPUT);
   if (tight.length) console.log(`NOTE  ${tight.length} model(s) have a window at or under the ${MAX_OUTPUT} output cap: ${tight.map((m) => m.id).join(",")}`);
-}
-
-// web_search uses the anonymous SearXNG instance, not the model gateway: one live answer proves the
-// URL and the JSON shape both hosts lower into their own search result types.
-try {
-  const results = await webSearch("capital of france", { signal: AbortSignal.timeout(20_000) });
-  check("SearXNG answers web_search", results.length > 0, `results=${results.length}`);
-  // The instance is https, but an indexed page need not be: an http:// hit is still an absolute URL
-  // both hosts lower as-is. Asserting https made the suite depend on the search index's mood.
-  const bad = results.filter((result) => !/^https?:\/\//.test(result.url));
-  check(
-    "web_search results carry an absolute URL",
-    bad.length === 0,
-    `bad=${bad.map((result) => JSON.stringify(result.url)).join(",")}`,
-  );
-} catch (error) {
-  check("SearXNG answers web_search", false, String(error?.message ?? error));
 }
 
 // The counting endpoint: the gateway runs the model's real tokenizer over a prompt (no inference)

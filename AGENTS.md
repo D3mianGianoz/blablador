@@ -14,8 +14,10 @@ Read this before touching anything; the package READMEs cover host-specific beha
 `packages/blablador-core/index.js` is everything both hosts agree on about the Blablador gateway:
 the fallback catalog, family patterns, per-family `reasoning_effort` vocabularies, the live
 `/v1/models` merge, token trimming, output caps. Pure functions and frozen data. I/O is limited to
-the gateway calls both hosts share — `fetchLiveModels`, `webSearch`, `tokenize`, `rerank`; list each
-new one here — and each throws on anything unhealthy.
+the gateway calls the hosts make, `fetchLiveModels`, `tokenize` and `rerank`; list each new one
+here, and each throws on anything unhealthy. The removed SearXNG search (`webSearch`, `SEARCH_URL`,
+`SearchResult`, issue #51) is parked at git tag `websearch-parked`; `git checkout -p
+websearch-parked -- packages/...` restores it if the instance recovers.
 
 ## What core is NOT — the line that must not move
 
@@ -112,9 +114,10 @@ These are facts about the gateway, not about the packages:
   run (#29), not availability and not the edge cache. The adapter now restores `context.stored` and
   `publish({ persist })`es its live catalog, so after one online refresh a later process (including
   `-p`) resolves the live aliases with their real maps; a cold start still uses the static list.
-- The SearXNG instance behind `webSearch` (`search.blablador.fz-juelich.de/search`) answers
-  `q=…&format=json` anonymously — no auth header — as of 2026-11-16; `categories` and `time_range`
-  are optional parameters.
+- The SearXNG instance (`search.blablador.fz-juelich.de/search`) answers `q=…&format=json`
+  anonymously — no auth header — as of 2026-11-16; `categories` and `time_range` are optional
+  parameters. The clients that called it were removed in 0.2.3 (issue #51); the endpoint itself is
+  unaffected by that removal.
 
 ## Editing rules
 

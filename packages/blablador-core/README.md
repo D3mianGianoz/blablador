@@ -21,7 +21,6 @@ Pure catalog logic and the gateway calls both hosts share:
 | `EFFORT`, `familyOf` | per-family `reasoning_effort` vocabularies (a wrong word is an HTTP 400) |
 | `displayName` | picker row label: the alias with the deployment root, alias-first by default (`rootFirst` flips it for OpenCode), the alias alone, or the model name out of a descriptive deployment id |
 | `mergeLiveModels`, `fetchLiveModels` | live `/v1/models` filtering and root/window merge |
-| `SEARCH_URL`, `webSearch` | anonymous SearXNG search, normalized for the host tool/websearch shapes |
 | `tokenize` | gateway `POST /tokenize` (on the root, not `/v1`): real token count plus the model's context ceiling |
 | `DEFAULT_RERANK_MODEL`, `rerank` | gateway `POST /v1/rerank`: rerank documents against a query, the guide's 4B reranker by default |
 | `resolveToken` | normalize a stored or env token the same way in both hosts |
@@ -50,9 +49,8 @@ npm run test:live # direct /v1/models contract, needs BLABLADOR_API_TOKEN, skips
 ```
 
 The offline suite is the shared invariants. The live suite is the **only** test that proves
-discovery, auth, and the shared search call work against the real service — the host suites can pass
-on the bundled fallback when `/v1/models` is broken, so the direct assertions live here and nowhere
-else.
+discovery and auth work against the real service — the host suites can pass on the bundled fallback
+when `/v1/models` is broken, so the direct assertions live here and nowhere else.
 
 ## Relationship to the hosts
 
@@ -65,7 +63,7 @@ host pins bumped in the same commit as the version bump.
 
 ## What was checked
 
-`npm test`: 26 offline checks — catalog invariants (unique, chat-only, window > output,
+`npm test`: 24 offline checks — catalog invariants (unique, chat-only, window > output,
 `>= MIN_CATALOG`), required ids, the `none`/`off` level spelling both hosts depend on, the merge
 fixture, `resolveToken` trimming and precedence, and `outputCap` on shrunken windows. The live
 contract runs weekly (and on demand) via `.github/workflows/live.yml` once a `BLABLADOR_API_TOKEN`

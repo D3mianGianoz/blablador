@@ -5,7 +5,6 @@
 
 export declare const BASE_URL: string;
 export declare const TOKEN_ENV: string;
-export declare const SEARCH_URL: string;
 export declare const DEFAULT_CONTEXT: number;
 export declare const MAX_OUTPUT: number;
 export declare const MIN_CATALOG: number;
@@ -54,19 +53,6 @@ export declare function resolveToken(
 export declare function mergeLiveModels(data: readonly RemoteModel[]): CatalogModel[];
 export declare function fetchLiveModels(token: string, signal?: AbortSignal): Promise<CatalogModel[]>;
 
-/** One SearXNG result, normalized for the host tool/websearch shapes. */
-export interface SearchResult {
-  readonly title: string;
-  readonly url: string;
-  readonly content: string;
-  /** Publication time in ms, when SearXNG reports one. */
-  readonly published?: number;
-}
-
-export declare function webSearch(
-  query: string,
-  options?: { categories?: string; signal?: AbortSignal },
-): Promise<readonly SearchResult[]>;
 /** The result of a /tokenize call: how many tokens, and the model's context ceiling. */
 export interface TokenCount {
   readonly count?: number;
