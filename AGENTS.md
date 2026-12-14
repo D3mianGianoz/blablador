@@ -16,8 +16,8 @@ the fallback catalog, family patterns, per-family `reasoning_effort` vocabularie
 `/v1/models` merge, token trimming, output caps. Pure functions and frozen data. I/O is limited to
 the gateway calls the hosts make, `fetchLiveModels`, `tokenize` and `rerank`; list each new one
 here, and each throws on anything unhealthy. The removed SearXNG search (`webSearch`, `SEARCH_URL`,
-`SearchResult`, issue #51) is parked at git tag `websearch-parked`; cherry-pick its search hunks if
-the instance recovers.
+`SearchResult`, issue #51) is parked at git tag `websearch-parked`; `git checkout -p
+websearch-parked -- packages/...` restores it if the instance recovers.
 
 ## What core is NOT — the line that must not move
 

@@ -63,7 +63,7 @@ host pins bumped in the same commit as the version bump.
 
 ## What was checked
 
-`npm test`: 26 offline checks — catalog invariants (unique, chat-only, window > output,
+`npm test`: 24 offline checks — catalog invariants (unique, chat-only, window > output,
 `>= MIN_CATALOG`), required ids, the `none`/`off` level spelling both hosts depend on, the merge
 fixture, `resolveToken` trimming and precedence, and `outputCap` on shrunken windows. The live
 contract runs weekly (and on demand) via `.github/workflows/live.yml` once a `BLABLADOR_API_TOKEN`
