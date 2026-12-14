@@ -21,7 +21,6 @@ Pure catalog logic and the gateway calls both hosts share:
 | `EFFORT`, `familyOf` | per-family `reasoning_effort` vocabularies (a wrong word is an HTTP 400) |
 | `displayName` | picker row label: the alias with the deployment root, alias-first by default (`rootFirst` flips it for OpenCode), the alias alone, or the model name out of a descriptive deployment id |
 | `mergeLiveModels`, `fetchLiveModels` | live `/v1/models` filtering and root/window merge |
-| `SEARCH_URL`, `webSearch` | anonymous SearXNG search, normalized for the host tool/websearch shapes |
 | `tokenize` | gateway `POST /tokenize` (on the root, not `/v1`): real token count plus the model's context ceiling |
 | `DEFAULT_RERANK_MODEL`, `rerank` | gateway `POST /v1/rerank`: rerank documents against a query, the guide's 4B reranker by default |
 | `resolveToken` | normalize a stored or env token the same way in both hosts |

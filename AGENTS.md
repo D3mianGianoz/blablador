@@ -14,8 +14,10 @@ Read this before touching anything; the package READMEs cover host-specific beha
 `packages/blablador-core/index.js` is everything both hosts agree on about the Blablador gateway:
 the fallback catalog, family patterns, per-family `reasoning_effort` vocabularies, the live
 `/v1/models` merge, token trimming, output caps. Pure functions and frozen data. I/O is limited to
-the gateway calls both hosts share — `fetchLiveModels`, `webSearch`, `tokenize`, `rerank`; list each
-new one here — and each throws on anything unhealthy.
+the gateway calls the hosts make, `fetchLiveModels`, `tokenize` and `rerank`; list each new one
+here, and each throws on anything unhealthy. The removed SearXNG search (`webSearch`, `SEARCH_URL`,
+`SearchResult`, issue #51) is parked at git tag `websearch-parked`; restore it there only if the
+instance recovers.
 
 ## What core is NOT — the line that must not move
 

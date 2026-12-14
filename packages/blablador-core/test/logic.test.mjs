@@ -16,7 +16,6 @@ import {
   MAX_OUTPUT,
   MIN_CATALOG,
   NOT_CHAT,
-  SEARCH_URL,
   TOKEN_ENV,
   VISION,
   displayName,
@@ -27,7 +26,6 @@ import {
   rerank,
   resolveToken,
   tokenize,
-  webSearch,
 } from "../index.js";
 
 // A rename that only updates index.d.ts, or a deleted constant, breaks a host adapter at load
@@ -36,7 +34,7 @@ test("the runtime exports match the declared .d.ts surface", async () => {
   const declared = [
     "BASE_URL", "TOKEN_ENV", "DEFAULT_CONTEXT", "MAX_OUTPUT", "MIN_CATALOG", "NOT_CHAT",
     "EXTRA_CHAT", "VISION", "FALLBACK_MODELS", "EFFORT", "familyOf", "displayName",
-    "outputCap", "resolveToken", "mergeLiveModels", "fetchLiveModels", "SEARCH_URL", "webSearch", "tokenize",
+    "outputCap", "resolveToken", "mergeLiveModels", "fetchLiveModels", "tokenize",
     "DEFAULT_RERANK_MODEL", "rerank",
   ];
   for (const name of declared) {
@@ -317,58 +315,6 @@ test("fetchLiveModels rejects an unhealthy gateway response", async (t) => {
 test("the gateway URL and env var are the ones the hosts advertise", () => {
   assert.equal(BASE_URL, "https://api.blablador.fz-juelich.de/v1");
   assert.equal(TOKEN_ENV, "BLABLADOR_API_TOKEN");
-});
-
-test("webSearch queries the SearXNG instance and normalizes results", async (t) => {
-  const original = globalThis.fetch;
-  t.after(() => {
-    globalThis.fetch = original;
-  });
-
-  let seen;
-  globalThis.fetch = async (url, init) => {
-    seen = { url: String(url), init };
-    return new Response(
-      JSON.stringify({
-        results: Array.from({ length: 10 }, (_, i) => ({
-          title: `Result ${i}`,
-          url: `https://example.com/${i}`,
-          content: `Snippet ${i}`,
-          publishedDate: i === 0 ? "2026-11-01T00:00:00Z" : "",
-        })),
-      }),
-      { status: 200 },
-    );
-  };
-
-  const results = await webSearch("test query", { categories: "science" });
-
-  assert.match(seen.url, /^https:\/\/search\.blablador\.fz-juelich\.de\/search\?/);
-  assert.match(seen.url, /q=test\+query/);
-  assert.match(seen.url, /categories=science/);
-  // Anonymous: no Authorization header on the wire.
-  assert.equal(seen.init.headers.authorization, undefined);
-  assert.equal(results.length, 6, "capped at 6");
-  assert.deepEqual(results[0], {
-    title: "Result 0",
-    url: "https://example.com/0",
-    content: "Snippet 0",
-    published: Date.parse("2026-11-01T00:00:00Z"),
-  });
-  assert.equal(results[1].published, undefined, "an empty publishedDate is undefined");
-});
-
-test("webSearch rejects an unhealthy search answer", async (t) => {
-  const original = globalThis.fetch;
-  t.after(() => {
-    globalThis.fetch = original;
-  });
-
-  globalThis.fetch = async () => new Response("nope", { status: 500 });
-  await assert.rejects(webSearch("q"), /HTTP 500/);
-
-  globalThis.fetch = async () => new Response(JSON.stringify({ no_results: true }), { status: 200 });
-  await assert.rejects(webSearch("q"), /unexpected payload/);
 });
 
 test("tokenize counts a prompt and returns the model ceiling", async (t) => {
