@@ -17,6 +17,12 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   pi users install an extension such as `pi-web-access`. The removed code is parked at git tag
   `websearch-parked`; restore it with `git checkout -p websearch-parked -- packages/...` if the
   instance recovers.
+- The catalog stopped tracking ids JSC has shown are not contracts: the descriptive
+  `Swift-Qwen3.8-27b` row is gone (Swift-1.5 stays in the picker through its stable
+  `alias-qwen38-quick`), along with the Qwen 3.8-Flash-Next AWQ 940k descriptive row and the dead
+  `alias-qwen3.8-27b`. JSC's guide gives descriptive names the slow `default` rate-limit bucket and
+  swaps them without notice; `/v1/models` is the source of truth. The live checks keep asserting
+  the four stable aliases.
 
 ## 0.2.2
 

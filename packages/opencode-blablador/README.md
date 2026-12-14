@@ -108,7 +108,7 @@ These numbers were measured against the gateway, not copied from the guide.
 | Context | Models |
 | --- | --- |
 | **1,048,576** | `alias-huge`, `alias-kimi-k3-1m`, `alias-glm-5.3-flash`, `alias-deepseek-v41-flash-booster`, `alias-mimo-v2.6-flash`, `alias-mimo-v2.6-pro`, `alias-muse-spark`, `deepseek-v4.1-flash-at-hzdr` |
-| **262,144** | `alias-code`, `alias-large`, `alias-qwen3.8-27b`, `alias-qwen3.8-flash-next`, `alias-qwen38-27b`, `alias-qwen38-quick`, `alias-aleph-kolibri-1`, `alias-apertus`, `alias-apertus-70b`, `alias-ocr`, `Swift-Qwen3.8-27b` |
+| **262,144** | `alias-code`, `alias-large`, `alias-qwen3.8-flash-next`, `alias-qwen38-27b`, `alias-qwen38-quick`, `alias-aleph-kolibri-1`, `alias-apertus`, `alias-apertus-70b`, `alias-ocr` |
 | **131,072** | `alias-fast`, `alias-eve` |
 
 ## Reasoning levels
@@ -118,7 +118,7 @@ know returns HTTP 400, so the plugin publishes only the variants each family acc
 
 | Family | Models | Levels offered |
 | --- | --- | --- |
-| Qwen | `alias-code`, `alias-large`, `alias-qwen*`, `Swift-Qwen3.8-27b` | `none`, `low`, `high`, `xhigh` |
+| Qwen | `alias-code`, `alias-large`, `alias-qwen*` | `none`, `low`, `high`, `xhigh` |
 | gpt-oss | `alias-fast` | `low`, `medium`, `high` |
 | Kimi | `alias-kimi-k3-1m` | `none`, `low`, `medium`, `high`, `max` |
 | DeepSeek | `alias-deepseek-*`, `deepseek-v4.1-flash-at-hzdr` | `none`, `low`, `high`, `xhigh`, `max` |

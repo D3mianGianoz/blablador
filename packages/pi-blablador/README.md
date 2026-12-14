@@ -46,7 +46,7 @@ a level a backend rejects is hidden, and a request for it is clamped to the near
 
 | family | levels sent | unavailable |
 |---|---|---|
-| qwen (alias-large, alias-qwen3.8-flash-next, alias-qwen38-27b, alias-qwen38-quick, Swift-Qwen3.8-27b, the AWQ build) | none \| low \| medium \| xhigh | minimal, high, max |
+| qwen (alias-large, alias-qwen3.8-flash-next, alias-qwen38-27b, alias-qwen38-quick) | none \| low \| medium \| xhigh | minimal, high, max |
 | qwen-code (alias-code, alias-qwen4-35b) | none \| low \| high \| xhigh | minimal, medium, max |
 | oss (gpt-oss) | low \| medium \| high | none, minimal, xhigh, max |
 | kimi | none \| low \| medium \| high \| max | minimal, xhigh |
@@ -102,8 +102,10 @@ reasoning cannot consume the whole answer budget.
 
 ## Which models appear
 
-`alias-*` ids, plus the verified unaliased ids: `deepseek-v4.1-flash-at-hzdr`, `Swift-Qwen3.8-27b`,
-and the Qwen 3.8-Flash-Next AWQ 940k build under its descriptive id.
+`alias-*` ids, plus the one verified unaliased id: `deepseek-v4.1-flash-at-hzdr`.
+Descriptive ids are not tracked: JSC swaps them without notice, so the AWQ 940k build and the
+`Swift-Qwen3.8-27b` row left the catalog on 2026-12-14 (Swift-1.5 stays reachable as
+`alias-qwen38-quick`).
 The alias is the stable handle — JSC's guide says to use it so the model behind it can change. Rows
 read `alias (deployment)`, alias first, so what you type leads the row:
 `alias-large (nvidia/Qwen3.8-Flash-Next-NVFP4)`. The rest of the catalog is either a descriptive

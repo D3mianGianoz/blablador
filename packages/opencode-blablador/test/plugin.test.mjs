@@ -386,7 +386,7 @@ test("uses the live catalog when discovery succeeds", async (t) => {
           { id: "alias-fast", max_model_len: 32_768 },
           { id: "alias-huge" },
           { id: "alias-new", root: "Qwen/Qwen3.8-27B-FP8", max_model_len: 65_536 },
-          { id: "Swift-Qwen3.8-27b" },
+          { id: "deepseek-v4.1-flash-at-hzdr" },
           { id: "embed-hidden" },
         ],
       }),
@@ -545,7 +545,7 @@ test("credential switch re-discovers and reloads the provider", async (t) => {
   globalThis.fetch = async (_url, init) => {
     if (init.headers.authorization === "Bearer second-key") {
       return new Response(
-        healthyPayload(["alias-code", "alias-fast", "alias-huge", "alias-just-appeared", "Swift-Qwen3.8-27b"]),
+        healthyPayload(["alias-code", "alias-fast", "alias-huge", "alias-just-appeared", "deepseek-v4.1-flash-at-hzdr"]),
         { status: 200 },
       );
     }
