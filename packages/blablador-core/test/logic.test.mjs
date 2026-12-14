@@ -84,7 +84,7 @@ test("the ids the hosts hard-require stay in the catalog", () => {
   const byID = new Map(FALLBACK_MODELS.map((m) => [m.id, m]));
   // These carry the effort-map and picker wiring the host suites assert on; if one disappears the
   // live catalog changed and the hosts must be re-checked, so fail loudly here.
-  for (const id of ["alias-code", "alias-fast", "alias-eve", "alias-huge", "Swift-Qwen3.8-27b", "deepseek-v4.1-flash-at-hzdr"]) {
+  for (const id of ["alias-code", "alias-fast", "alias-eve", "alias-huge", "alias-qwen38-quick", "deepseek-v4.1-flash-at-hzdr"]) {
     assert.ok(byID.has(id), `${id} is required by the host tests`);
   }
   assert.equal(byID.get("alias-fast")?.contextWindow, 131_072);
@@ -250,8 +250,7 @@ test("mergeLiveModels keeps chat aliases and fills omitted metadata from the fal
     { id: "alias-new", max_model_len: 1 },
     { id: "alias-embed" },
     { id: "alias-Video-gen" },
-    { id: "deepseek-v4.1-flash-at-hzdr", max_input_tokens: 100_000 },
-    { id: "Swift-Qwen3.8-27b", root: "Qwen/Qwen3.8-27B-FP8" },
+    { id: "deepseek-v4.1-flash-at-hzdr", root: "deepseek-ai/DeepSeek-V4.1-Flash-1017", max_input_tokens: 100_000 },
     { id: "alias-unknown", max_model_len: 0 },
     { id: "alias-default" },
   ]);
@@ -259,8 +258,7 @@ test("mergeLiveModels keeps chat aliases and fills omitted metadata from the fal
   assert.deepEqual(merged, [
     { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
     { id: "alias-new", root: null, contextWindow: 65_536 },
-    { id: "deepseek-v4.1-flash-at-hzdr", root: null, contextWindow: 100_000 },
-    { id: "Swift-Qwen3.8-27b", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
+    { id: "deepseek-v4.1-flash-at-hzdr", root: "deepseek-ai/DeepSeek-V4.1-Flash-1017", contextWindow: 100_000 },
     { id: "alias-unknown", root: null, contextWindow: DEFAULT_CONTEXT },
   ]);
 });

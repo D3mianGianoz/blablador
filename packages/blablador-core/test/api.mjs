@@ -38,7 +38,8 @@ if (models) {
 
   const byID = new Map(models.map((m) => [m.id, m]));
   // alias-code drives both hosts' reasoning smoke test; the others pin the picker's wiring checks.
-  const required = ["alias-code", "alias-fast", "alias-eve", "alias-huge", "Swift-Qwen3.8-27b"];
+  // Not Swift-1.5: it lives on as alias-qwen38-quick, an experimental alias that comes and goes.
+  const required = ["alias-code", "alias-fast", "alias-eve", "alias-huge"];
   const missing = required.filter((id) => !byID.has(id));
   check("required aliases are live", missing.length === 0, `missing=${missing.join(",")}`);
 

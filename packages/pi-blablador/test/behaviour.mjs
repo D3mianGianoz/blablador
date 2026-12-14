@@ -204,7 +204,7 @@ const tests = {
 			// while the extension is fine: assert the ids that must always be there, and read the effort
 			// wiring off the thinking column (alias-code is a Qwen only its root names; alias-eve's map is
 			// none|high, so pi reports it as thinking-capable).
-			const required = ["alias-code", "alias-fast", "alias-eve", "alias-huge", "Swift-Qwen3.8-27b"];
+			const required = ["alias-code", "alias-fast", "alias-eve", "alias-huge"];
 			const missing = required.filter((id) => !row(id));
 			check("catalog ids", missing.length === 0, `rows=${rows.length} missing=${missing.join(",")}`);
 			check(
