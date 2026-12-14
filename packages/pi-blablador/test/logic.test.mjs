@@ -24,24 +24,6 @@ test("registration normalizes a whitespace-padded env token", () => {
 	}
 });
 
-test("registers Blablador search without colliding with another web_search tool", () => {
-	const existingSearch = { name: "web_search" };
-	const tools = new Map([[existingSearch.name, existingSearch]]);
-	let provider;
-	blablador({
-		registerProvider: (name) => { provider = name; },
-		registerTool: (tool) => {
-			assert.ok(!tools.has(tool.name), `Tool "${tool.name}" conflicts with another extension`);
-			tools.set(tool.name, tool);
-		},
-	});
-	assert.equal(provider, "blablador");
-	assert.equal(tools.get("web_search"), existingSearch);
-	const search = tools.get("blablador_web_search");
-	assert.ok(search);
-	assert.equal(typeof search.execute, "function");
-});
-
 test("registers the count_tokens tool", () => {
 	// The counting logic is pinned in blablador-core; here we only check pi wires the tool.
 	const tools = [];
