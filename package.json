@@ -19,7 +19,6 @@
     "test:live": "npm run test:live --workspaces --if-present"
   },
   "allowScripts": {
-    "@google/genai@2.21.0": true,
     "protobufjs@7.6.6": true
   }
 }
