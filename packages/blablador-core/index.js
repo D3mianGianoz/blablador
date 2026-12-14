@@ -34,40 +34,61 @@ export const EXTRA_CHAT = new Set([
   "deepseek-v4.1-flash-at-hzdr",
 ]);
 
-// Only these claim image input: the gateway silently drops image parts on text backends.
+// Dec 2026: https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_rate_limits/
+// Non-chat named rows also include alias-clef, alias-embeddings, alias-qwen3-8b-embeddings and faster-whisper-large-v3.
+const NAMED_RATE_BUCKETS = new Set([
+  "alias-fast", "alias-code", "alias-large", "alias-huge", "alias-eve", "alias-ocr",
+  "deepseek-v4.1-flash-at-hzdr",
+]);
+
+export function rateBucket(id) {
+  return NAMED_RATE_BUCKETS.has(id) ? id : "default";
+}
+
+// Roots are confirmed by /v1/models; windows were measured against the gateway, not the guide.
+export const ROOTS = {
+  "Qwen/Qwen3.8-27B-FP8": { contextWindow: 262_144, vision: true },
+  "nvidia/Qwen3.8-Flash-Next-NVFP4": { contextWindow: 262_144, vision: true },
+  "openai/gpt-oss-120b": { contextWindow: 131_072 },
+  "eve-esa/EVE-Instruct": { contextWindow: 131_072 },
+  "/p/scratch/chpsadm/strube1/models/Swift-1.5-Qwen3.8-27b": { contextWindow: 262_144, vision: true },
+  "/p/scratch/chpsadm/strube1/models/Kolibri-1.1": { contextWindow: 262_144 },
+  "/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B": { contextWindow: 262_144 },
+  "/p/scratch/chpsadm/strube1/models/DeepSeek-V4.1-Flash-1214": { contextWindow: 1_048_576 },
+  "/p/scratch/chpsadm/strube1/models/GLM-5.3-Flash-AWQ-W4A16": { contextWindow: 1_048_576 },
+  "/p/scratch/chpsadm/strube1/models/Kimi-K3.1-Pro": { contextWindow: 1_048_576 },
+  "/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Flash-RL": { contextWindow: 524_288 },
+  "/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL": { contextWindow: 1_048_576 },
+  "/p/scratch/chpsadm/strube1/models/Muse-Spark-Open-816B-A42B": { contextWindow: 1_048_576 },
+};
+
+// Only confirmed vision deployments and id exceptions claim image input; text backends drop images.
+const VISION_ROOT_IDS = {
+  "alias-code": "Qwen/Qwen3.8-27B-FP8",
+  "alias-qwen38-27b": "Qwen/Qwen3.8-27B-FP8",
+  "alias-large": "nvidia/Qwen3.8-Flash-Next-NVFP4",
+  "alias-qwen3.8-flash-next": "nvidia/Qwen3.8-Flash-Next-NVFP4",
+  "alias-qwen38-quick": "/p/scratch/chpsadm/strube1/models/Swift-1.5-Qwen3.8-27b",
+};
 export const VISION = new Set([
-  "alias-code",
-  "alias-large",
-  "alias-qwen38-27b",
+  ...Object.keys(VISION_ROOT_IDS).filter((id) => ROOTS[VISION_ROOT_IDS[id]]?.vision),
   "alias-qwen3.8-27b",
-  "alias-qwen3.8-flash-next",
-  "alias-qwen38-quick",
   "alias-ocr",
 ]);
 
-// Offline catalog and merge source: what a picker shows until /v1/models is reachable, and the
-// only place that knows root/windows the live catalog omits. Roots are confirmed by /v1/models,
-// never the guide (an invented name would stick in the picker forever); windows are measured
-// against the gateway, not read off the docs.
+// VISION stays exported because hosts and tests pin its id set; supportsVision is the runtime
+// check and is strictly stronger: it also covers new aliases on a vision root.
+export function supportsVision(model) {
+  return VISION.has(model.id) || ROOTS[model.root]?.vision === true;
+}
+
+// The offline floor contains only docs-stable ids or ids with a named rate-limit policy row.
 export const FALLBACK_MODELS = [
   { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
   { id: "alias-large", root: "nvidia/Qwen3.8-Flash-Next-NVFP4", contextWindow: 262_144 },
-  { id: "alias-qwen3.8-flash-next", root: "nvidia/Qwen3.8-Flash-Next-NVFP4", contextWindow: 262_144 },
-  { id: "alias-qwen38-27b", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
-  { id: "alias-qwen38-quick", root: null, contextWindow: 262_144 },
   { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 },
   { id: "alias-huge", root: null, contextWindow: 1_048_576 },
-  { id: "alias-kimi-k3-1m", root: null, contextWindow: 1_048_576 },
-  { id: "alias-glm-5.3-flash", root: null, contextWindow: 1_048_576 },
-  { id: "alias-deepseek-v41-flash-booster", root: null, contextWindow: 1_048_576 },
-  { id: "alias-mimo-v2.6-flash", root: null, contextWindow: 1_048_576 },
-  { id: "alias-mimo-v2.6-pro", root: null, contextWindow: 1_048_576 },
-  { id: "alias-muse-spark", root: null, contextWindow: 1_048_576 },
-  { id: "alias-aleph-kolibri-1", root: null, contextWindow: 262_144 },
-  { id: "alias-apertus", root: null, contextWindow: 262_144 },
-  { id: "alias-apertus-70b", root: null, contextWindow: 262_144 },
   { id: "alias-eve", root: "eve-esa/EVE-Instruct", contextWindow: 131_072 },
-  { id: "alias-ocr", root: null, contextWindow: 262_144 },
   { id: "deepseek-v4.1-flash-at-hzdr", root: null, contextWindow: 1_048_576 },
 ];
 
@@ -95,7 +116,7 @@ export const EFFORT = {
   ocr: { none: "none", minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: null, max: null },
   // alias-huge, alias-glm-5.3-flash, both mimo aliases and aleph-kolibri-1 take every word
   // (measured 2026-12-09), as do the Hydrogen, TrustLLM, Arete, HyperQwen, MedGemma, Science and
-  // CellGemma deployments.
+  // CellGemma deployments; Bienenelfe joined on 2026-12-14.
   permissive: { none: "none", minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
   // Fallback for unlisted families; if one ever 400s, give it a FAMILY pattern. Guesses, not measured.
   generic: { none: "none", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },
@@ -123,8 +144,11 @@ const FAMILY = [
   [/gpt-oss|(^|[-/])oss($|[-.])/, "oss"],
   [/muse/, "muse"],
   [/mistral/, "mistral"],
+  // Ergo (Amazon) measured 2026-12-14: minimal..max answer, "none" returns HTTP 500, so it shares
+  // mistral's vocabulary (no off level).
+  [/ergo/, "mistral"],
   // The permissive family: the rootless aliases plus every deployment measured to take all seven.
-  [/alias-huge|alias-glm-5\.3-flash|alias-mimo-v2\.6-(flash|pro)|alias-aleph-kolibri-1|hydrogen|trustllm|arete|medgemma|science|cellgemma/, "permissive"],
+  [/alias-huge|alias-glm-5\.3-flash|alias-mimo-v2\.6-(flash|pro)|alias-aleph-kolibri-1|hydrogen|trustllm|arete|medgemma|science|cellgemma|bienenelfe/, "permissive"],
 ];
 
 const KNOWN = new Map(FALLBACK_MODELS.map((model) => [model.id, model]));
@@ -132,6 +156,37 @@ const KNOWN = new Map(FALLBACK_MODELS.map((model) => [model.id, model]));
 export function familyOf(id, root = null) {
   const haystack = `${root ?? ""} ${id}`.toLowerCase();
   return FAMILY.find(([pattern]) => pattern.test(haystack))?.[1] ?? "generic";
+}
+
+/**
+ * Compares the offline seed against a live catalog: seed rows that vanished, live ids the seed
+ * never knew, and known rows whose root or window moved. Pure so it is testable offline; the live
+ * suite prints it as a NOTE, because aliases come and go on their own and only the required-alias
+ * check is a hard failure. rootChanged only fires when both roots are known: a null-root seed row
+ * (alias-huge) cannot report a repoint offline, its moves surface through windowChanged/familyGaps.
+ */
+export function diffCatalog(seed, live) {
+  const liveById = new Map(live.map((model) => [model.id, model]));
+  const seedIds = new Set(seed.map((model) => model.id));
+  const seedDead = [];
+  const windowChanged = [];
+  const rootChanged = [];
+  for (const row of seed) {
+    const match = liveById.get(row.id);
+    if (!match) {
+      seedDead.push(row.id);
+      continue;
+    }
+    if (match.root != null && row.root != null && match.root !== row.root) {
+      rootChanged.push({ id: row.id, seed: row.root, live: match.root });
+    }
+    if (match.contextWindow !== row.contextWindow) {
+      windowChanged.push({ id: row.id, seed: row.contextWindow, live: match.contextWindow });
+    }
+  }
+  const added = live.filter((model) => !seedIds.has(model.id)).map((model) => model.id);
+  const familyGaps = live.filter((model) => familyOf(model.id, model.root) === "generic").map((model) => model.id);
+  return { seedDead, added, windowChanged, rootChanged, familyGaps };
 }
 
 /**
@@ -215,10 +270,11 @@ export function mergeLiveModels(data) {
     const known = KNOWN.get(id);
     const liveRoot = typeof entry.root === "string" && entry.root.length > 0 ? entry.root : undefined;
     const liveWindow = positiveWindow(entry.max_model_len) ?? positiveWindow(entry.max_input_tokens);
+    const root = liveRoot ?? known?.root ?? null;
     models.push({
       id,
-      root: liveRoot ?? known?.root ?? null,
-      contextWindow: liveWindow ?? known?.contextWindow ?? DEFAULT_CONTEXT,
+      root,
+      contextWindow: liveWindow ?? known?.contextWindow ?? ROOTS[root]?.contextWindow ?? DEFAULT_CONTEXT,
     });
   }
   return models;

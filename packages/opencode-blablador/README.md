@@ -4,7 +4,7 @@ Blablador provider for [OpenCode](https://opencode.ai) v2. It registers the Helm
 Blablador gateway with the models, context ceilings, and reasoning levels the service actually
 supports.
 
-- **All chat aliases**, with a verified 19-model fallback catalog and live `/v1/models` discovery.
+- **All chat aliases**, with a six-model fallback catalog and live `/v1/models` discovery.
 - **Measured context windows**: 1,048,576 / 262,144 / 131,072 tokens instead of a blanket 98k cap.
 - **16,384-token output ceiling**, matching the gateway limit that otherwise causes HTTP 400s.
 - **Per-family reasoning variants** that offer only the levels each backend accepts.
@@ -100,6 +100,9 @@ Facts from JSC's access guide that change how you should use this plugin:
 - There is no batch API: `/v1/batches` 500s. Fan out parallel work with bounded concurrency instead.
 - A 429 starts at 60 seconds and doubles on every violation, up to one hour, and is keyed on the
   exact model string — retrying inside the window makes the block longer.
+- Most experimental aliases and descriptive names use the shared `default` rate (20 requests/minute
+  for external users). Prefer a named-row alias when throughput matters; `alias-eve` and `alias-ocr`
+  are named exceptions. See the [rate-limit guide](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_rate_limits/).
 
 ## Context ceilings
 
@@ -107,9 +110,12 @@ These numbers were measured against the gateway, not copied from the guide.
 
 | Context | Models |
 | --- | --- |
-| **1,048,576** | `alias-huge`, `alias-kimi-k3-1m`, `alias-glm-5.3-flash`, `alias-deepseek-v41-flash-booster`, `alias-mimo-v2.6-flash`, `alias-mimo-v2.6-pro`, `alias-muse-spark`, `deepseek-v4.1-flash-at-hzdr` |
-| **262,144** | `alias-code`, `alias-large`, `alias-qwen3.8-flash-next`, `alias-qwen38-27b`, `alias-qwen38-quick`, `alias-aleph-kolibri-1`, `alias-apertus`, `alias-apertus-70b`, `alias-ocr` |
+| **1,048,576** | `alias-huge`, `deepseek-v4.1-flash-at-hzdr` |
+| **262,144** | `alias-code`, `alias-large` |
 | **131,072** | `alias-fast`, `alias-eve` |
+
+These are the offline floor; experimental aliases are live-only. Live windows take precedence;
+known roots fill missing windows and an unknown root defaults to 131,072.
 
 ## Reasoning levels
 
@@ -142,7 +148,7 @@ At startup the plugin:
 
 1. Keeps `alias-*` chat models plus the verified unaliased chat models.
 2. Drops embeddings, rerankers, image/video/voice endpoints, and other non-chat models.
-3. Fills missing roots and context windows from the bundled catalog.
+3. Fills missing roots and context windows from the bundled floor and known deployment roots.
 4. Replaces the fallback list only if at least five chat models remain.
 
 Discovery runs at startup, whenever the Blablador credential changes, and on a ten-minute timer;
@@ -153,7 +159,7 @@ prompt always keeps room inside the window.
 ## Limitations
 
 - The live catalog is refreshed every ten minutes, not on every model-picker open.
-- Vision support is a fixed allowlist because `/v1/models` does not report modalities.
+- Vision support uses confirmed roots and id exceptions because `/v1/models` does not report modalities.
 - Blablador returns no prompt-cache accounting, so the plugin does not configure caching.
 - Blablador is a shared research service; rate limits and alias availability are controlled by JSC.
 

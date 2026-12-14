@@ -15,7 +15,7 @@ pi install npm:pi-blablador
 
 Development happens in the
 [blablador monorepo](https://github.com/D3mianGianoz/blablador/tree/main/packages/pi-blablador).
-Then `/reload`: `pi --list-models blablador` should list 19 fallback chat models; the live catalog
+Then `/reload`: `pi --list-models blablador` should list 6 fallback chat models; the live catalog
 can vary.
 
 ## Auth
@@ -92,12 +92,16 @@ web-search snippets) and need them ordered; the reranker is not a chat model, so
 - There is no batch API: fan out with bounded concurrency instead.
 - 429 penalties start at 60 s and double per violation up to one hour, keyed on the exact model
   string — retrying inside the window makes the block longer.
+- Most experimental aliases and descriptive names use the shared `default` rate (20 requests/minute
+  for external users). Prefer a named-row alias when throughput matters; `alias-eve` and `alias-ocr`
+  are named exceptions. See the [rate-limit guide](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_rate_limits/).
 
 ## Context windows
 
 Measured, not guessed: ask the gateway for more output than it allows and the 400 states its real
 ceiling. That gives 1,048,576 for the 1M deployments, 262,144 for the Qwen 3.8, Apertus, OCR and
-Mistral families, and 131,072 for `alias-fast` and `alias-eve`. Output is capped at 16k tokens so
+Mistral families, and 131,072 for `alias-fast` and `alias-eve`. The live report wins if it differs;
+known roots fill missing windows and an unknown root defaults to 131,072. Output is capped at 16k tokens so
 reasoning cannot consume the whole answer budget.
 
 ## Which models appear
@@ -106,7 +110,9 @@ reasoning cannot consume the whole answer budget.
 Descriptive ids are not tracked: JSC swaps them without notice, so the AWQ 940k build and the
 `Swift-Qwen3.8-27b` row left the catalog on 2026-12-14 (Swift-1.5 stays reachable as
 `alias-qwen38-quick`).
-The alias is the stable handle — JSC's guide says to use it so the model behind it can change. Rows
+Only four chat aliases are documented stable; experimental aliases can disappear without notice.
+The six-row offline floor contains those four, `alias-eve`, and `deepseek-v4.1-flash-at-hzdr`;
+other aliases, including `alias-qwen38-quick`, require live discovery. Rows
 read `alias (deployment)`, alias first, so what you type leads the row:
 `alias-large (nvidia/Qwen3.8-Flash-Next-NVFP4)`. The rest of the catalog is either a descriptive
 deployment name ("90 - Kimi-K3 1M on Juwels Booster"), an
@@ -124,7 +130,10 @@ Where the list comes from matters for one-shot runs. A network refresh (during a
 session, when pi allows it) persists the live answer in pi's model store; every later process
 restores it before resolving `--model`, so `pi -p` and `--list-models` see live-only aliases with
 their real effort maps. Only a cold start with no store uses the bundled list — that list is also the
-only catalog that exists before the first network refresh, which is why it must stay non-empty.
+only catalog that exists before the first network refresh. On a cold `pi -p --model` or
+`--list-models`, a live-only alias is not in the bundled list: pi may fabricate a model with the
+first fallback's effort map instead of the alias's actual map. Refresh interactively first to
+persist the live catalog.
 
 JSC throttles per account tier, so a long agent loop on a busy alias spends real time in backoff. Pi
 retries 429s on its own; nothing here needs configuring.
@@ -167,7 +176,7 @@ run: 14/14.
 | context overflow | ✅ recognised, `compaction_start` then `compaction_end` |
 | abort | ✅ exits on SIGINT, no hard kill needed |
 | abort, when the interrupt is ignored | ✅ offline against a stub: SIGINT → SIGKILL, `hard_kill=true` |
-| catalog | ✅ 19 fallback models; live count varies, `thinking` column right for qwen, gpt-oss and eve |
+| catalog | ✅ fallback models and required ids; live count varies, `thinking` column right for qwen, gpt-oss and eve |
 
 Deliberately not covered: malformed or partial streams (they need a mock server and live in pi-ai's
 stream code, which this extension does not touch), cross-provider session handoff (needs a second
@@ -194,8 +203,8 @@ curl -s -X POST https://api.blablador.fz-juelich.de/v1/chat/completions \
 take what the API reports instead. A completion's `response.model` names the deployment behind an
 alias — that is how you notice JSC repointed one.
 
-**Two things look like bugs and are not.** The refresh merges `root`/`max_model_len` from the offline
-table because the live catalog omits them, and it can only add, never overwrite — dropping that reverts
+**Two things look like bugs and are not.** The refresh fills missing `root`/`max_model_len` from the
+offline floor and known deployment roots; live fields win — dropping that fallback reverts
 Qwen models to the `generic` effort map, which they answer with HTTP 400. Same for the family match: it
 reads `root`, because `alias-code` is a Qwen whose id never says so. blablador-core's tests pin both, and
 the live `thinking` group asks `alias-code` for `--thinking high`, which only succeeds if the family map

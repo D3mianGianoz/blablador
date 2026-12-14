@@ -30,13 +30,13 @@ import {
 	EFFORT,
 	FALLBACK_MODELS,
 	TOKEN_ENV,
-	VISION,
 	displayName,
 	familyOf,
 	fetchLiveModels,
 	outputCap,
 	rerank,
 	resolveToken,
+	supportsVision,
 	tokenize,
 	type CatalogModel,
 } from "blablador-core";
@@ -73,7 +73,7 @@ function chatModel(model: CatalogModel): ProviderModelConfig {
 		name: displayName(model),
 		api: "openai-completions",
 		reasoning: effort !== null,
-		input: VISION.has(model.id) ? ["text", "image"] : ["text"],
+		input: supportsVision(model) ? ["text", "image"] : ["text"],
 		// Free research API; a real rate card would make /usage meaningful.
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 		contextWindow: model.contextWindow,

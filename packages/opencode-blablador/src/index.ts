@@ -7,13 +7,13 @@ import {
   EFFORT,
   FALLBACK_MODELS,
   TOKEN_ENV,
-  VISION,
   displayName,
   familyOf,
   fetchLiveModels,
   outputCap,
   rerank,
   resolveToken,
+  supportsVision,
   tokenize,
   variantsFor,
   type CatalogModel,
@@ -83,7 +83,7 @@ function modelInfo(model: CatalogModel): Model.Info {
     name: displayName(model, true),
     capabilities: {
       ...base.capabilities,
-      input: VISION.has(model.id) ? ["text", "image"] : ["text"],
+      input: supportsVision(model) ? ["text", "image"] : ["text"],
     },
     // outputCap keeps room for the prompt when a live window is smaller than the gateway ceiling.
     limit: { context: model.contextWindow, output: outputCap(model.contextWindow) },
