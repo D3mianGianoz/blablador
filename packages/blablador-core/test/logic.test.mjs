@@ -27,6 +27,7 @@ import {
   rerank,
   resolveToken,
   supportsVision,
+  diffCatalog,
   tokenize,
 } from "../index.js";
 
@@ -35,7 +36,7 @@ import {
 test("the runtime exports match the declared .d.ts surface", async () => {
   const declared = [
     "BASE_URL", "TOKEN_ENV", "DEFAULT_CONTEXT", "MAX_OUTPUT", "MIN_CATALOG", "NOT_CHAT",
-    "EXTRA_CHAT", "VISION", "ROOTS", "FALLBACK_MODELS", "EFFORT", "familyOf", "rateBucket", "supportsVision", "displayName",
+    "EXTRA_CHAT", "VISION", "ROOTS", "FALLBACK_MODELS", "EFFORT", "familyOf", "rateBucket", "supportsVision", "diffCatalog", "displayName",
     "outputCap", "resolveToken", "mergeLiveModels", "fetchLiveModels", "tokenize",
     "DEFAULT_RERANK_MODEL", "rerank",
   ];
@@ -121,6 +122,29 @@ test("rate buckets follow exact named chat ids rather than deployments", () => {
   ]) assert.equal(rateBucket(id), id);
   for (const id of ["alias-qwen38-27b", "alias-qwen38-quick", "alias-embeddings", "Alias-fast", "unknown"])
     assert.equal(rateBucket(id), "default");
+});
+
+test("diffCatalog reports seed deaths, new ids, drift and family gaps", () => {
+  const seed = [
+    { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
+    { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 },
+    { id: "alias-gone", root: null, contextWindow: 262_144 },
+    { id: "alias-repoint", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
+  ];
+  const live = [
+    { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
+    { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 65_536 },
+    { id: "alias-repoint", root: "openai/gpt-oss-120b", contextWindow: 262_144 },
+    { id: "alias-new", root: "nvidia/Qwen3.8-Flash-Next-NVFP4", contextWindow: 262_144 },
+    { id: "alias-weird", root: "made-up/Thing-1", contextWindow: 131_072 },
+  ];
+  assert.deepEqual(diffCatalog(seed, live), {
+    seedDead: ["alias-gone"],
+    added: ["alias-new", "alias-weird"],
+    windowChanged: [{ id: "alias-fast", seed: 131_072, live: 65_536 }],
+    rootChanged: [{ id: "alias-repoint", seed: "Qwen/Qwen3.8-27B-FP8", live: "openai/gpt-oss-120b" }],
+    familyGaps: ["alias-weird"],
+  });
 });
 
 test("the family comes from the root when a pattern can read it, and from the alias where the vocabulary demands it", () => {

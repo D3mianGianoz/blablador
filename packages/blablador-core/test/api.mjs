@@ -7,7 +7,7 @@
 // the token is absent so CI without a secret stays green.
 //
 //   npm run test:live
-import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank } from "../index.js";
+import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank, diffCatalog, FALLBACK_MODELS } from "../index.js";
 
 const token = (process.env[TOKEN_ENV] ?? "").trim();
 
@@ -54,6 +54,17 @@ if (models) {
   // live one is missing, so a smaller live window is real and the adapter follows it.
   const tight = models.filter((m) => m.contextWindow <= MAX_OUTPUT);
   if (tight.length) console.log(`NOTE  ${tight.length} model(s) have a window at or under the ${MAX_OUTPUT} output cap: ${tight.map((m) => m.id).join(",")}`);
+
+  // Drift report, never a failure: aliases come and go on their own, so only the required-alias
+  // check above is a hard gate. This names the drifted rows instead of requiring a manual sweep.
+  const drift = diffCatalog(FALLBACK_MODELS, models);
+  const notes = [];
+  if (drift.seedDead.length) notes.push(`seed rows no longer served: ${drift.seedDead.join(", ")}`);
+  if (drift.rootChanged.length) notes.push(`roots moved: ${drift.rootChanged.map((d) => `${d.id} (${d.seed} -> ${d.live})`).join(", ")}`);
+  if (drift.windowChanged.length) notes.push(`windows moved: ${drift.windowChanged.map((d) => `${d.id} (${d.seed} -> ${d.live})`).join(", ")}`);
+  if (drift.familyGaps.length) notes.push(`no family match: ${drift.familyGaps.join(", ")}`);
+  if (drift.added.length) notes.push(`${drift.added.length} live id(s) not in the seed: ${drift.added.join(", ")}`);
+  if (notes.length) console.log(`NOTE  catalog drift: ${notes.join("; ")}`);
 }
 
 // The counting endpoint: the gateway runs the model's real tokenizer over a prompt (no inference)

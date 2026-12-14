@@ -36,6 +36,17 @@ export declare const FALLBACK_MODELS: readonly CatalogModel[];
 export declare const EFFORT: Record<string, EffortMap | null>;
 
 export declare function familyOf(id: string, root?: string | null): string;
+/** Seed-vs-live drift: dead seed ids, new live ids, moved roots/windows, ids with no family match. */
+export declare function diffCatalog(
+  seed: readonly CatalogModel[],
+  live: readonly CatalogModel[],
+): {
+  seedDead: string[];
+  added: string[];
+  windowChanged: { id: string; seed: number; live: number }[];
+  rootChanged: { id: string; seed: string | null; live: string | null }[];
+  familyGaps: string[];
+};
 /** Named chat policy row, or "default"; rate policy is maintained manually. */
 export declare function rateBucket(id: string): string;
 export declare function supportsVision(model: Pick<CatalogModel, "id" | "root">): boolean;

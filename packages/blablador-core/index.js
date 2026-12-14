@@ -154,6 +154,36 @@ export function familyOf(id, root = null) {
 }
 
 /**
+ * Compares the offline seed against a live catalog: seed rows that vanished, live ids the seed
+ * never knew, and known rows whose root or window moved. Pure so it is testable offline; the live
+ * suite prints it as a NOTE, because aliases come and go on their own and only the required-alias
+ * check is a hard failure.
+ */
+export function diffCatalog(seed, live) {
+  const liveById = new Map(live.map((model) => [model.id, model]));
+  const seedIds = new Set(seed.map((model) => model.id));
+  const seedDead = [];
+  const windowChanged = [];
+  const rootChanged = [];
+  for (const row of seed) {
+    const match = liveById.get(row.id);
+    if (!match) {
+      seedDead.push(row.id);
+      continue;
+    }
+    if (match.root != null && row.root != null && match.root !== row.root) {
+      rootChanged.push({ id: row.id, seed: row.root, live: match.root });
+    }
+    if (match.contextWindow !== row.contextWindow) {
+      windowChanged.push({ id: row.id, seed: row.contextWindow, live: match.contextWindow });
+    }
+  }
+  const added = live.filter((model) => !seedIds.has(model.id)).map((model) => model.id);
+  const familyGaps = live.filter((model) => familyOf(model.id, model.root) === "generic").map((model) => model.id);
+  return { seedDead, added, windowChanged, rootChanged, familyGaps };
+}
+
+/**
  * The alias must stay in the label: pickers search by name, and a bare deployment row hides the
  * id users actually type (blablador/alias-fast). JSC's numbered descriptive ids are the exception:
  * show the model name because the full id is deployment prose. `rootFirst` is host policy: pi

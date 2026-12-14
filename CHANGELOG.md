@@ -14,6 +14,8 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
 ### Added
 - `rateBucket` identifies the named chat rate-policy rows; other model strings use `default`.
+- `diffCatalog` compares the offline seed against a live catalog and reports dead seed rows, new
+  live ids, moved roots/windows and ids with no family match; the live suite prints it as a NOTE.
 
 ## 0.2.3
 
