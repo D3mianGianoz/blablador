@@ -47,8 +47,9 @@
     "blablador-core": "0.2.2"
   },
   "devDependencies": {
+    "@opencode/ai": "2.5.1",
     "@opencode/plugin": "2.5.1",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "typescript": "^7.0.2"
   }
 }
