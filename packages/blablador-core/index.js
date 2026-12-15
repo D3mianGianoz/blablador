@@ -15,7 +15,7 @@ export const TOKEN_ENV = "BLABLADOR_API_TOKEN";
 export const DEFAULT_CONTEXT = 131_072;
 /** Blablador's real gateway ceiling. Larger requests return HTTP 400. */
 export const MAX_OUTPUT = 16_384;
-/** A live catalog smaller than this means the gateway answered badly, not that aliases vanished. */
+/** A live answer smaller than this means the gateway answered badly, not that aliases vanished (counted before the per-deployment dedupe). */
 export const MIN_CATALOG = 5;
 
 // Other endpoints, base64 media payloads, command-driven shims, 404s: never selectable as chat
@@ -254,10 +254,15 @@ function positiveWindow(value) {
 }
 
 /**
- * Filters a live /v1/models payload to chat aliases, drops duplicates and noise, and merges known
- * roots/windows. The live catalog wins when it reports a field; known entries fill gaps.
+ * Filters a live /v1/models payload to chat aliases, drops duplicates and noise, merges known
+ * roots/windows, and keeps one entry per deployment. The live catalog wins when it reports a
+ * field; known entries fill gaps.
  */
 export function mergeLiveModels(data) {
+  return dedupeByRoot(mergeChatEntries(data));
+}
+
+function mergeChatEntries(data) {
   const seen = new Set();
   const models = [];
   for (const entry of data) {
@@ -280,6 +285,26 @@ export function mergeLiveModels(data) {
   return models;
 }
 
+// JSC serves several aliases for one deployment and the pickers show them side by side. Keep the
+// named-rate row (the stable aliases), then the shortest id. The survivor is recomputed on every
+// merge, so a deduped-out alias reappears on its own once its twin stops being served.
+function dedupeByRoot(models) {
+  const best = new Map();
+  for (const model of models) {
+    const key = model.root ?? model.id;
+    const current = best.get(key);
+    if (current === undefined || preferRepresentative(model, current)) best.set(key, model);
+  }
+  return [...best.values()];
+}
+
+function preferRepresentative(a, b) {
+  const named = Number(rateBucket(a.id) !== "default") - Number(rateBucket(b.id) !== "default");
+  if (named !== 0) return named > 0;
+  if (a.id.length !== b.id.length) return a.id.length < b.id.length;
+  return a.id < b.id;
+}
+
 /**
  * Queries /v1/models once with the given token. Throws on transport errors, a rejected key, or a
  * suspiciously small list — keeping the previous catalog on failure is each host adapter's job.
@@ -292,11 +317,13 @@ export async function fetchLiveModels(token, signal) {
   if (!response.ok) throw new Error(`GET /v1/models failed with HTTP ${response.status}`);
   const body = await response.json();
   if (!Array.isArray(body?.data)) throw new Error("GET /v1/models returned an unexpected payload");
-  const models = mergeLiveModels(body.data);
-  if (models.length < MIN_CATALOG) {
-    throw new Error(`GET /v1/models returned ${models.length} chat models (minimum ${MIN_CATALOG})`);
+  // The floor counts the gateway's answer, before the per-deployment dedupe: a small list is a
+  // degraded /v1/models, not a duplicate collapse.
+  const merged = mergeChatEntries(body.data);
+  if (merged.length < MIN_CATALOG) {
+    throw new Error(`GET /v1/models returned ${merged.length} chat models (minimum ${MIN_CATALOG})`);
   }
-  return models;
+  return dedupeByRoot(merged);
 }
 
 // The tokenizer endpoint lives on the gateway ROOT, not under /v1 — POST /v1/tokenize is 404

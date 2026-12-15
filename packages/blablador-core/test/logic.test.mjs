@@ -324,6 +324,23 @@ test("mergeLiveModels keeps chat aliases and fills omitted metadata from the fal
   ]);
 });
 
+test("mergeLiveModels keeps one alias per deployment: named-rate row first, then shortest id", () => {
+  const merged = mergeLiveModels([
+    { id: "alias-ability", root: "org/Model" },
+    { id: "alias-bravo", root: "org/Model" },
+    { id: "alias-xxxx", root: "org/Other" },
+    { id: "alias-large", root: "org/Other" },
+    { id: "alias-lone", root: null },
+  ]);
+  // alias-bravo: the shorter id wins over alias-ability (both in the default bucket).
+  // alias-large: the named-rate row wins over the shorter alias-xxxx.
+  // alias-lone: a null root is its own group.
+  assert.deepEqual(
+    merged.map((m) => m.id),
+    ["alias-bravo", "alias-large", "alias-lone"],
+  );
+});
+
 test("fetchLiveModels authenticates and accepts a healthy live catalog", async (t) => {
   const original = globalThis.fetch;
   t.after(() => {
@@ -483,8 +500,9 @@ test("the rerank aliases are not chat models", () => {
   assert.ok(NOT_CHAT.test("alias-qwen3-8b-reranking"));
 });
 
-// Top-level merge fields from the saved 2026-12-14 /v1/models answer; expected is from core 0.2.3.
-test("the 2026-12-14 gateway payload keeps its pre-redesign merge", () => {
+// Top-level merge fields from the saved 2026-12-14 /v1/models answer; expected is the deduped
+// merge: one alias per deployment (named-rate row first, then shortest id).
+test("the 2026-12-14 gateway payload merges to one entry per deployment", () => {
   const payload = [
     {"id":"70 - EVE-Instruct - Expert Earth Observation and Earth Science (ES) domains","root":"eve-esa/EVE-Instruct","max_model_len":131072},
     {"id":"alias-eve","root":"eve-esa/EVE-Instruct","max_model_len":131072},
@@ -570,28 +588,20 @@ test("the 2026-12-14 gateway payload keeps its pre-redesign merge", () => {
     {"id":"alias-eve","root":"eve-esa/EVE-Instruct","contextWindow":131072},
     {"id":"alias-fast","root":"openai/gpt-oss-120b","contextWindow":131072},
     {"id":"alias-large","root":"nvidia/Qwen3.8-Flash-Next-NVFP4","contextWindow":262144},
-    {"id":"alias-qwen3.8-flash-next","root":"nvidia/Qwen3.8-Flash-Next-NVFP4","contextWindow":262144},
-    {"id":"alias-qwen38-27b","root":"Qwen/Qwen3.8-27B-FP8","contextWindow":262144},
     {"id":"alias-code","root":"Qwen/Qwen3.8-27B-FP8","contextWindow":262144},
     {"id":"alias-qwen4-35b","root":"Qwen/Qwen4-35B-A3B-FP8","contextWindow":1048576},
-    {"id":"alias-aleph-kolibri-1","root":"/p/scratch/chpsadm/strube1/models/Kolibri-1.1","contextWindow":262144},
-    {"id":"alias-apertus","root":"/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B","contextWindow":262144},
-    {"id":"alias-apertus-70b","root":"/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B","contextWindow":262144},
-    {"id":"alias-arete","root":"/p/haicluster/llama/FastChat/models/HyperArete-27B-W4A16","contextWindow":150000},
     {"id":"alias-bienenelfe-1.1","root":"/p/scratch/chpsadm/strube1/models/Kolibri-1.1","contextWindow":262144},
+    {"id":"alias-apertus","root":"/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B","contextWindow":262144},
+    {"id":"alias-arete","root":"/p/haicluster/llama/FastChat/models/HyperArete-27B-W4A16","contextWindow":150000},
     {"id":"alias-cellgemma","root":"/p/scratch/chpsadm/strube1/models/cellgemma-e4b","contextWindow":16384},
     {"id":"alias-deepseek-v41-flash-booster","root":"/p/scratch/chpsadm/strube1/models/DeepSeek-V4.1-Flash-1214","contextWindow":1048576},
     {"id":"alias-ergo","root":"/p/scratch/chpsadm/strube1/models/Ergo","contextWindow":524288},
     {"id":"alias-glm-5.3-flash","root":"/p/scratch/chpsadm/strube1/models/GLM-5.3-Flash-AWQ-W4A16","contextWindow":1048576},
     {"id":"alias-huge","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL","contextWindow":1048576},
-    {"id":"alias-hyper-arete","root":"/p/haicluster/llama/FastChat/models/HyperArete-27B-W4A16","contextWindow":150000},
     {"id":"alias-hyperqwen","root":"/p/haicluster/llama/FastChat/models/HyperQwen/models/Qwen3.8-27B-W4A16-AutoRound","contextWindow":150000},
-    {"id":"alias-hyperqwen-27b","root":"/p/haicluster/llama/FastChat/models/HyperQwen/models/Qwen3.8-27B-W4A16-AutoRound","contextWindow":150000},
     {"id":"alias-kimi-k3-1m","root":"/p/scratch/chpsadm/strube1/models/Kimi-K3.1-Pro","contextWindow":1048576},
-    {"id":"alias-kimi-k31-pro","root":"/p/scratch/chpsadm/strube1/models/Kimi-K3.1-Pro","contextWindow":1048576},
     {"id":"alias-medgemma","root":"/p/scratch/chpsadm/strube1/models/medgemma-2-26b-a4b-it","contextWindow":131072},
     {"id":"alias-mimo-v2.6-flash","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Flash-RL","contextWindow":524288},
-    {"id":"alias-mimo-v2.6-pro","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL","contextWindow":1048576},
     {"id":"alias-mistral-large","root":"alias-mistral-large","contextWindow":262144},
     {"id":"alias-muse-spark","root":"/p/scratch/chpsadm/strube1/models/Muse-Spark-Open-816B-A42B","contextWindow":1048576},
     {"id":"alias-ocr","root":null,"contextWindow":262144},
@@ -600,6 +610,6 @@ test("the 2026-12-14 gateway payload keeps its pre-redesign merge", () => {
     {"id":"deepseek-v4.1-flash-at-hzdr","root":null,"contextWindow":1048576},
   ];
   assert.equal(payload.length, 79);
-  assert.equal(expected.length, 31);
+  assert.equal(expected.length, 23);
   assert.equal(JSON.stringify(mergeLiveModels(payload)), JSON.stringify(expected));
 });

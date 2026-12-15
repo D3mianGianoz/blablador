@@ -4,6 +4,16 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
+## 0.3.1
+
+### Changed
+- **Breaking for alias selection:** the live merge keeps one alias per deployment (named-rate row
+  first, then shortest id), so the pickers in both hosts no longer list the duplicate aliases
+  (`alias-qwen3.8-flash-next`, `alias-qwen38-27b`, `alias-apertus-70b`, `alias-aleph-kolibri-1`,
+  `alias-hyper-arete`, `alias-mimo-v2.6-pro`, `alias-hyperqwen-27b`, `alias-kimi-k31-pro` against
+  today's gateway). A deduped-out alias reappears automatically once its twin stops being served;
+  pin the alias you need in your config if a repoint would break it.
+
 ## 0.3.0
 
 ### Changed

@@ -127,6 +127,9 @@ These are facts about the gateway, not about the packages:
 - New family? Add a `FAMILY` pattern + an `EFFORT` entry (the catalog↔EFFORT pairing test fails
   if you forget the entry). New unaliased chat model? `EXTRA_CHAT` + a `FALLBACK_MODELS` row
   (it's an allowlist; the shortcut comment there says when to flip).
+- The live merge keeps one alias per deployment (named-rate row first, then shortest id,
+  `dedupeByRoot` in core): a deduped-out alias is unresolvable in both hosts until its twin
+  drops. Do not move that rule into a host adapter.
 - Host test suites deliberately do NOT re-test core's rules. If you feel the urge to duplicate
   an assertion into a host, that means the rule belongs in core — write it there.
 - Keep comments to the one line that says *why* the code cannot show it. The existing comments
