@@ -4,14 +4,6 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
-### Added
-- `EXTRA_CHAT` gains the two unaliased deployments `Qwen 3.8 Flash Next 125B - strong general
-  model, ~940k context` (the AWQ 940k build) and `Qwen 4 35B - very fast everyday chat, code &
-  images, 256k context` (the non-FP8 build), reachable through their descriptive ids. Descriptive
-  ids are not contracts: JSC can reword them at any time, and an id then drops out of the picker
-  on its own. An explicit `EXTRA_CHAT` entry now outranks the `NOT_CHAT` name heuristic, because
-  the Qwen4 prose contains the word "images".
-
 ## 0.3.1
 
 ### Changed
@@ -21,6 +13,14 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   `alias-hyper-arete`, `alias-mimo-v2.6-pro`, `alias-hyperqwen-27b`, `alias-kimi-k31-pro` against
   today's gateway). A deduped-out alias reappears automatically once its twin stops being served;
   pin the alias you need in your config if a repoint would break it.
+
+### Added
+- `EXTRA_CHAT` gains the two unaliased deployments `Qwen 3.8 Flash Next 125B - strong general
+  model, ~940k context` (the AWQ 940k build) and `Qwen 4 35B - very fast everyday chat, code &
+  images, 256k context` (the non-FP8 build), reachable through their descriptive ids. Descriptive
+  ids are not contracts: JSC can reword them at any time, and an id then drops out of the picker
+  on its own. An explicit `EXTRA_CHAT` entry now outranks the `NOT_CHAT` name heuristic, because
+  the Qwen4 prose contains the word "images".
 
 ## 0.3.0
 

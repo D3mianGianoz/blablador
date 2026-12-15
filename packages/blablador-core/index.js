@@ -291,7 +291,8 @@ function mergeChatEntries(data) {
 
 // JSC serves several aliases for one deployment and the pickers show them side by side. Keep the
 // named-rate row (the stable aliases), then the shortest id. The survivor is recomputed on every
-// merge, so a deduped-out alias reappears on its own once its twin stops being served.
+// merge, so a deduped-out alias reappears on its own once its twin stops being served; when twins
+// report different windows, the survivor's wins (the picker has one row per deployment).
 function dedupeByRoot(models) {
   const best = new Map();
   for (const model of models) {
@@ -303,8 +304,9 @@ function dedupeByRoot(models) {
 }
 
 function preferRepresentative(a, b) {
-  const named = Number(rateBucket(a.id) !== "default") - Number(rateBucket(b.id) !== "default");
-  if (named !== 0) return named > 0;
+  const namedA = rateBucket(a.id) !== "default";
+  const namedB = rateBucket(b.id) !== "default";
+  if (namedA !== namedB) return namedA;
   if (a.id.length !== b.id.length) return a.id.length < b.id.length;
   return a.id < b.id;
 }
