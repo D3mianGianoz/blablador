@@ -27,11 +27,13 @@ export const NOT_CHAT = /embed|rerank|image|flux|video|voice|whisper|anonymizer|
 // Verified unaliased chat models; kept in FALLBACK_MODELS so `--model` resolves them.
 // shortcut: a new unaliased chat model needs a line here plus a release, because this is an
 // allowlist; switch to a blocklist if JSC adds unaliased chat models faster than that.
-// Descriptive ids are not contracts: JSC's guide gives them the slow default rate bucket and swaps
-// them without notice, so Swift-1.5 is tracked as alias-qwen38-quick and the dead AWQ and
-// alias-qwen3.8-27b rows were dropped 2026-12-14.
+// Descriptive ids are not contracts (slow default rate bucket, swapped without notice); the two
+// prose rows below are an accepted exception (2026-12-15) and drop out of the picker on their
+// own the day JSC rewords them.
 export const EXTRA_CHAT = new Set([
   "deepseek-v4.1-flash-at-hzdr",
+  "Qwen 3.8 Flash Next 125B - strong general model, ~940k context",
+  "Qwen 4 35B - very fast everyday chat, code & images, 256k context",
 ]);
 
 // Dec 2026: https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_rate_limits/
@@ -270,7 +272,9 @@ function mergeChatEntries(data) {
     const id = entry.id;
     if (!id || seen.has(id)) continue;
     if (!(id.startsWith("alias-") || EXTRA_CHAT.has(id))) continue;
-    if (NOT_CHAT.test(id.toLowerCase())) continue;
+    // An explicit EXTRA_CHAT entry is verified chat; the name heuristic must not override it,
+    // because descriptive prose can contain "image" and friends.
+    if (!EXTRA_CHAT.has(id) && NOT_CHAT.test(id.toLowerCase())) continue;
     seen.add(id);
     const known = KNOWN.get(id);
     const liveRoot = typeof entry.root === "string" && entry.root.length > 0 ? entry.root : undefined;

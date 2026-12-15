@@ -76,9 +76,9 @@ test("fallback catalog is unique, chat-only, and big enough for the glitch guard
 });
 
 test("the live merge filters a full live catalog down to real chat models", () => {
-  // Two independent doors, one assertion (mergeLiveModels: allowlist then NOT_CHAT):
-  // name-shims like gpt-3.5-turbo fail the alias-*/EXTRA_CHAT allowlist (commit 19e9635), while the
-  // bio generators start with "alias-" and can only be stopped by NOT_CHAT — chat 400s
+  // Two doors, one assertion (mergeLiveModels: allowlist then NOT_CHAT): name-shims like
+  // gpt-3.5-turbo fail the alias-*/EXTRA_CHAT allowlist (commit 19e9635), while the bio
+  // generators start with "alias-" and can only be stopped by NOT_CHAT — chat 400s
   // "Expecting value" on all five, measured 2026-11-22.
   const ids = [
     "alias-code", "gpt-3.5-turbo", "text-davinci-003",
@@ -93,6 +93,12 @@ test("the live merge filters a full live catalog down to real chat models", () =
   assert.ok(NOT_CHAT.test("alias-visual-geometry-omega"));
   assert.ok(!NOT_CHAT.test("alias-cellgemma"));
   assert.ok(!NOT_CHAT.test("alias-ocr"));
+  // An explicit EXTRA_CHAT entry outranks the name heuristic: the Qwen4 prose contains "images".
+  const prose = mergeLiveModels([
+    { id: "Qwen 4 35B - very fast everyday chat, code & images, 256k context", root: "Qwen/Qwen4-35B-A3B", max_model_len: 262_144 },
+  ]);
+  assert.equal(prose.length, 1);
+  assert.equal(prose[0].id, "Qwen 4 35B - very fast everyday chat, code & images, 256k context");
 });
 
 test("the ids the hosts hard-require stay in the catalog", () => {
@@ -501,7 +507,8 @@ test("the rerank aliases are not chat models", () => {
 });
 
 // Top-level merge fields from the saved 2026-12-14 /v1/models answer; expected is the deduped
-// merge: one alias per deployment (named-rate row first, then shortest id).
+// merge: one alias per deployment (named-rate row first, then shortest id), plus the two
+// EXTRA_CHAT descriptive ids, in payload order.
 test("the 2026-12-14 gateway payload merges to one entry per deployment", () => {
   const payload = [
     {"id":"70 - EVE-Instruct - Expert Earth Observation and Earth Science (ES) domains","root":"eve-esa/EVE-Instruct","max_model_len":131072},
@@ -590,6 +597,8 @@ test("the 2026-12-14 gateway payload merges to one entry per deployment", () => 
     {"id":"alias-large","root":"nvidia/Qwen3.8-Flash-Next-NVFP4","contextWindow":262144},
     {"id":"alias-code","root":"Qwen/Qwen3.8-27B-FP8","contextWindow":262144},
     {"id":"alias-qwen4-35b","root":"Qwen/Qwen4-35B-A3B-FP8","contextWindow":1048576},
+    {"id":"Qwen 3.8 Flash Next 125B - strong general model, ~940k context","root":"/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16","contextWindow":940000},
+    {"id":"Qwen 4 35B - very fast everyday chat, code & images, 256k context","root":"/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B","contextWindow":262144},
     {"id":"alias-bienenelfe-1.1","root":"/p/scratch/chpsadm/strube1/models/Kolibri-1.1","contextWindow":262144},
     {"id":"alias-apertus","root":"/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B","contextWindow":262144},
     {"id":"alias-arete","root":"/p/haicluster/llama/FastChat/models/HyperArete-27B-W4A16","contextWindow":150000},
@@ -610,6 +619,6 @@ test("the 2026-12-14 gateway payload merges to one entry per deployment", () => 
     {"id":"deepseek-v4.1-flash-at-hzdr","root":null,"contextWindow":1048576},
   ];
   assert.equal(payload.length, 79);
-  assert.equal(expected.length, 23);
+  assert.equal(expected.length, 25);
   assert.equal(JSON.stringify(mergeLiveModels(payload)), JSON.stringify(expected));
 });

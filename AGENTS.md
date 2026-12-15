@@ -126,7 +126,9 @@ These are facts about the gateway, not about the packages:
   other is how this repo was born — do not re-forget that.
 - New family? Add a `FAMILY` pattern + an `EFFORT` entry (the catalog↔EFFORT pairing test fails
   if you forget the entry). New unaliased chat model? `EXTRA_CHAT` + a `FALLBACK_MODELS` row
-  (it's an allowlist; the shortcut comment there says when to flip).
+  (it's an allowlist; the shortcut comment there says when to flip). Descriptive prose ids join
+  `EXTRA_CHAT` only, no seed row: they are not floor material, and an explicit `EXTRA_CHAT`
+  entry outranks the `NOT_CHAT` name heuristic.
 - The live merge keeps one alias per deployment (named-rate row first, then shortest id,
   `dedupeByRoot` in core): a deduped-out alias is unresolvable in both hosts until its twin
   drops. Do not move that rule into a host adapter.
