@@ -45,8 +45,11 @@ Either store a token through OpenCode:
 Or export it before starting OpenCode:
 
 ```bash
-export BLABLADOR_API_TOKEN="your-jsc-blablador-token"
+export BLABLADOR_API_TOKEN="blablador-..."
 ```
+
+Create a key at the [Blablador Token Generator](https://token.blablador.fz-juelich.de). Old
+Helmholtz Codebase tokens still work until October 2027.
 
 The provider is `auto`-activated: it appears once OpenCode can see an env or `/connect`
 connection. Discovery and requests use the stored `/connect` key when one exists and the env var

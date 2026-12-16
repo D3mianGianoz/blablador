@@ -8,7 +8,8 @@ documentation changes are welcome.
 - **Found a bug?** Open a [bug report](https://github.com/D3mianGianoz/blablador/issues/new?template=bug.yml)
   with the exact request and the gateway's answer. Redact tokens from logs and payloads.
 - **Problem with the gateway itself?** Alias availability, effort-level errors, and token or rate-limit
-  issues belong with JSC; the issue config links their API guide.
+  issues belong with JSC at [ai-support@fz-juelich.de](mailto:ai-support@fz-juelich.de); the issue
+  config links their API guide.
 - **Have an idea?** Open an issue before a large change so the shape can be agreed first.
 - **Security issue?** Follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
 
@@ -24,7 +25,8 @@ npm run test:live  # real-gateway contracts; needs BLABLADOR_API_TOKEN
 ```
 
 The offline suites must stay network-free. The live suites make real gateway calls and need a
-Helmholtz Codebase token; see [SECURITY.md](SECURITY.md) for keeping it out of commits and issues.
+Blablador API token from the [Token Generator](https://token.blablador.fz-juelich.de); see
+[SECURITY.md](SECURITY.md) for keeping it out of commits and issues.
 
 Read [AGENTS.md](AGENTS.md) before changing catalog rules or adapter behavior. Catalog rules live in
 `packages/blablador-core` only, and both hosts stay thin.

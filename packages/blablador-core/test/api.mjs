@@ -3,8 +3,8 @@
 // opencode-blablador test/live.mjs) can pass on the bundled fallback when /v1/models is broken,
 // so the direct API assertions live here and nowhere else.
 //
-// Needs BLABLADOR_API_TOKEN (a Helmholtz Codebase GitLab PAT with read_user). Skips cleanly when
-// the token is absent so CI without a secret stays green.
+// Needs BLABLADOR_API_TOKEN (a Blablador API key from https://token.blablador.fz-juelich.de).
+// Skips cleanly when the token is absent so CI without a secret stays green.
 //
 //   npm run test:live
 import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, EXTRA_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank, diffCatalog, FALLBACK_MODELS } from "../index.js";

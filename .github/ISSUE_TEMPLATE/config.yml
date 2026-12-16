@@ -3,3 +3,6 @@ contact_links:
   - name: Blablador API docs (JSC)
     url: https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_api_access
     about: Tokens, aliases, rate limits and the model list, straight from the service operator.
+  - name: Blablador support (JSC)
+    url: https://sdlaml.pages.jsc.fz-juelich.de/ai/contact
+    about: Service problems, tokens, aliases and rate limits; email ai-support@fz-juelich.de.

@@ -4,6 +4,10 @@
 JSC) gateway support for coding agents: one shared catalog contract and the two host adapters
 that use it, in one npm-workspaces monorepo.
 
+Blablador itself is a service operated by JSC; these packages are client adapters. For service
+issues, see [What Blablador is (and is not)](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_about)
+and contact [ai-support@fz-juelich.de](mailto:ai-support@fz-juelich.de).
+
 | package | what it is |
 |---|---|
 | [`blablador-core`](packages/blablador-core) | the catalog contract — pure ESM, zero deps, the single source of truth |
