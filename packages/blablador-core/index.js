@@ -62,6 +62,10 @@ export const ROOTS = {
   "/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Flash-RL": { contextWindow: 524_288 },
   "/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL": { contextWindow: 1_048_576 },
   "/p/scratch/chpsadm/strube1/models/Muse-Spark-Open-816B-A42B": { contextWindow: 1_048_576 },
+  // The two EXTRA_CHAT prose rows: windows as /v1/models reports them; both answered a red-PNG
+  // prompt with "Red" (2026-12-16), so both roots take image input.
+  "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16": { contextWindow: 940_000, vision: true },
+  "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B": { contextWindow: 262_144, vision: true },
 };
 
 // Only confirmed vision deployments and id exceptions claim image input; text backends drop images.
@@ -135,6 +139,10 @@ const FAMILY = [
   [/apertus/, "permissive"],
   // HyperQwen is a quantized Qwen3.8 build but permissive, and its name contains "qwen".
   [/hyperqwen/, "permissive"],
+  // The two EXTRA_CHAT prose rows take every effort word (measured 2026-12-16), unlike the qwen
+  // aliases on their siblings' deployments. Matched before the qwen lines: the Qwen4 row's root
+  // path contains "Qwen4-35B-A3B", which /qwen4/ would otherwise claim.
+  [/qwen 3\.8 flash next 125b|qwen 4 35b/, "permissive"],
   // The alias decides, not the root: alias-code and Qwen4 share a vocabulary the other Qwen builds
   // reject (AGENTS.md "Measured notes").
   [/alias-code|qwen4/, "qwen-code"],

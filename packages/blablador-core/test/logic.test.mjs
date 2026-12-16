@@ -239,6 +239,9 @@ test("every effort family maps onto a known backend vocabulary", () => {
     "alias-cellgemma",
     "trustllm-v2-8b-sft",
     "alias-bienenelfe-1.1",
+    // Measured 2026-12-16: the two EXTRA_CHAT prose rows take all seven words too.
+    "Qwen 3.8 Flash Next 125B - strong general model, ~940k context",
+    "Qwen 4 35B - very fast everyday chat, code & images, 256k context",
   ]) {
     assert.equal(familyOf(id, null), "permissive", `${id} must take the measured family`);
   }
@@ -300,10 +303,14 @@ test("displayName shows an EXTRA_CHAT prose row as its root", () => {
   assert.equal(displayName(awq, true), "Qwen3.8-Flash-Next-AWQ-W4A16");
   const qwen4 = {
     id: "Qwen 4 35B - very fast everyday chat, code & images, 256k context",
-    root: "Qwen/Qwen4-35B-A3B",
+    root: "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B",
     contextWindow: 262_144,
   };
-  assert.equal(displayName(qwen4), "Qwen/Qwen4-35B-A3B");
+  // An absolute root shows its basename, the same as the live picker (measured root 2026-12-16).
+  assert.equal(displayName(qwen4), "Qwen4-35B-A3B");
+  // Both prose rows read images (measured 2026-12-16: red PNG answered "Red"), via their roots.
+  assert.equal(supportsVision(awq), true);
+  assert.equal(supportsVision(qwen4), true);
   // A rootless EXTRA_CHAT row (deepseek) keeps its id; alias rows keep the parenthetical form.
   assert.equal(displayName({ id: "deepseek-v4.1-flash-at-hzdr", root: null }), "deepseek-v4.1-flash-at-hzdr");
   assert.equal(displayName({ id: "alias-fast", root: "openai/gpt-oss-120b" }), "alias-fast (openai/gpt-oss-120b)");
@@ -412,6 +419,33 @@ test("fetchLiveModels rejects an unhealthy gateway response", async (t) => {
 
   globalThis.fetch = async () => new Response(JSON.stringify({ models: [] }), { status: 200 });
   await assert.rejects(fetchLiveModels("bad-token"), /unexpected payload/);
+});
+
+test("the glitch floor counts the gateway answer before the dedupe", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+
+  // Five chat aliases on four deployments: a healthy gateway answer that the dedupe shrinks
+  // below MIN_CATALOG. If the floor moved after the dedupe, this would throw and both hosts
+  // would silently keep the offline seed.
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        data: [
+          { id: "alias-aaa", root: "org/Model" },
+          { id: "alias-bbb", root: "org/Model" },
+          { id: "alias-ccc", root: "org/Two" },
+          { id: "alias-ddd" },
+          { id: "alias-eee" },
+        ],
+      }),
+      { status: 200 },
+    );
+
+  const models = await fetchLiveModels("token");
+  assert.deepEqual(models.map((m) => m.id).sort(), ["alias-aaa", "alias-ccc", "alias-ddd", "alias-eee"]);
 });
 
 test("the gateway URL and env var are the ones the hosts advertise", () => {

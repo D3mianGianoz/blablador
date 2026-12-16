@@ -97,7 +97,13 @@ These are facts about the gateway, not about the packages:
   low/medium/high/xhigh; mistral minimal/low/medium/high/xhigh/max; alias-eve none/high while the
   `20 - EVE` endpoint rejects every word; alias-ocr none through high; Apertus, Hydrogen, TrustLLM,
   Arete, HyperQwen, MedGemma, Science, CellGemma and the five descriptive aliases take every word.
-  `EFFORT` maps each accepted word to itself and nulls the rest; only `generic` guesses.
+  `EFFORT` maps each accepted word to itself and nulls the rest; only `generic` guesses. The two
+  EXTRA_CHAT prose rows (2026-12-16) also take every word, so `FAMILY` maps them to `permissive`
+  before the qwen lines (the Qwen4 row's root path would otherwise match `/qwen4/`).
+- Vision probe: a 64x64 solid red PNG plus "dominant colour of this image?" works as a check, but
+  give the reasoning budget room: `max_tokens: 16` came back empty because reasoning ate it all,
+  which looks exactly like a dropped image. Both EXTRA_CHAT prose roots answered "Red" with
+  `multimodal_tokens: {image: 64}` (2026-12-16), so both are `vision: true` in `ROOTS`.
 - `alias-mistral-large` is the one alias served by sglang, and its vocabulary has no off level:
   `reasoning_effort: "none"` is HTTP 400 (measured 2026-11-03, 2026-11-27 and 2026-12-09;
   `minimal`/`low`/`medium`/`high`/`xhigh`/`max` answer — the error text lists only low/medium/high,

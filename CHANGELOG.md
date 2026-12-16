@@ -24,6 +24,9 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   ids are not contracts: JSC can reword them at any time, and an id then drops out of the picker
   on its own. An explicit `EXTRA_CHAT` entry now outranks the `NOT_CHAT` name heuristic, because
   the Qwen4 prose contains the word "images".
+- Both prose rows are measured, not guessed: they take all seven `reasoning_effort` words (the
+  `permissive` family, unlike the qwen aliases on the same deployments) and their roots answer a
+  red-PNG prompt, so both pickers show image input for them.
 
 ## 0.3.0
 
