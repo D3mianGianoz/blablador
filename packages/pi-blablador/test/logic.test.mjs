@@ -51,9 +51,18 @@ test("two aliases on one deployment stay distinguishable", () => {
 		{ id: "alias-a", root: "X/Y", contextWindow: 131_072 },
 		{ id: "alias-b", root: "X/Y", contextWindow: 131_072 },
 	]);
-	// pi labels alias-first, so the id a user types is the leading word in the row.
+	// The name is the root alone: pi's selector appends " (name)" only when the name adds words
+	// the id lacks (getDistinctModelName), so an id inside the name doubled it in the row.
 	assert.deepEqual(
 		twins.map((model) => model.name),
+		["X/Y", "X/Y"],
+	);
+	// Rows stay distinguishable because pi leads with the id; a live catalog cannot hold both
+	// twins at all: the merge keeps one alias per deployment.
+	// shortcut: the row format is hand-built, pi's exports map hides getDistinctModelName; swap
+	// in the real helper when pi exports it.
+	assert.deepEqual(
+		twins.map((model) => `${model.id} (${model.name})`),
 		["alias-a (X/Y)", "alias-b (X/Y)"],
 	);
 });

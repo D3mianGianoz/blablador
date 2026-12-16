@@ -200,10 +200,11 @@ export function diffCatalog(seed, live) {
 }
 
 /**
- * The alias must stay in the label: pickers search by name, and a bare deployment row hides the
- * id users actually type (blablador/alias-fast). JSC's numbered descriptive ids are the exception:
- * show the model name because the full id is deployment prose. `rootFirst` is host policy: pi
- * searches by the alias, OpenCode groups the aliases of one deployment together.
+ * The label leads with the deployment root; whether the id rides along is host policy. pi's picker
+ * prints the id itself and searches by it, so pi's name is root-only and the row does not double
+ * the id. OpenCode never prints the id separately, so rootFirst packs "root (id)" into the name:
+ * the typed id stays visible and the aliases of one deployment sort together. JSC's numbered
+ * descriptive ids are the exception: the full id is deployment prose, so show the model name.
  */
 export function displayName(model, rootFirst = false) {
   // "90 - Qwen ... on Juwels Booster - <flavour text>" names a deployment, not a model: the queue
@@ -216,7 +217,7 @@ export function displayName(model, rootFirst = false) {
   // keeps the full prose for matching. The dash test spares non-prose EXTRA_CHAT members (deepseek).
   if (EXTRA_CHAT.has(model.id) && model.id.includes(" - ") && root) return root;
   if (!root || root === model.id) return model.id;
-  return rootFirst ? `${root} (${model.id})` : `${model.id} (${root})`;
+  return rootFirst ? `${root} (${model.id})` : root;
 }
 
 // An absolute path is a filesystem location, not a model name: show only its basename.
