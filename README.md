@@ -29,3 +29,9 @@ Catalog rules change in `blablador-core` only — see [AGENTS.md](AGENTS.md).
 `npm publish -w blablador-core` first, then the hosts that want the change: consumers resolve the
 core from the registry, so it must be there before a host that depends on it is installed. Each
 package ships its own README, license, and `prepublishOnly` gate.
+
+## Community
+
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [License](LICENSE)
