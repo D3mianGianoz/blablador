@@ -16,6 +16,10 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 - The two `EXTRA_CHAT` prose rows show in both pickers as their deployment root
   (`Qwen3.8-Flash-Next-AWQ-W4A16`, `Qwen4-35B-A3B`): the selling text after the dash is
   description, not identity, and the id keeps the full prose for matching.
+- pi's picker rows stop doubling the alias: pi's selector prints the model id itself and appends
+  the name only when it adds words the id lacks, so the name pi receives is now the deployment
+  root alone. Rows read `alias-code (Qwen/Qwen3.8-27B-FP8)`; OpenCode's label (`root (alias)`)
+  is unchanged, and the typed id stays the leading word in both hosts.
 
 ### Added
 - `EXTRA_CHAT` gains the two unaliased deployments `Qwen 3.8 Flash Next 125B - strong general
