@@ -258,22 +258,24 @@ test("every fallback catalog family has an EFFORT entry", () => {
   }
 });
 
-test("displayName always keeps the alias id in the label", () => {
+test("displayName leads with the root; the alias rides along only for OpenCode", () => {
   const fast = { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 };
   const code = { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 };
   const huge = { id: "alias-huge", root: null, contextWindow: 1_048_576 };
-  // A unique-root model must be findable by the alias, not just the deployment name.
-  assert.equal(displayName(fast), "alias-fast (openai/gpt-oss-120b)");
-  assert.equal(displayName(code), "alias-code (Qwen/Qwen3.8-27B-FP8)");
+  // pi's row prints the id itself, so its name is the root alone: the row reads "alias (root)"
+  // without doubling the id.
+  assert.equal(displayName(fast), "openai/gpt-oss-120b");
+  assert.equal(displayName(code), "Qwen/Qwen3.8-27B-FP8");
   assert.equal(displayName(huge), "alias-huge");
-  // OpenCode keeps the deployment first so the aliases of one model sort together.
+  // OpenCode never prints the id separately, so the alias rides in the name: deployment first so
+  // the aliases of one model sort together, alias in parens so the typed id stays visible.
   assert.equal(displayName(fast, true), "openai/gpt-oss-120b (alias-fast)");
 });
 
 // Long absolute path roots should be shortened to their basename.
 test("displayName shortens long absolute path roots", () => {
   const model = { id: "alias-kimi-k3-1m", root: "/p/scratch/chpsadm/strube1/models/Kimi-K3-NVFP4", contextWindow: 262_144 };
-  assert.equal(displayName(model), "alias-kimi-k3-1m (Kimi-K3-NVFP4)");
+  assert.equal(displayName(model), "Kimi-K3-NVFP4");
   assert.equal(displayName(model, true), "Kimi-K3-NVFP4 (alias-kimi-k3-1m)");
 });
 
@@ -315,11 +317,13 @@ test("displayName shows an EXTRA_CHAT prose row as its root", () => {
   // Both prose rows read images (measured 2026-12-16: red PNG answered "Red"), via their roots.
   assert.equal(supportsVision(awq), true);
   assert.equal(supportsVision(qwen4), true);
-  // Non-prose EXTRA_CHAT rows keep their id even with a root (deepseek); alias rows keep the
-  // parenthetical form.
+  // Rootless EXTRA_CHAT keeps its id; a rooted non-prose row follows the alias rule (pi root-only,
+  // OpenCode root + id) thanks to the dash guard, which otherwise would strip the id from
+  // OpenCode's label.
   assert.equal(displayName({ id: "deepseek-v4.1-flash-at-hzdr", root: null }), "deepseek-v4.1-flash-at-hzdr");
-  assert.equal(displayName({ id: "deepseek-v4.1-flash-at-hzdr", root: "deepseek-ai/DeepSeek-V4.1" }), "deepseek-v4.1-flash-at-hzdr (deepseek-ai/DeepSeek-V4.1)");
-  assert.equal(displayName({ id: "alias-fast", root: "openai/gpt-oss-120b" }), "alias-fast (openai/gpt-oss-120b)");
+  assert.equal(displayName({ id: "deepseek-v4.1-flash-at-hzdr", root: "deepseek-ai/DeepSeek-V4.1" }), "deepseek-ai/DeepSeek-V4.1");
+  assert.equal(displayName({ id: "deepseek-v4.1-flash-at-hzdr", root: "deepseek-ai/DeepSeek-V4.1" }, true), "deepseek-ai/DeepSeek-V4.1 (deepseek-v4.1-flash-at-hzdr)");
+  assert.equal(displayName({ id: "alias-fast", root: "openai/gpt-oss-120b" }), "openai/gpt-oss-120b");
 });
 
 test("outputCap keeps the output limit under the window with prompt room", () => {
