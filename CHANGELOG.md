@@ -13,6 +13,9 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   `alias-hyper-arete`, `alias-mimo-v2.6-pro`, `alias-hyperqwen-27b`, `alias-kimi-k31-pro` against
   today's gateway). A deduped-out alias reappears automatically once its twin stops being served;
   pin the alias you need in your config if a repoint would break it.
+- The two `EXTRA_CHAT` prose rows show in both pickers as their deployment root
+  (`Qwen3.8-Flash-Next-AWQ-W4A16`, `Qwen4-35B-A3B`): the selling text after the dash is
+  description, not identity, and the id keeps the full prose for matching.
 
 ### Added
 - `EXTRA_CHAT` gains the two unaliased deployments `Qwen 3.8 Flash Next 125B - strong general

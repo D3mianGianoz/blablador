@@ -108,7 +108,7 @@ reasoning cannot consume the whole answer budget.
 
 `alias-*` ids, one per deployment (the named-rate row, then the shortest id), plus the three
 verified unaliased ids: `deepseek-v4.1-flash-at-hzdr` and, since 2026-12-15, two descriptive
-prose rows (the AWQ 940k build and the non-FP8 Qwen4-35B). Descriptive ids are otherwise not
+prose rows (the AWQ 940k build and the non-FP8 Qwen4-35B), shown as their deployment root. Descriptive ids are otherwise not
 tracked: JSC swaps them without notice, so the `Swift-Qwen3.8-27b` row left the catalog on
 2026-12-14 (Swift-1.5 stays reachable as `alias-qwen38-quick`), and a reworded prose row drops
 out of the picker on its own.

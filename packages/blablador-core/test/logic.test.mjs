@@ -289,6 +289,26 @@ test("displayName keeps only the model name out of a descriptive id", () => {
   assert.equal(displayName({ id: "My model on a server", root: null }), "My model on a server");
 });
 
+// The EXTRA_CHAT prose rows are identified by their deployment: the selling text is not identity.
+test("displayName shows an EXTRA_CHAT prose row as its root", () => {
+  const awq = {
+    id: "Qwen 3.8 Flash Next 125B - strong general model, ~940k context",
+    root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16",
+    contextWindow: 940_000,
+  };
+  assert.equal(displayName(awq), "Qwen3.8-Flash-Next-AWQ-W4A16");
+  assert.equal(displayName(awq, true), "Qwen3.8-Flash-Next-AWQ-W4A16");
+  const qwen4 = {
+    id: "Qwen 4 35B - very fast everyday chat, code & images, 256k context",
+    root: "Qwen/Qwen4-35B-A3B",
+    contextWindow: 262_144,
+  };
+  assert.equal(displayName(qwen4), "Qwen/Qwen4-35B-A3B");
+  // A rootless EXTRA_CHAT row (deepseek) keeps its id; alias rows keep the parenthetical form.
+  assert.equal(displayName({ id: "deepseek-v4.1-flash-at-hzdr", root: null }), "deepseek-v4.1-flash-at-hzdr");
+  assert.equal(displayName({ id: "alias-fast", root: "openai/gpt-oss-120b" }), "alias-fast (openai/gpt-oss-120b)");
+});
+
 test("outputCap keeps the output limit under the window with prompt room", () => {
   assert.equal(outputCap(262_144), MAX_OUTPUT, "a normal window keeps the gateway ceiling");
   assert.equal(outputCap(1_048_576), MAX_OUTPUT);

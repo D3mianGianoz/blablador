@@ -204,6 +204,9 @@ export function displayName(model, rootFirst = false) {
   if (descriptive) return descriptive;
   // A root that is the alias itself (alias-mistral-large) would print the id twice.
   const root = rootLabel(model.root);
+  // An EXTRA_CHAT prose row ("Model name - selling text") is identified by its deployment: the
+  // text after the dash is description, so the row is the root and the id keeps the full prose.
+  if (EXTRA_CHAT.has(model.id) && root) return root;
   if (!root || root === model.id) return model.id;
   return rootFirst ? `${root} (${model.id})` : `${model.id} (${root})`;
 }
