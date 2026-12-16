@@ -14,7 +14,7 @@ documentation changes are welcome.
 
 ## Development
 
-Requires Node.js 22.18 or later.
+Requires Node.js 22 or later (`pi-blablador` needs 22.18 or later).
 
 ```sh
 npm install        # one root lockfile; the workspace links core into both hosts
@@ -24,7 +24,7 @@ npm run test:live  # real-gateway contracts; needs BLABLADOR_API_TOKEN
 ```
 
 The offline suites must stay network-free. The live suites make real gateway calls and need a
-Helmholtz Codebase token; never commit your token or paste it into an issue.
+Helmholtz Codebase token; see [SECURITY.md](SECURITY.md) for keeping it out of commits and issues.
 
 Read [AGENTS.md](AGENTS.md) before changing catalog rules or adapter behavior. Catalog rules live in
 `packages/blablador-core` only, and both hosts stay thin.
@@ -32,7 +32,7 @@ Read [AGENTS.md](AGENTS.md) before changing catalog rules or adapter behavior. C
 ## Pull requests
 
 - Branch from `main` and keep the change focused.
-- Link the issue the change addresses.
+- Link the issue the change addresses, or say why there is none.
 - Use a Conventional Commits title (`feat:`, `fix:`, `docs:`, and so on).
 - Add or update tests for behavior changes.
 - Make sure `npm test` and `npm run typecheck` pass.

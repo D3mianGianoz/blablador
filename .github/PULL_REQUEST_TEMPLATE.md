@@ -2,6 +2,7 @@
 
 Closes #
 
+<!-- No issue? Remove the line above and say why in the Summary. -->
 <!-- Smallest view that makes the change clear: brief prose, diff-sketch, tree, or call flow. -->
 
 ## Evidence
@@ -11,8 +12,10 @@ Closes #
 
 ## Merge Danger
 
-**Door:** <one-way or two-way>
+**Door:** <one-way or two-way; two-way is cheap to roll back>
 
-**Blast Radius:** <one-word description>
+<!-- Optional: description. -->
 
-<!-- Optional: description and ramifications. -->
+**Blast Radius:** <one-word description of what the merge can affect>
+
+<!-- Optional: ramifications of merge. -->

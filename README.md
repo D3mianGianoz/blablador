@@ -33,5 +33,6 @@ package ships its own README, license, and `prepublishOnly` gate.
 ## Community
 
 - [Contributing](CONTRIBUTING.md)
+- [Accessibility](ACCESSIBILITY.md)
 - [Security policy](SECURITY.md)
 - [License](LICENSE)
