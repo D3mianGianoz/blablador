@@ -245,6 +245,10 @@ test("every effort family maps onto a known backend vocabulary", () => {
   ]) {
     assert.equal(familyOf(id, null), "permissive", `${id} must take the measured family`);
   }
+  // The prose pattern must win even when the root names a qwen build: the Qwen4 row's root path
+  // contains "Qwen4-35B-A3B", which /qwen4/ would otherwise claim (see the FAMILY comment).
+  assert.equal(familyOf("Qwen 4 35B - very fast everyday chat, code & images, 256k context", "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B"), "permissive");
+  assert.equal(familyOf("Qwen 3.8 Flash Next 125B - strong general model, ~940k context", "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16"), "permissive");
 });
 
 test("every fallback catalog family has an EFFORT entry", () => {
@@ -311,8 +315,10 @@ test("displayName shows an EXTRA_CHAT prose row as its root", () => {
   // Both prose rows read images (measured 2026-12-16: red PNG answered "Red"), via their roots.
   assert.equal(supportsVision(awq), true);
   assert.equal(supportsVision(qwen4), true);
-  // A rootless EXTRA_CHAT row (deepseek) keeps its id; alias rows keep the parenthetical form.
+  // Non-prose EXTRA_CHAT rows keep their id even with a root (deepseek); alias rows keep the
+  // parenthetical form.
   assert.equal(displayName({ id: "deepseek-v4.1-flash-at-hzdr", root: null }), "deepseek-v4.1-flash-at-hzdr");
+  assert.equal(displayName({ id: "deepseek-v4.1-flash-at-hzdr", root: "deepseek-ai/DeepSeek-V4.1" }), "deepseek-v4.1-flash-at-hzdr (deepseek-ai/DeepSeek-V4.1)");
   assert.equal(displayName({ id: "alias-fast", root: "openai/gpt-oss-120b" }), "alias-fast (openai/gpt-oss-120b)");
 });
 
