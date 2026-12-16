@@ -15,7 +15,7 @@ export const TOKEN_ENV = "BLABLADOR_API_TOKEN";
 export const DEFAULT_CONTEXT = 131_072;
 /** Blablador's real gateway ceiling. Larger requests return HTTP 400. */
 export const MAX_OUTPUT = 16_384;
-/** A live catalog smaller than this means the gateway answered badly, not that aliases vanished. */
+/** A live answer smaller than this means the gateway answered badly, not that aliases vanished (counted before the per-deployment dedupe). */
 export const MIN_CATALOG = 5;
 
 // Other endpoints, base64 media payloads, command-driven shims, 404s: never selectable as chat
@@ -27,11 +27,13 @@ export const NOT_CHAT = /embed|rerank|image|flux|video|voice|whisper|anonymizer|
 // Verified unaliased chat models; kept in FALLBACK_MODELS so `--model` resolves them.
 // shortcut: a new unaliased chat model needs a line here plus a release, because this is an
 // allowlist; switch to a blocklist if JSC adds unaliased chat models faster than that.
-// Descriptive ids are not contracts: JSC's guide gives them the slow default rate bucket and swaps
-// them without notice, so Swift-1.5 is tracked as alias-qwen38-quick and the dead AWQ and
-// alias-qwen3.8-27b rows were dropped 2026-12-14.
+// Descriptive ids are not contracts (slow default rate bucket, swapped without notice); the two
+// prose rows below are an accepted exception (2026-12-15) and drop out of the picker on their
+// own the day JSC rewords them.
 export const EXTRA_CHAT = new Set([
   "deepseek-v4.1-flash-at-hzdr",
+  "Qwen 3.8 Flash Next 125B - strong general model, ~940k context",
+  "Qwen 4 35B - very fast everyday chat, code & images, 256k context",
 ]);
 
 // Dec 2026: https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_rate_limits/
@@ -60,6 +62,10 @@ export const ROOTS = {
   "/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Flash-RL": { contextWindow: 524_288 },
   "/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL": { contextWindow: 1_048_576 },
   "/p/scratch/chpsadm/strube1/models/Muse-Spark-Open-816B-A42B": { contextWindow: 1_048_576 },
+  // The two EXTRA_CHAT prose rows: windows as /v1/models reports them; both answered a red-PNG
+  // prompt with "Red" (2026-12-16), so both roots take image input.
+  "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16": { contextWindow: 940_000, vision: true },
+  "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B": { contextWindow: 262_144, vision: true },
 };
 
 // Only confirmed vision deployments and id exceptions claim image input; text backends drop images.
@@ -133,6 +139,10 @@ const FAMILY = [
   [/apertus/, "permissive"],
   // HyperQwen is a quantized Qwen3.8 build but permissive, and its name contains "qwen".
   [/hyperqwen/, "permissive"],
+  // The two EXTRA_CHAT prose rows take every effort word (measured 2026-12-16), unlike the qwen
+  // aliases on their siblings' deployments. Matched before the qwen lines: the Qwen4 row's root
+  // path contains "Qwen4-35B-A3B", which /qwen4/ would otherwise claim.
+  [/qwen 3\.8 flash next 125b|qwen 4 35b/, "permissive"],
   // The alias decides, not the root: alias-code and Qwen4 share a vocabulary the other Qwen builds
   // reject (AGENTS.md "Measured notes").
   [/alias-code|qwen4/, "qwen-code"],
@@ -202,6 +212,9 @@ export function displayName(model, rootFirst = false) {
   if (descriptive) return descriptive;
   // A root that is the alias itself (alias-mistral-large) would print the id twice.
   const root = rootLabel(model.root);
+  // An EXTRA_CHAT prose row ("Model name - selling text") shows its deployment root, while the id
+  // keeps the full prose for matching. The dash test spares non-prose EXTRA_CHAT members (deepseek).
+  if (EXTRA_CHAT.has(model.id) && model.id.includes(" - ") && root) return root;
   if (!root || root === model.id) return model.id;
   return rootFirst ? `${root} (${model.id})` : `${model.id} (${root})`;
 }
@@ -254,10 +267,15 @@ function positiveWindow(value) {
 }
 
 /**
- * Filters a live /v1/models payload to chat aliases, drops duplicates and noise, and merges known
- * roots/windows. The live catalog wins when it reports a field; known entries fill gaps.
+ * Filters a live /v1/models payload to chat aliases, drops duplicates and noise, merges known
+ * roots/windows, and keeps one entry per deployment. The live catalog wins when it reports a
+ * field; known entries fill gaps.
  */
 export function mergeLiveModels(data) {
+  return dedupeByRoot(mergeChatEntries(data));
+}
+
+function mergeChatEntries(data) {
   const seen = new Set();
   const models = [];
   for (const entry of data) {
@@ -265,7 +283,9 @@ export function mergeLiveModels(data) {
     const id = entry.id;
     if (!id || seen.has(id)) continue;
     if (!(id.startsWith("alias-") || EXTRA_CHAT.has(id))) continue;
-    if (NOT_CHAT.test(id.toLowerCase())) continue;
+    // An explicit EXTRA_CHAT entry is verified chat; the name heuristic must not override it,
+    // because descriptive prose can contain "image" and friends.
+    if (!EXTRA_CHAT.has(id) && NOT_CHAT.test(id.toLowerCase())) continue;
     seen.add(id);
     const known = KNOWN.get(id);
     const liveRoot = typeof entry.root === "string" && entry.root.length > 0 ? entry.root : undefined;
@@ -280,6 +300,28 @@ export function mergeLiveModels(data) {
   return models;
 }
 
+// JSC serves several aliases for one deployment and the pickers show them side by side. Keep the
+// named-rate row (the stable aliases), then the shortest id. The survivor is recomputed on every
+// merge, so a deduped-out alias reappears on its own once its twin stops being served; when twins
+// report different windows, the survivor's wins (the picker has one row per deployment).
+function dedupeByRoot(models) {
+  const best = new Map();
+  for (const model of models) {
+    const key = model.root ?? model.id;
+    const current = best.get(key);
+    if (current === undefined || preferRepresentative(model, current)) best.set(key, model);
+  }
+  return [...best.values()];
+}
+
+function preferRepresentative(a, b) {
+  const namedA = rateBucket(a.id) !== "default";
+  const namedB = rateBucket(b.id) !== "default";
+  if (namedA !== namedB) return namedA;
+  if (a.id.length !== b.id.length) return a.id.length < b.id.length;
+  return a.id < b.id;
+}
+
 /**
  * Queries /v1/models once with the given token. Throws on transport errors, a rejected key, or a
  * suspiciously small list — keeping the previous catalog on failure is each host adapter's job.
@@ -292,11 +334,13 @@ export async function fetchLiveModels(token, signal) {
   if (!response.ok) throw new Error(`GET /v1/models failed with HTTP ${response.status}`);
   const body = await response.json();
   if (!Array.isArray(body?.data)) throw new Error("GET /v1/models returned an unexpected payload");
-  const models = mergeLiveModels(body.data);
-  if (models.length < MIN_CATALOG) {
-    throw new Error(`GET /v1/models returned ${models.length} chat models (minimum ${MIN_CATALOG})`);
+  // The floor counts the gateway's answer, before the per-deployment dedupe: a small list is a
+  // degraded /v1/models, not a duplicate collapse.
+  const merged = mergeChatEntries(body.data);
+  if (merged.length < MIN_CATALOG) {
+    throw new Error(`GET /v1/models returned ${merged.length} chat models (minimum ${MIN_CATALOG})`);
   }
-  return models;
+  return dedupeByRoot(merged);
 }
 
 // The tokenizer endpoint lives on the gateway ROOT, not under /v1 — POST /v1/tokenize is 404

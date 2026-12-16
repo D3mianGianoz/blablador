@@ -385,7 +385,7 @@ test("uses the live catalog when discovery succeeds", async (t) => {
           { id: "alias-code" },
           { id: "alias-fast", max_model_len: 32_768 },
           { id: "alias-huge" },
-          { id: "alias-new", root: "Qwen/Qwen3.8-27B-FP8", max_model_len: 65_536 },
+          { id: "alias-eve" },
           { id: "deepseek-v4.1-flash-at-hzdr" },
           { id: "embed-hidden" },
         ],
@@ -405,8 +405,8 @@ test("uses the live catalog when discovery succeeds", async (t) => {
   assert.equal(record.models.get("alias-fast").limit.context, 32_768);
   assert.equal(record.models.get("alias-huge").limit.context, 1_048_576);
   assert.equal(
-    record.models.get("alias-new").name,
-    "Qwen/Qwen3.8-27B-FP8 (alias-new)",
+    record.models.get("alias-eve").name,
+    "eve-esa/EVE-Instruct (alias-eve)",
   );
 });
 

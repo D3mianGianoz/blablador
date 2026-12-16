@@ -7,7 +7,7 @@
 // the token is absent so CI without a secret stays green.
 //
 //   npm run test:live
-import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank, diffCatalog, FALLBACK_MODELS } from "../index.js";
+import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, EXTRA_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank, diffCatalog, FALLBACK_MODELS } from "../index.js";
 
 const token = (process.env[TOKEN_ENV] ?? "").trim();
 
@@ -43,7 +43,8 @@ if (models) {
   const missing = required.filter((id) => !byID.has(id));
   check("required aliases are live", missing.length === 0, `missing=${missing.join(",")}`);
 
-  const noise = models.filter((m) => NOT_CHAT.test(m.id));
+  // EXTRA_CHAT members are verified chat even when their prose trips the heuristic ("images").
+  const noise = models.filter((m) => !EXTRA_CHAT.has(m.id) && NOT_CHAT.test(m.id));
   check("no non-chat endpoints leaked in", noise.length === 0, `noise=${noise.map((m) => m.id).join(",")}`);
 
   const windows = models.filter((m) => m.contextWindow > 0);

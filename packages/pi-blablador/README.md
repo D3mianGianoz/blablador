@@ -106,10 +106,12 @@ reasoning cannot consume the whole answer budget.
 
 ## Which models appear
 
-`alias-*` ids, plus the one verified unaliased id: `deepseek-v4.1-flash-at-hzdr`.
-Descriptive ids are not tracked: JSC swaps them without notice, so the AWQ 940k build and the
-`Swift-Qwen3.8-27b` row left the catalog on 2026-12-14 (Swift-1.5 stays reachable as
-`alias-qwen38-quick`).
+`alias-*` ids, one per deployment (the named-rate row, then the shortest id), plus the three
+verified unaliased ids: `deepseek-v4.1-flash-at-hzdr` and, since 2026-12-15, two descriptive
+prose rows (the AWQ 940k build and the non-FP8 Qwen4-35B), shown as their deployment root. Descriptive ids are otherwise not
+tracked: JSC swaps them without notice, so the `Swift-Qwen3.8-27b` row left the catalog on
+2026-12-14 (Swift-1.5 stays reachable as `alias-qwen38-quick`), and a reworded prose row drops
+out of the picker on its own.
 Only four chat aliases are documented stable; experimental aliases can disappear without notice.
 The six-row offline floor contains those four, `alias-eve`, and `deepseek-v4.1-flash-at-hzdr`;
 other aliases, including `alias-qwen38-quick`, require live discovery. Rows

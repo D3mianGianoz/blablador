@@ -76,9 +76,9 @@ test("fallback catalog is unique, chat-only, and big enough for the glitch guard
 });
 
 test("the live merge filters a full live catalog down to real chat models", () => {
-  // Two independent doors, one assertion (mergeLiveModels: allowlist then NOT_CHAT):
-  // name-shims like gpt-3.5-turbo fail the alias-*/EXTRA_CHAT allowlist (commit 19e9635), while the
-  // bio generators start with "alias-" and can only be stopped by NOT_CHAT — chat 400s
+  // Two doors, one assertion (mergeLiveModels: allowlist then NOT_CHAT): name-shims like
+  // gpt-3.5-turbo fail the alias-*/EXTRA_CHAT allowlist (commit 19e9635), while the bio
+  // generators start with "alias-" and can only be stopped by NOT_CHAT — chat 400s
   // "Expecting value" on all five, measured 2026-11-22.
   const ids = [
     "alias-code", "gpt-3.5-turbo", "text-davinci-003",
@@ -93,6 +93,12 @@ test("the live merge filters a full live catalog down to real chat models", () =
   assert.ok(NOT_CHAT.test("alias-visual-geometry-omega"));
   assert.ok(!NOT_CHAT.test("alias-cellgemma"));
   assert.ok(!NOT_CHAT.test("alias-ocr"));
+  // An explicit EXTRA_CHAT entry outranks the name heuristic: the Qwen4 prose contains "images".
+  const prose = mergeLiveModels([
+    { id: "Qwen 4 35B - very fast everyday chat, code & images, 256k context", root: "Qwen/Qwen4-35B-A3B", max_model_len: 262_144 },
+  ]);
+  assert.equal(prose.length, 1);
+  assert.equal(prose[0].id, "Qwen 4 35B - very fast everyday chat, code & images, 256k context");
 });
 
 test("the ids the hosts hard-require stay in the catalog", () => {
@@ -233,9 +239,16 @@ test("every effort family maps onto a known backend vocabulary", () => {
     "alias-cellgemma",
     "trustllm-v2-8b-sft",
     "alias-bienenelfe-1.1",
+    // Measured 2026-12-16: the two EXTRA_CHAT prose rows take all seven words too.
+    "Qwen 3.8 Flash Next 125B - strong general model, ~940k context",
+    "Qwen 4 35B - very fast everyday chat, code & images, 256k context",
   ]) {
     assert.equal(familyOf(id, null), "permissive", `${id} must take the measured family`);
   }
+  // The prose pattern must win even when the root names a qwen build: the Qwen4 row's root path
+  // contains "Qwen4-35B-A3B", which /qwen4/ would otherwise claim (see the FAMILY comment).
+  assert.equal(familyOf("Qwen 4 35B - very fast everyday chat, code & images, 256k context", "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B"), "permissive");
+  assert.equal(familyOf("Qwen 3.8 Flash Next 125B - strong general model, ~940k context", "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16"), "permissive");
 });
 
 test("every fallback catalog family has an EFFORT entry", () => {
@@ -283,6 +296,32 @@ test("displayName keeps only the model name out of a descriptive id", () => {
   assert.equal(displayName({ id: "My model on a server", root: null }), "My model on a server");
 });
 
+// The EXTRA_CHAT prose rows are identified by their deployment: the selling text is not identity.
+test("displayName shows an EXTRA_CHAT prose row as its root", () => {
+  const awq = {
+    id: "Qwen 3.8 Flash Next 125B - strong general model, ~940k context",
+    root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16",
+    contextWindow: 940_000,
+  };
+  assert.equal(displayName(awq), "Qwen3.8-Flash-Next-AWQ-W4A16");
+  assert.equal(displayName(awq, true), "Qwen3.8-Flash-Next-AWQ-W4A16");
+  const qwen4 = {
+    id: "Qwen 4 35B - very fast everyday chat, code & images, 256k context",
+    root: "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B",
+    contextWindow: 262_144,
+  };
+  // An absolute root shows its basename, the same as the live picker (measured root 2026-12-16).
+  assert.equal(displayName(qwen4), "Qwen4-35B-A3B");
+  // Both prose rows read images (measured 2026-12-16: red PNG answered "Red"), via their roots.
+  assert.equal(supportsVision(awq), true);
+  assert.equal(supportsVision(qwen4), true);
+  // Non-prose EXTRA_CHAT rows keep their id even with a root (deepseek); alias rows keep the
+  // parenthetical form.
+  assert.equal(displayName({ id: "deepseek-v4.1-flash-at-hzdr", root: null }), "deepseek-v4.1-flash-at-hzdr");
+  assert.equal(displayName({ id: "deepseek-v4.1-flash-at-hzdr", root: "deepseek-ai/DeepSeek-V4.1" }), "deepseek-v4.1-flash-at-hzdr (deepseek-ai/DeepSeek-V4.1)");
+  assert.equal(displayName({ id: "alias-fast", root: "openai/gpt-oss-120b" }), "alias-fast (openai/gpt-oss-120b)");
+});
+
 test("outputCap keeps the output limit under the window with prompt room", () => {
   assert.equal(outputCap(262_144), MAX_OUTPUT, "a normal window keeps the gateway ceiling");
   assert.equal(outputCap(1_048_576), MAX_OUTPUT);
@@ -322,6 +361,23 @@ test("mergeLiveModels keeps chat aliases and fills omitted metadata from the fal
     { id: "deepseek-v4.1-flash-at-hzdr", root: "deepseek-ai/DeepSeek-V4.1-Flash-1017", contextWindow: 100_000 },
     { id: "alias-unknown", root: null, contextWindow: DEFAULT_CONTEXT },
   ]);
+});
+
+test("mergeLiveModels keeps one alias per deployment: named-rate row first, then shortest id", () => {
+  const merged = mergeLiveModels([
+    { id: "alias-ability", root: "org/Model" },
+    { id: "alias-bravo", root: "org/Model" },
+    { id: "alias-xxxx", root: "org/Other" },
+    { id: "alias-large", root: "org/Other" },
+    { id: "alias-lone", root: null },
+  ]);
+  // alias-bravo: the shorter id wins over alias-ability (both in the default bucket).
+  // alias-large: the named-rate row wins over the shorter alias-xxxx.
+  // alias-lone: a null root is its own group.
+  assert.deepEqual(
+    merged.map((m) => m.id),
+    ["alias-bravo", "alias-large", "alias-lone"],
+  );
 });
 
 test("fetchLiveModels authenticates and accepts a healthy live catalog", async (t) => {
@@ -369,6 +425,33 @@ test("fetchLiveModels rejects an unhealthy gateway response", async (t) => {
 
   globalThis.fetch = async () => new Response(JSON.stringify({ models: [] }), { status: 200 });
   await assert.rejects(fetchLiveModels("bad-token"), /unexpected payload/);
+});
+
+test("the glitch floor counts the gateway answer before the dedupe", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+
+  // Five chat aliases on four deployments: a healthy gateway answer that the dedupe shrinks
+  // below MIN_CATALOG. If the floor moved after the dedupe, this would throw and both hosts
+  // would silently keep the offline seed.
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        data: [
+          { id: "alias-aaa", root: "org/Model" },
+          { id: "alias-bbb", root: "org/Model" },
+          { id: "alias-ccc", root: "org/Two" },
+          { id: "alias-ddd" },
+          { id: "alias-eee" },
+        ],
+      }),
+      { status: 200 },
+    );
+
+  const models = await fetchLiveModels("token");
+  assert.deepEqual(models.map((m) => m.id).sort(), ["alias-aaa", "alias-ccc", "alias-ddd", "alias-eee"]);
 });
 
 test("the gateway URL and env var are the ones the hosts advertise", () => {
@@ -483,8 +566,10 @@ test("the rerank aliases are not chat models", () => {
   assert.ok(NOT_CHAT.test("alias-qwen3-8b-reranking"));
 });
 
-// Top-level merge fields from the saved 2026-12-14 /v1/models answer; expected is from core 0.2.3.
-test("the 2026-12-14 gateway payload keeps its pre-redesign merge", () => {
+// Top-level merge fields from the saved 2026-12-14 /v1/models answer; expected is the deduped
+// merge: one alias per deployment (named-rate row first, then shortest id), plus the two
+// EXTRA_CHAT descriptive ids, in payload order.
+test("the 2026-12-14 gateway payload merges to one entry per deployment", () => {
   const payload = [
     {"id":"70 - EVE-Instruct - Expert Earth Observation and Earth Science (ES) domains","root":"eve-esa/EVE-Instruct","max_model_len":131072},
     {"id":"alias-eve","root":"eve-esa/EVE-Instruct","max_model_len":131072},
@@ -570,28 +655,22 @@ test("the 2026-12-14 gateway payload keeps its pre-redesign merge", () => {
     {"id":"alias-eve","root":"eve-esa/EVE-Instruct","contextWindow":131072},
     {"id":"alias-fast","root":"openai/gpt-oss-120b","contextWindow":131072},
     {"id":"alias-large","root":"nvidia/Qwen3.8-Flash-Next-NVFP4","contextWindow":262144},
-    {"id":"alias-qwen3.8-flash-next","root":"nvidia/Qwen3.8-Flash-Next-NVFP4","contextWindow":262144},
-    {"id":"alias-qwen38-27b","root":"Qwen/Qwen3.8-27B-FP8","contextWindow":262144},
     {"id":"alias-code","root":"Qwen/Qwen3.8-27B-FP8","contextWindow":262144},
     {"id":"alias-qwen4-35b","root":"Qwen/Qwen4-35B-A3B-FP8","contextWindow":1048576},
-    {"id":"alias-aleph-kolibri-1","root":"/p/scratch/chpsadm/strube1/models/Kolibri-1.1","contextWindow":262144},
-    {"id":"alias-apertus","root":"/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B","contextWindow":262144},
-    {"id":"alias-apertus-70b","root":"/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B","contextWindow":262144},
-    {"id":"alias-arete","root":"/p/haicluster/llama/FastChat/models/HyperArete-27B-W4A16","contextWindow":150000},
+    {"id":"Qwen 3.8 Flash Next 125B - strong general model, ~940k context","root":"/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16","contextWindow":940000},
+    {"id":"Qwen 4 35B - very fast everyday chat, code & images, 256k context","root":"/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B","contextWindow":262144},
     {"id":"alias-bienenelfe-1.1","root":"/p/scratch/chpsadm/strube1/models/Kolibri-1.1","contextWindow":262144},
+    {"id":"alias-apertus","root":"/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B","contextWindow":262144},
+    {"id":"alias-arete","root":"/p/haicluster/llama/FastChat/models/HyperArete-27B-W4A16","contextWindow":150000},
     {"id":"alias-cellgemma","root":"/p/scratch/chpsadm/strube1/models/cellgemma-e4b","contextWindow":16384},
     {"id":"alias-deepseek-v41-flash-booster","root":"/p/scratch/chpsadm/strube1/models/DeepSeek-V4.1-Flash-1214","contextWindow":1048576},
     {"id":"alias-ergo","root":"/p/scratch/chpsadm/strube1/models/Ergo","contextWindow":524288},
     {"id":"alias-glm-5.3-flash","root":"/p/scratch/chpsadm/strube1/models/GLM-5.3-Flash-AWQ-W4A16","contextWindow":1048576},
     {"id":"alias-huge","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL","contextWindow":1048576},
-    {"id":"alias-hyper-arete","root":"/p/haicluster/llama/FastChat/models/HyperArete-27B-W4A16","contextWindow":150000},
     {"id":"alias-hyperqwen","root":"/p/haicluster/llama/FastChat/models/HyperQwen/models/Qwen3.8-27B-W4A16-AutoRound","contextWindow":150000},
-    {"id":"alias-hyperqwen-27b","root":"/p/haicluster/llama/FastChat/models/HyperQwen/models/Qwen3.8-27B-W4A16-AutoRound","contextWindow":150000},
     {"id":"alias-kimi-k3-1m","root":"/p/scratch/chpsadm/strube1/models/Kimi-K3.1-Pro","contextWindow":1048576},
-    {"id":"alias-kimi-k31-pro","root":"/p/scratch/chpsadm/strube1/models/Kimi-K3.1-Pro","contextWindow":1048576},
     {"id":"alias-medgemma","root":"/p/scratch/chpsadm/strube1/models/medgemma-2-26b-a4b-it","contextWindow":131072},
     {"id":"alias-mimo-v2.6-flash","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Flash-RL","contextWindow":524288},
-    {"id":"alias-mimo-v2.6-pro","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL","contextWindow":1048576},
     {"id":"alias-mistral-large","root":"alias-mistral-large","contextWindow":262144},
     {"id":"alias-muse-spark","root":"/p/scratch/chpsadm/strube1/models/Muse-Spark-Open-816B-A42B","contextWindow":1048576},
     {"id":"alias-ocr","root":null,"contextWindow":262144},
@@ -600,6 +679,6 @@ test("the 2026-12-14 gateway payload keeps its pre-redesign merge", () => {
     {"id":"deepseek-v4.1-flash-at-hzdr","root":null,"contextWindow":1048576},
   ];
   assert.equal(payload.length, 79);
-  assert.equal(expected.length, 31);
+  assert.equal(expected.length, 25);
   assert.equal(JSON.stringify(mergeLiveModels(payload)), JSON.stringify(expected));
 });
