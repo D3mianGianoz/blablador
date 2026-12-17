@@ -54,13 +54,14 @@ makes that drift harder to cause; it does not make the rule optional.
   network-free; CI and each package's `prepublishOnly` run only these.
 - `npm run test:live` at the root runs the three live suites: core's `/v1/models` contract (the
   only test proving the gateway still answers the way both hosts assume), pi's behaviour
-  checklist, and opencode's real-CLI plugin load. Needs `BLABLADOR_API_TOKEN` (a Helmholtz
-  Codebase GitLab PAT, `read_user`); the CI steps are gated on the secret, so a green live run
-  always means a real token was used. Runs weekly + on demand (`live.yml`), never per-push: it
-  costs real calls.
-- The `BLABLADOR_API_TOKEN` PAT expires (GitLab caps it at ≤1 year): when the weekly live run
-  goes red with 401s and nothing else changed, mint a fresh one and `gh secret set
-  BLABLADOR_API_TOKEN -R D3mianGianoz/blablador`.
+  checklist, and opencode's real-CLI plugin load. Needs `BLABLADOR_API_TOKEN` (a Blablador API
+  key from <https://token.blablador.fz-juelich.de>); the CI steps are gated on the secret, so a
+  green live run always means a real token was used. Runs weekly + on demand (`live.yml`), never
+  per-push: it costs real calls.
+- The `BLABLADOR_API_TOKEN` key expires (at most 365 days; old Helmholtz Codebase tokens stop
+  working in October 2027): when the weekly live run goes red with 401s and nothing else changed,
+  create a fresh one in the Token Generator and `gh secret set BLABLADOR_API_TOKEN -R
+  D3mianGianoz/blablador`.
 
 ## Gateway facts (measured, not from the docs — trust these over guesses)
 

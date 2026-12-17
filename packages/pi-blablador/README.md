@@ -20,14 +20,14 @@ can vary.
 
 ## Auth
 
-Blablador takes a Helmholtz Codebase personal access token (a GitLab PAT with the `read_user` scope):
+Blablador takes an API key from the [Blablador Token Generator](https://token.blablador.fz-juelich.de):
 
 ```bash
-export BLABLADOR_API_TOKEN=glpat-...
+export BLABLADOR_API_TOKEN=blablador-...
 ```
 
-Create one at <https://codebase.helmholtz.cloud/-/user_settings/personal_access_tokens>. **Tokens last
-at most one year** — a sudden 401 is usually this.
+Sign in with JSC Login and create a token there. **Tokens expire after at most 365 days**, so a
+sudden 401 is usually an expired key. Old Helmholtz Codebase tokens still work until October 2027.
 
 `/login` works too: pick **Blablador**, paste the key, and it is stored in `~/.pi/agent/auth.json`,
 where it takes precedence over the environment variable. The provider id stays lowercase — `blablador`
