@@ -134,6 +134,7 @@ know returns HTTP 400, so the plugin publishes only the variants each family acc
 | Muse | `alias-muse-spark` | `low`, `medium`, `high`, `xhigh` |
 | Mistral | `alias-ergo` | `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
 | Mistral 5 | `alias-mistral5-flash` | `minimal`, `low`, `high`, `max` |
+| OCR | `alias-ocr` | `none`, `minimal`, `low`, `medium`, `high` |
 | Permissive | `alias-code`, `alias-qwen4-35b`, `alias-qwen3.8-flash-next-940k`, `alias-eve`, `alias-huge`, `alias-glm-5.3-flash`, `alias-mimo-v2.6-flash`, `alias-mimo-v2.6-pro`, `alias-aleph-kolibri-1` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
 | Generic | unlisted aliases | fallback guesses |
 | None | `20 - EVE-Instruct` (guard; left the catalog 2026-12-18) | the field is never sent |
