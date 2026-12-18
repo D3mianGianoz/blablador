@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="#3578e5">
+  <!-- Official Blablador mark (helmholtz-blablador.fz-juelich.de), JSC docs primary blue so it reads on GitHub's light and dark README backgrounds. -->
+  <g transform="translate(1.8 1.5) scale(.03255)">
+    <path d="M495.96,0H131.03C58.66,0,0,58.66,0,131.03v279.33c0,72.36,58.66,131.03,131.03,131.03h359.19l136.76,103.85V131.03C626.98,58.66,568.32,0,495.96,0ZM587.2,409.52v155.55l-72.92-55.37-6.29-4.78V177.78h-39.79v323.82H131.03c-50.31,0-91.24-40.93-91.24-91.24V131.03c0-50.31,40.93-91.24,91.24-91.24h364.93c50.31,0,91.24,40.93,91.24,91.24v278.5Z"/>
+    <circle cx="151.59" cy="178.57" r="50"/>
+    <circle cx="363.49" cy="178.57" r="50"/>
+    <polygon points="191.23 289.2 191.23 328.99 235.04 328.99 235.04 386 269.68 386 269.68 328.99 313.49 328.99 313.49 289.2 191.23 289.2"/>
+  </g>
+</svg>
