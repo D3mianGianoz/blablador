@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { ai, Message } from "@opencode/ai";
 import { OpenAICompatible } from "@opencode/ai/providers/openai-compatible";
+import { model as imageModel } from "@opencode/ai/providers/openai-compatible/images";
 import plugin, { REFRESH_TTL_MS } from "../dist/index.js";
 import { BASE_URL, FALLBACK_MODELS, IMAGE_MODELS, MAX_OUTPUT, MIN_CATALOG } from "../dist/catalog.js";
 
@@ -216,6 +217,15 @@ test("registers the integration, provider, models, and hooks", async (t) => {
   assert.equal(flux.capabilities.tools, false);
   assert.equal(record.models.get("alias-image").type, "image");
   assert.equal(record.models.get("alias-image").name, "Qwen-Image-2.1 (alias-image)");
+  // The per-model package override must resolve and build the image model OpenCode expects.
+  const builtImage = imageModel(flux.modelID, {
+    provider: "blablador",
+    baseURL: BASE_URL,
+    apiKey: "offline-token",
+    body: flux.body,
+  });
+  assert.equal(builtImage.kind, "image");
+  assert.equal(builtImage.api.name, "openai-images");
 
   const huge = record.models.get("alias-huge");
   assert.equal(huge.limit.context, 1_048_576);

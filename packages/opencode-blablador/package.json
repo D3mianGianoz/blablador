@@ -41,7 +41,7 @@
     "prepublishOnly": "npm run typecheck && npm test"
   },
   "peerDependencies": {
-    "@opencode/plugin": ">=2.1.4"
+    "@opencode/plugin": ">=2.2.1"
   },
   "dependencies": {
     "blablador-core": "0.3.3"
