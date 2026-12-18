@@ -31,7 +31,7 @@
 		"node": ">=22.18.0"
 	},
 	"dependencies": {
-		"blablador-core": "0.3.1"
+		"blablador-core": "0.3.2"
 	},
 	"scripts": {
 		"test": "node --test \"test/**/*.test.mjs\"",

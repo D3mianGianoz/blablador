@@ -7,7 +7,7 @@
 // Skips cleanly when the token is absent so CI without a secret stays green.
 //
 //   npm run test:live
-import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, EXTRA_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank, diffCatalog, FALLBACK_MODELS } from "../index.js";
+import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, EXTRA_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank, diffCatalog, FALLBACK_MODELS, visionRecorded } from "../index.js";
 
 const token = (process.env[TOKEN_ENV] ?? "").trim();
 
@@ -66,6 +66,13 @@ if (models) {
   if (drift.familyGaps.length) notes.push(`no family match: ${drift.familyGaps.join(", ")}`);
   if (drift.added.length) notes.push(`${drift.added.length} live id(s) not in the seed: ${drift.added.join(", ")}`);
   if (notes.length) console.log(`NOTE  catalog drift: ${notes.join("; ")}`);
+
+  // A live chat deployment with no recorded vision decision needs a red-PNG probe; absence is
+  // "untested", not "text-only".
+  const untestedVision = models.filter((model) => !visionRecorded(model));
+  if (untestedVision.length) {
+    console.log(`NOTE  vision decision missing for live chat model(s): ${untestedVision.map((model) => model.root ?? model.id).join(", ")}`);
+  }
 }
 
 // The counting endpoint: the gateway runs the model's real tokenizer over a prompt (no inference)

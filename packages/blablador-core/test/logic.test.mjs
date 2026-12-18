@@ -28,6 +28,7 @@ import {
   rerank,
   resolveToken,
   supportsVision,
+  visionRecorded,
   diffCatalog,
   tokenize,
 } from "../index.js";
@@ -37,7 +38,7 @@ import {
 test("the runtime exports match the declared .d.ts surface", async () => {
   const declared = [
     "BASE_URL", "TOKEN_ENV", "DEFAULT_CONTEXT", "MAX_OUTPUT", "MIN_CATALOG", "NOT_CHAT",
-    "EXTRA_CHAT", "VISION", "ROOTS", "FALLBACK_MODELS", "EFFORT", "familyOf", "rateBucket", "supportsVision", "diffCatalog", "displayName",
+    "EXTRA_CHAT", "VISION", "ROOTS", "FALLBACK_MODELS", "EFFORT", "familyOf", "rateBucket", "supportsVision", "visionRecorded", "diffCatalog", "displayName",
     "outputCap", "resolveToken", "mergeLiveModels", "fetchLiveModels", "tokenize",
     "DEFAULT_RERANK_MODEL", "rerank",
   ];
@@ -117,8 +118,22 @@ test("VISION and the measured context groups stay put", () => {
   assert.ok(!VISION.has("alias-fast"), "alias-fast is text-only; claiming vision hides dropped images");
   assert.deepEqual([...VISION].sort(), [
     "alias-code", "alias-large", "alias-ocr", "alias-qwen3.8-27b", "alias-qwen3.8-flash-next",
-    "alias-qwen38-27b", "alias-qwen38-quick",
+    "alias-qwen38-27b", "alias-qwen38-quick", "deepseek-v4.1-flash-at-hzdr",
   ].sort());
+});
+
+test("vision decisions follow the measured deployment roots (2026-12-18 probes)", () => {
+  for (const [root, info] of Object.entries(ROOTS)) {
+    assert.equal(typeof info.vision, "boolean", `${root} has no recorded vision decision`);
+    assert.equal(supportsVision({ id: "alias-new", root }), info.vision, `${root} vision decision`);
+    assert.equal(visionRecorded({ id: "alias-new", root }), true, `${root} recording`);
+  }
+  assert.equal(supportsVision({ id: "alias-new", root: "made-up/Unprobed" }), false);
+  assert.equal(visionRecorded({ id: "alias-new", root: "made-up/Unprobed" }), false);
+  assert.equal(supportsVision({ id: "deepseek-v4.1-flash-at-hzdr", root: null }), true);
+  assert.equal(supportsVision({ id: "alias-ocr", root: null }), true);
+  assert.equal(visionRecorded({ id: "alias-ocr", root: null }), true);
+  assert.equal(visionRecorded({ id: "alias-new", root: null }), false);
 });
 
 test("a new alias inherits window and vision from a confirmed root", () => {

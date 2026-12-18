@@ -105,6 +105,16 @@ These are facts about the gateway, not about the packages:
   give the reasoning budget room: `max_tokens: 16` came back empty because reasoning ate it all,
   which looks exactly like a dropped image. Both EXTRA_CHAT prose roots answered "Red" with
   `multimodal_tokens: {image: 64}` (2026-12-16), so both are `vision: true` in `ROOTS`.
+- Vision probe 2026-12-18 (all live chat roots; `max_tokens: 2048`; red PNG plus a left-red/right-blue
+  two-colour PNG): confirmed vision true for Qwen3.8-27B-FP8, Qwen3.8-Flash-Next (NVFP4 and AWQ),
+  Qwen4-35B-A3B-FP8 (red probe took ~96s), MedGemma, Kimi-K3.1-Pro, GLM-5.3-Flash, Muse-Spark,
+  HyperArete, Apertus-v1.5-70B, DeepSeek-V4.1-Flash-1214, `deepseek-v4.1-flash-at-hzdr` and
+  `NemoChonk-Nano-95B-A7B-Preview`. Rejected with 400: EVE, CellGemma, HyperQwen, Ergo, Science (the
+  Kolibri alias also 400s, misnaming `alias-bienenelfe-1.1`). `alias-fast` answers "can't see the
+  image". A 200 is not proof: `alias-mistral5-flash` answered "White" for both solid red and blue,
+  `alias-huge` "Black" and `alias-mimo-v2.6-flash` "Blue" for red; these stay `vision: false`. The
+  API docs listed EVE as vision-capable and the Qwen/Arete descriptions implied more; the probes are
+  the contract.
 - `alias-mistral-large` is the one alias served by sglang, and its vocabulary has no off level:
   `reasoning_effort: "none"` is HTTP 400 (measured 2026-11-03, 2026-11-27 and 2026-12-09;
   `minimal`/`low`/`medium`/`high`/`xhigh`/`max` answer — the error text lists only low/medium/high,
