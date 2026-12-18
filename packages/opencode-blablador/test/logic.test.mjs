@@ -12,14 +12,18 @@ import { EFFORT, variantsFor } from "../dist/catalog.js";
 test("dist re-exports the shared core surface", () => {
   for (const name of [
     "BASE_URL",
+    "DEFAULT_OCR_MODEL",
     "EFFORT",
     "FALLBACK_MODELS",
+    "MAX_OCR_IMAGE_BYTES",
     "MAX_OUTPUT",
     "MIN_CATALOG",
     "VISION",
     "displayName",
     "familyOf",
     "fetchLiveModels",
+    "imageDataUrl",
+    "ocr",
     "outputCap",
     "resolveToken",
     "variantsFor",
@@ -61,13 +65,9 @@ test("variantsFor publishes only the levels each family's backend accepts", () =
   const mistral = variantsFor(model("alias-mistral-large"));
   assert.deepEqual(mistral.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "xhigh"]);
 
-  // eve takes none|high; OCR is chat-shaped per the API reference and stops at high; Apertus is
-  // permissive.
+  // eve takes none|high; Apertus is permissive.
   const eve = variantsFor(model("alias-eve", "eve-esa/EVE-Instruct"));
   assert.deepEqual(eve.map((variant) => variant.id).sort(), ["high", "none"]);
-
-  const ocr = variantsFor(model("alias-ocr"));
-  assert.deepEqual(ocr.map((variant) => variant.id).sort(), ["high", "low", "medium", "minimal", "none"]);
 
   const apertus = variantsFor(model("alias-apertus"));
   assert.deepEqual(apertus.map((variant) => variant.id).sort(), [
@@ -93,7 +93,7 @@ test("variantsFor publishes only the levels each family's backend accepts", () =
 
   // Every variant carries the word it will send; a null level is never offered.
   for (const variant of [
-    ...code, ...qwen, ...qwen4, ...oss, ...kimi, ...deepseek, ...muse, ...mistral, ...eve, ...ocr, ...apertus, ...permissive,
+    ...code, ...qwen, ...qwen4, ...oss, ...kimi, ...deepseek, ...muse, ...mistral, ...eve, ...apertus, ...permissive,
   ]) {
     assert.equal(variant.reasoningEffort, variant.id);
   }

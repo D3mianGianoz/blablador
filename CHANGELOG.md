@@ -4,6 +4,17 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
+## 0.3.3
+
+### Added
+- `blablador-core` exports `DEFAULT_OCR_MODEL`, `MAX_OCR_IMAGE_BYTES`, `imageDataUrl` and `ocr`,
+  calling `alias-ocr` through `/v1/chat/completions` with one image part.
+- Both hosts register an `ocr` tool for local image files or `data:image/...` URLs, returning the
+  OCR text/Markdown. `alias-ocr` is removed from the chat catalog (`NOT_CHAT`, vision and effort
+  maps): it is OCR-only and rejects OpenCode's tool payload with HTTP 400 ("auto tool choice
+  requires --enable-auto-tool-choice"). Image input is capped at 20 MiB and PDFs must be rendered
+  to page images first.
+
 ## 0.3.1
 
 ### Changed
