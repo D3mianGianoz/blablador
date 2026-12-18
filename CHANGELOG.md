@@ -4,6 +4,15 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
+## Unreleased
+
+### Added
+- `opencode-blablador` publishes `alias-flux2` and `alias-image` as OpenCode `type: "image"`
+  models, enabling the built-in `generate_image` tool for text generation and single-reference
+  image edits without putting them in the session model picker. Multiple reference images are
+  rejected by the gateway. Requires `@opencode/plugin` 2.2.1 or newer: the model `type` field and
+  the openai-compatible images package export landed in that host release.
+
 ## 0.4.0
 
 ### Added

@@ -9,6 +9,7 @@ import {
   DEFAULT_RERANK_MODEL,
   EFFORT,
   FALLBACK_MODELS,
+  IMAGE_MODELS,
   MAX_OCR_IMAGE_BYTES,
   TOKEN_ENV,
   displayName,
@@ -29,6 +30,7 @@ import {
 } from "./catalog.js";
 
 const PACKAGE = "@opencode/ai/providers/openai-compatible";
+const IMAGE_PACKAGE = "@opencode/ai/providers/openai-compatible/images";
 const PROVIDER_ID = Provider.ID.make("blablador");
 const INTEGRATION_ID = Integration.ID.make("blablador");
 const FETCH_TIMEOUT_MS = 10_000;
@@ -119,6 +121,24 @@ function modelInfo(
   };
 }
 
+function imageModelInfo(image: (typeof IMAGE_MODELS)[number]): Model.Info {
+  const base = Model.Info.default(PROVIDER_ID, Model.ID.make(image.id));
+  return {
+    ...base,
+    type: "image",
+    package: IMAGE_PACKAGE,
+    name: image.name,
+    // The chat-shaped limit defaults (200k/32k) ride along: the image driver never reads limit,
+    // and image models cannot be session models, so there is no window math to get wrong.
+    capabilities: {
+      ...base.capabilities,
+      tools: false,
+      input: ["text", "image"],
+      output: ["image"],
+    },
+  };
+}
+
 export default Plugin.define({
   id: "opencode-blablador",
   async setup(ctx) {
@@ -201,7 +221,10 @@ export default Plugin.define({
           settings: { baseURL: BASE_URL },
           integrationID: INTEGRATION_ID,
         },
-        models: catalog.models.map((model) => modelInfo(model, neutralGatewayIds)),
+        models: [
+          ...catalog.models.map((model) => modelInfo(model, neutralGatewayIds)),
+          ...IMAGE_MODELS.map(imageModelInfo),
+        ],
       });
     });
 

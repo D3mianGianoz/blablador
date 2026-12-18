@@ -151,7 +151,13 @@ These are facts about the gateway, not about the packages:
   answers HTTP 400 "auto tool choice requires --enable-auto-tool-choice" (2026-12-18), so it is
   filtered by `NOT_CHAT` and reached through the `ocr` tool only. The live OpenCode CLI called the
   `ocr` tool on that PNG and returned `HELLO OCR 123`.
-- `alias-mistral-large` was the one alias served by sglang, and its vocabulary had no off level:
+- Image generation 2026-12-18: `alias-flux2` and `alias-image` work through OpenCode's stock
+  `@opencode/ai/providers/openai-compatible/images` model (no custom adapter needed). `POST
+  /v1/images/generations` and a single-reference `POST /v1/images/edits` return JPEG bytes with
+  `output_format: "jpeg"`; two reference images are rejected with HTTP 400 ("Only a single image is
+  supported by this model"). The live OpenCode CLI called `generate_image` with
+  `blablador/alias-flux2` and saved a 40 KB JPEG.
+- `alias-mistral-large` is the one alias served by sglang, and its vocabulary has no off level:
   `reasoning_effort: "none"` is HTTP 400 (measured 2026-11-03, 2026-11-27 and 2026-12-09;
   `minimal`/`low`/`medium`/`high`/`xhigh`/`max` answer — the error text lists only low/medium/high,
   ignore that). It misreports itself as `1 validation error for Tool / function Field required`, so a

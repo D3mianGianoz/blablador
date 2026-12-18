@@ -14,6 +14,8 @@ supports.
 - **Passage reranking** (`rerank`) to rank candidate passages or snippets by relevance before
   spending a chat request on all of them.
 - **OCR** (`ocr`) to read text from a local image or data URL with `alias-ocr`.
+- **Image generation** (`generate_image`) through `alias-flux2` and `alias-image`, outside the
+  session model picker.
 - **Env or `/connect` authentication**, with no plaintext token in the config file.
 - Uses OpenCode's native `@opencode/ai/providers/openai-compatible` driver for streaming and tools.
 
@@ -157,7 +159,7 @@ the retired `20 - EVE` guard still sends no field.
 At startup the plugin:
 
 1. Keeps `alias-*` chat models plus the verified unaliased chat models.
-2. Drops embeddings, rerankers, image/video/voice endpoints, and other non-chat models.
+2. Drops embeddings, rerankers, image/video/voice endpoints, and other non-chat models from the chat catalog. `alias-flux2` and `alias-image` are published separately as OpenCode `type: "image"` models.
 3. Fills missing roots and context windows from the bundled floor and known deployment roots.
 4. Replaces the fallback list only if at least five chat models remain.
 
@@ -165,6 +167,18 @@ Discovery runs at startup, whenever the Blablador credential changes, and on a t
 the provider is republished only when the alias list actually moved. The output cap
 shrinks below 16,384 for any model whose live window is smaller than the gateway ceiling, so the
 prompt always keeps room inside the window.
+
+## Image generation
+
+`alias-flux2` (FLUX.2-dev) and `alias-image` (Qwen-Image-2.1) are published as OpenCode
+`type: "image"` models so the built-in `generate_image` tool can use them. They are not offered in
+the session model picker. Prompts go to Blablador `/v1/images/generations`, and one reference image
+goes to `/v1/images/edits` (measured 2026-12-18: both endpoints return JPEG bytes with
+`output_format: "jpeg"`). Blablador rejects multiple reference images with HTTP 400
+("Only a single image is supported by this model"), so edits are single-reference. The image models
+are static and require the aliases to be live on the gateway. The stock OpenCode image driver lowers
+`aspect`/`resolution` to `size: WIDTHxHEIGHT` multiples of 16; only gateway-supported sizes should
+be requested.
 
 ## Limitations
 
