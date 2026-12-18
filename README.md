@@ -16,7 +16,7 @@ and the reasoning levels each backend actually accepts.
 [Blablador](https://blablador.fz-juelich.de) is a research LLM service run by JSC (Forschungszentrum
 Jülich) for Helmholtz: a rotating set of open models behind an OpenAI-compatible API. These packages
 register it with your coding agent, so you get the models JSC serves today, the context ceilings the
-gateway really enforces, and reasoning levels that don't 400.
+gateway really enforces, and the reasoning effort each backend accepts.
 
 ## Install
 
@@ -38,9 +38,14 @@ Generator](https://token.blablador.fz-juelich.de), either through `/connect` (Op
 and the measured context and reasoning tables:
 [`opencode-blablador`](packages/opencode-blablador) · [`pi-blablador`](packages/pi-blablador).
 
+## Check it works
+
+- **OpenCode:** once a key is set, **Blablador** appears in the model picker.
+- **Pi:** `pi auth check --provider blablador` prints `ready`; `pi --list-models blablador` lists the catalog.
+
 ## What you get
 
-- **A live catalog, not a stale list.** The `alias-*` models JSC serves change without notice, so the
+- **A live catalog.** The `alias-*` models JSC serves change without notice, so the
   adapters refresh `/v1/models` and keep a bundled fallback for cold starts.
 - **Context windows that are real.** 1,048,576 / 262,144 / 131,072 tokens per model, measured against
   the gateway, instead of a blanket 98k cap.
@@ -57,7 +62,7 @@ catalog contract and can't drift apart:
 
 | package | what it is |
 |---|---|
-| [`blablador-core`](packages/blablador-core) | the catalog contract — pure ESM, zero deps, the single source of truth |
+| [`blablador-core`](packages/blablador-core) | the catalog contract: pure ESM, zero deps, the single source of truth |
 | [`pi-blablador`](packages/pi-blablador) | Pi provider adapter |
 | [`opencode-blablador`](packages/opencode-blablador) | OpenCode plugin adapter |
 
@@ -75,12 +80,12 @@ re-deriving the catalog by hand. Contributions and new adapters are welcome; sta
 
 ```sh
 npm install        # one root lockfile; the workspace links core into both hosts
-npm test           # all three offline suites — no token, no network
+npm test           # all three offline suites, no token, no network
 npm run typecheck  # the two TypeScript packages
 npm run test:live  # real-gateway contracts; needs BLABLADOR_API_TOKEN, CI gates on the secret
 ```
 
-Catalog rules change in `blablador-core` only — see [AGENTS.md](AGENTS.md).
+Catalog rules change in `blablador-core` only; see [AGENTS.md](AGENTS.md).
 
 ## Releasing
 
