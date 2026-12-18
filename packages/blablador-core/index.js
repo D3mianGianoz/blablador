@@ -49,20 +49,31 @@ export function rateBucket(id) {
 }
 
 // Roots are confirmed by /v1/models; windows were measured against the gateway, not the guide.
+// vision is the measured input capability per deployment (red/bicolour PNG probes, 2026-12-18).
 export const ROOTS = {
   "Qwen/Qwen3.8-27B-FP8": { contextWindow: 262_144, vision: true },
   "nvidia/Qwen3.8-Flash-Next-NVFP4": { contextWindow: 262_144, vision: true },
-  "openai/gpt-oss-120b": { contextWindow: 131_072 },
-  "eve-esa/EVE-Instruct": { contextWindow: 131_072 },
+  "Qwen/Qwen4-35B-A3B-FP8": { contextWindow: 1_048_576, vision: true },
+  "openai/gpt-oss-120b": { contextWindow: 131_072, vision: false },
+  "eve-esa/EVE-Instruct": { contextWindow: 131_072, vision: false },
   "/p/scratch/chpsadm/strube1/models/Swift-1.5-Qwen3.8-27b": { contextWindow: 262_144, vision: true },
-  "/p/scratch/chpsadm/strube1/models/Kolibri-1.1": { contextWindow: 262_144 },
-  "/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B": { contextWindow: 262_144 },
-  "/p/scratch/chpsadm/strube1/models/DeepSeek-V4.1-Flash-1214": { contextWindow: 1_048_576 },
-  "/p/scratch/chpsadm/strube1/models/GLM-5.3-Flash-AWQ-W4A16": { contextWindow: 1_048_576 },
-  "/p/scratch/chpsadm/strube1/models/Kimi-K3.1-Pro": { contextWindow: 1_048_576 },
-  "/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Flash-RL": { contextWindow: 524_288 },
-  "/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL": { contextWindow: 1_048_576 },
-  "/p/scratch/chpsadm/strube1/models/Muse-Spark-Open-816B-A42B": { contextWindow: 1_048_576 },
+  "/p/scratch/chpsadm/strube1/models/Kolibri-1.1": { contextWindow: 262_144, vision: false },
+  "/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B": { contextWindow: 262_144, vision: true },
+  "/p/scratch/chpsadm/strube1/models/DeepSeek-V4.1-Flash-1214": { contextWindow: 1_048_576, vision: true },
+  "/p/scratch/chpsadm/strube1/models/GLM-5.3-Flash-AWQ-W4A16": { contextWindow: 1_048_576, vision: true },
+  "/p/scratch/chpsadm/strube1/models/Kimi-K3.1-Pro": { contextWindow: 1_048_576, vision: true },
+  "/p/scratch/chpsadm/strube1/models/medgemma-2-26b-a4b-it": { contextWindow: 131_072, vision: true },
+  "/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Flash-RL": { contextWindow: 524_288, vision: false },
+  "/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL": { contextWindow: 1_048_576, vision: false },
+  "/p/scratch/chpsadm/strube1/models/Muse-Spark-Open-816B-A42B": { contextWindow: 1_048_576, vision: true },
+  "NemoChonk-Nano-95B-A7B-Preview": { contextWindow: 1_048_576, vision: true },
+  // Returns HTTP 200 but guessed "White" for both solid red and blue PNGs; not usable for images.
+  "NemoChonk-Flash-422B-A24B-Preview": { contextWindow: 1_048_576, vision: false },
+  "/p/haicluster/llama/FastChat/models/HyperArete-27B-W4A16": { contextWindow: 150_000, vision: true },
+  "/p/haicluster/llama/FastChat/models/HyperQwen/models/Qwen3.8-27B-W4A16-AutoRound": { contextWindow: 150_000, vision: false },
+  "/p/scratch/chpsadm/strube1/models/cellgemma-e4b": { contextWindow: 16_384, vision: false },
+  "/p/scratch/chpsadm/strube1/models/Hydrogen-1.0-NVFP4": { contextWindow: 262_144, vision: false },
+  "/p/scratch/chpsadm/strube1/models/Ergo": { contextWindow: 524_288, vision: false },
   // The two EXTRA_CHAT prose rows: windows as /v1/models reports them; both answered a red-PNG
   // prompt with "Red" (2026-12-16), so both roots take image input.
   "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16": { contextWindow: 940_000, vision: true },
@@ -77,15 +88,28 @@ const VISION_ROOT_IDS = {
   "alias-qwen3.8-flash-next": "nvidia/Qwen3.8-Flash-Next-NVFP4",
   "alias-qwen38-quick": "/p/scratch/chpsadm/strube1/models/Swift-1.5-Qwen3.8-27b",
 };
+// Rootless chat ids need an explicit true or false decision; false entries can be added here
+// without joining VISION, so the live drift NOTE can tell text-only from unprobed.
+const ROOTLESS_VISION = {
+  "alias-qwen3.8-27b": true,
+  "deepseek-v4.1-flash-at-hzdr": true,
+};
 export const VISION = new Set([
   ...Object.keys(VISION_ROOT_IDS).filter((id) => ROOTS[VISION_ROOT_IDS[id]]?.vision),
-  "alias-qwen3.8-27b",
+  ...Object.keys(ROOTLESS_VISION).filter((id) => ROOTLESS_VISION[id]),
 ]);
 
 // VISION stays exported because hosts and tests pin its id set; supportsVision is the runtime
 // check and is strictly stronger: it also covers new aliases on a vision root.
 export function supportsVision(model) {
   return VISION.has(model.id) || ROOTS[model.root]?.vision === true;
+}
+
+// True when this deployment (or rootless id) has a recorded true-or-false vision decision.
+export function visionRecorded(model) {
+  return model.root == null
+    ? Object.hasOwn(ROOTLESS_VISION, model.id)
+    : typeof ROOTS[model.root]?.vision === "boolean";
 }
 
 // The offline floor contains only docs-stable ids or ids with a named rate-limit policy row.

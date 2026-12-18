@@ -50,6 +50,8 @@ export declare function diffCatalog(
 /** Named chat policy row, or "default"; rate policy is maintained manually. */
 export declare function rateBucket(id: string): string;
 export declare function supportsVision(model: Pick<CatalogModel, "id" | "root">): boolean;
+/** True when this deployment (or rootless id) has a recorded true-or-false vision decision. */
+export declare function visionRecorded(model: Pick<CatalogModel, "id" | "root">): boolean;
 export declare function displayName(model: CatalogModel, rootFirst?: boolean): string;
 export declare function outputCap(contextWindow: number): number;
 

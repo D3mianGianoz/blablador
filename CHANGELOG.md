@@ -4,6 +4,18 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
+## 0.3.4
+
+### Changed
+- Vision support is measured across every live chat deployment (2026-12-18 probes): both pickers
+  now advertise image input for Qwen3.8/4, MedGemma, Kimi-K3.1-Pro, GLM-5.3-Flash, Muse-Spark,
+  HyperArete, Apertus-v1.5-70B, both DeepSeek-V4.1-Flash deployments and `NemoChonk-Nano-95B-A7B-Preview`.
+  Text-only or unusable roots record `vision: false`; `alias-mistral5-flash` returned HTTP 200 but
+  guessed "White" for both a red and a blue PNG, and `alias-huge`/`alias-mimo-v2.6-flash` guessed
+  wrong colours, so a 200 alone does not claim vision.
+- The core live contract now prints a NOTE for any live chat root without a recorded vision decision,
+  so a new deployment is noticed instead of silently staying text-only.
+
 ## 0.3.3
 
 ### Added
