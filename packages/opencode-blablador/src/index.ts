@@ -9,6 +9,7 @@ import {
   DEFAULT_RERANK_MODEL,
   EFFORT,
   FALLBACK_MODELS,
+  IMAGE_MODELS,
   MAX_OCR_IMAGE_BYTES,
   TOKEN_ENV,
   displayName,
@@ -28,6 +29,7 @@ import {
 } from "./catalog.js";
 
 const PACKAGE = "@opencode/ai/providers/openai-compatible";
+const IMAGE_PACKAGE = "@opencode/ai/providers/openai-compatible/images";
 const PROVIDER_ID = Provider.ID.make("blablador");
 const INTEGRATION_ID = Integration.ID.make("blablador");
 const FETCH_TIMEOUT_MS = 10_000;
@@ -97,6 +99,23 @@ function modelInfo(model: CatalogModel): Model.Info {
       id: Model.VariantID.make(variant.id),
       settings: { reasoningEffort: variant.reasoningEffort },
     })),
+  };
+}
+
+function imageModelInfo(image: (typeof IMAGE_MODELS)[number]): Model.Info {
+  const base = Model.Info.default(PROVIDER_ID, Model.ID.make(image.id));
+  return {
+    ...base,
+    type: "image",
+    package: IMAGE_PACKAGE,
+    name: image.name,
+    // Image models take a prompt and optional reference image, and return image bytes.
+    capabilities: {
+      ...base.capabilities,
+      tools: false,
+      input: ["text", "image"],
+      output: ["image"],
+    },
   };
 }
 
@@ -178,7 +197,7 @@ export default Plugin.define({
           settings: { baseURL: BASE_URL },
           integrationID: INTEGRATION_ID,
         },
-        models: catalog.models.map(modelInfo),
+        models: [...catalog.models.map(modelInfo), ...IMAGE_MODELS.map(imageModelInfo)],
       });
     });
 

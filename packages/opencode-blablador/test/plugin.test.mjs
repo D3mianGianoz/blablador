@@ -6,7 +6,7 @@ import test from "node:test";
 import { ai, Message } from "@opencode/ai";
 import { OpenAICompatible } from "@opencode/ai/providers/openai-compatible";
 import plugin, { REFRESH_TTL_MS } from "../dist/index.js";
-import { BASE_URL, FALLBACK_MODELS, MAX_OUTPUT, MIN_CATALOG } from "../dist/catalog.js";
+import { BASE_URL, FALLBACK_MODELS, IMAGE_MODELS, MAX_OUTPUT, MIN_CATALOG } from "../dist/catalog.js";
 
 const TOKEN_ENV = "BLABLADOR_API_TOKEN";
 
@@ -206,7 +206,16 @@ test("registers the integration, provider, models, and hooks", async (t) => {
   assert.equal(record.provider.package, "@opencode/ai/providers/openai-compatible");
   assert.equal(record.provider.settings.baseURL, BASE_URL);
   assert.equal(record.provider.integrationID, "blablador");
-  assert.equal(record.models.size, FALLBACK_MODELS.length);
+  assert.equal(record.models.size, FALLBACK_MODELS.length + IMAGE_MODELS.length);
+
+  const flux = record.models.get("alias-flux2");
+  assert.equal(flux.type, "image");
+  assert.equal(flux.package, "@opencode/ai/providers/openai-compatible/images");
+  assert.deepEqual([...flux.capabilities.input], ["text", "image"]);
+  assert.deepEqual([...flux.capabilities.output], ["image"]);
+  assert.equal(flux.capabilities.tools, false);
+  assert.equal(record.models.get("alias-image").type, "image");
+  assert.equal(record.models.get("alias-image").name, "Qwen-Image-2.1 (alias-image)");
 
   const huge = record.models.get("alias-huge");
   assert.equal(huge.limit.context, 1_048_576);
@@ -415,7 +424,7 @@ test("uses the live catalog when discovery succeeds", async (t) => {
   assert.equal(seen.init.headers.authorization, "Bearer live-token");
 
   const record = h.providers.get("blablador");
-  assert.equal(record.models.size, 5);
+  assert.equal(record.models.size, 5 + IMAGE_MODELS.length);
   assert.equal(record.models.get("alias-code").limit.context, 262_144);
   assert.equal(record.models.get("alias-fast").limit.context, 32_768);
   assert.equal(record.models.get("alias-huge").limit.context, 1_048_576);
@@ -469,7 +478,7 @@ test("falls back to the bundled catalog when discovery fails", async (t) => {
 
   await plugin.setup(h.ctx);
 
-  assert.equal(h.providers.get("blablador").models.size, FALLBACK_MODELS.length);
+  assert.equal(h.providers.get("blablador").models.size, FALLBACK_MODELS.length + IMAGE_MODELS.length);
   assert.match(warnings[0], /network down/);
   // The token never appears in a warning: a leaked secret in logs cannot be unsent.
   assert.equal(warnings.join(" ").includes("bad-token"), false);

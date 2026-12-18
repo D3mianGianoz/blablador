@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as catalog from "../dist/catalog.js";
-import { EFFORT, variantsFor } from "../dist/catalog.js";
+import { EFFORT, IMAGE_MODELS, variantsFor } from "../dist/catalog.js";
 
 test("dist re-exports the shared core surface", () => {
   for (const name of [
@@ -30,6 +30,10 @@ test("dist re-exports the shared core surface", () => {
   ]) {
     assert.ok(name in catalog, `dist/catalog.js must export ${name}`);
   }
+});
+
+test("dist exports the OpenCode-only image model catalog", () => {
+  assert.deepEqual(IMAGE_MODELS.map((model) => model.id), ["alias-flux2", "alias-image"]);
 });
 
 test("variantsFor publishes only the levels each family's backend accepts", () => {
