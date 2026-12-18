@@ -4,30 +4,6 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
-## 0.3.5
-
-### Changed
-- JSC's 2026-12-18 model-name harmonization is reflected in the catalog: the offline floor points
-  `alias-code` at the Qwen4-35B-A3B deployment and `alias-eve` at `EVE-Instruct/serving`, and the
-  leading numbers are gone from the descriptive ids.
-- `alias-code`, `alias-qwen4-35b`, `alias-eve` and the new `alias-qwen3.8-flash-next-940k` take
-  every `reasoning_effort` word (measured 2026-12-18), so the `qwen-code` and `eve` families are
-  gone and those aliases join `permissive`.
-- New `mistral5` family for `alias-mistral5-flash`: minimal/low/high/max answer, `none`, `medium`
-  and `xhigh` return HTTP 400. The `mistral` family stays for Ergo.
-
-## 0.3.4
-
-### Changed
-- Vision support is measured across every live chat deployment (2026-12-18 probes): both pickers
-  now advertise image input for Qwen3.8/4, MedGemma, Kimi-K3.1-Pro, GLM-5.3-Flash, Muse-Spark,
-  HyperArete, Apertus-v1.5-70B, both DeepSeek-V4.1-Flash deployments and `NemoChonk-Nano-95B-A7B-Preview`.
-  Text-only or unusable roots record `vision: false`; `alias-mistral5-flash` returned HTTP 200 but
-  guessed "White" for both a red and a blue PNG, and `alias-huge`/`alias-mimo-v2.6-flash` guessed
-  wrong colours, so a 200 alone does not claim vision.
-- The core live contract now prints a NOTE for any live chat root without a recorded vision decision,
-  so a new deployment is noticed instead of silently staying text-only.
-
 ## 0.3.3
 
 ### Added
@@ -38,6 +14,24 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   maps): it is OCR-only and rejects OpenCode's tool payload with HTTP 400 ("auto tool choice
   requires --enable-auto-tool-choice"). Image input is capped at 20 MiB and PDFs must be rendered
   to page images first.
+
+### Changed
+- Vision support is measured across every live chat deployment (2026-12-18 probes): both pickers
+  now advertise image input for Qwen3.8/4, MedGemma, Kimi-K3.1-Pro, GLM-5.3-Flash, Muse-Spark,
+  HyperArete, Apertus-v1.5-70B, both DeepSeek-V4.1-Flash deployments and `NemoChonk-Nano-95B-A7B-Preview`.
+  Text-only or unusable roots record `vision: false`; `alias-mistral5-flash` returned HTTP 200 but
+  guessed "White" for both a red and a blue PNG, and `alias-huge`/`alias-mimo-v2.6-flash` guessed
+  wrong colours, so a 200 alone does not claim vision.
+- The core live contract now prints a NOTE for any live chat root without a recorded vision decision,
+  so a new deployment is noticed instead of silently staying text-only.
+- JSC's 2026-12-18 model-name harmonization is reflected in the catalog: the offline floor points
+  `alias-code` at the Qwen4-35B-A3B deployment and `alias-eve` at `EVE-Instruct/serving`, and the
+  leading numbers are gone from the descriptive ids.
+- `alias-code`, `alias-qwen4-35b`, `alias-eve` and the new `alias-qwen3.8-flash-next-940k` take
+  every `reasoning_effort` word (measured 2026-12-18), so the `qwen-code` and `eve` families are
+  gone and those aliases join `permissive`.
+- New `mistral5` family for `alias-mistral5-flash`: minimal/low/high/max answer, `none`, `medium`
+  and `xhigh` return HTTP 400. The `mistral` family stays for Ergo.
 
 ## 0.3.1
 
