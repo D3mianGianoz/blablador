@@ -104,3 +104,12 @@ export declare function rerank(
   model?: string,
   signal?: AbortSignal,
 ): Promise<RerankResponse>;
+
+/** The gateway's OCR alias (LightOnOCR-3-4B), reached through chat completions with an image. */
+export declare const DEFAULT_OCR_MODEL: string;
+/** Maximum image size accepted by the OCR tool: 20 MiB. */
+export declare const MAX_OCR_IMAGE_BYTES: number;
+/** Wrap PNG, JPEG, GIF or WebP bytes as a data URL; undefined for other bytes. */
+export declare function imageDataUrl(bytes: Uint8Array): string | undefined;
+/** Extract text from an image data URL with Blablador OCR; returns Markdown/text. */
+export declare function ocr(image: string, token: string, signal?: AbortSignal): Promise<string>;

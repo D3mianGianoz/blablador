@@ -12,6 +12,7 @@ supports.
   backend supports it.
 - **Passage reranking** (`rerank`) to rank candidate passages or snippets by relevance before
   spending a chat request on all of them.
+- **OCR** (`ocr`) to read text from a local image or data URL with `alias-ocr`.
 - **Env or `/connect` authentication**, with no plaintext token in the config file.
 - Uses OpenCode's native `@opencode/ai/providers/openai-compatible` driver for streaming and tools.
 
@@ -93,6 +94,15 @@ query before reading or quoting them; taking the top few is just taking the firs
 Rerankers are not chat models, so the tool has its own default model and the reranker aliases never
 appear in the picker.
 
+## OCR
+
+The plugin registers an `ocr` tool that sends one image to `alias-ocr` (LightOnOCR-3-4B) through
+`/v1/chat/completions` and returns the text/Markdown it reads. Pass a local PNG, JPEG, WebP or GIF
+file path (up to 20 MiB) or a `data:image/...` URL; local reads ask for `read` permission. For PDFs,
+render pages to images first. `alias-ocr` is OCR-only and is not in the chat catalog: the gateway
+rejects OpenCode's tool payload with HTTP 400 ("auto tool choice requires
+--enable-auto-tool-choice"), so the tool is the only path.
+
 ## Token budget and throttling
 
 Facts from JSC's access guide that change how you should use this plugin:
@@ -135,7 +145,7 @@ know returns HTTP 400, so the plugin publishes only the variants each family acc
 | Mistral | `alias-mistral-large` | `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
 | Permissive | `alias-huge`, `alias-glm-5.3-flash`, `alias-mimo-v2.6-flash`, `alias-mimo-v2.6-pro`, `alias-aleph-kolibri-1` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
 | Generic | unlisted aliases | fallback guesses |
-| None | Apertus, Eve, OCR | the field is never sent |
+| None | Apertus, Eve | the field is never sent |
 
 A level the backend does not accept is not offered as a variant, so a request never carries a
 rejected word for a measured family (the generic row still guesses).

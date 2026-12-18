@@ -8,9 +8,11 @@
 
 export {
   BASE_URL,
+  DEFAULT_OCR_MODEL,
   DEFAULT_RERANK_MODEL,
   EFFORT,
   FALLBACK_MODELS,
+  MAX_OCR_IMAGE_BYTES,
   MAX_OUTPUT,
   MIN_CATALOG,
   NOT_CHAT,
@@ -19,6 +21,8 @@ export {
   displayName,
   familyOf,
   fetchLiveModels,
+  imageDataUrl,
+  ocr,
   outputCap,
   rerank,
   resolveToken,

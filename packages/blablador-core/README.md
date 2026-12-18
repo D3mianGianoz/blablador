@@ -24,6 +24,7 @@ Pure catalog logic and the gateway calls both hosts share:
 | `mergeLiveModels`, `fetchLiveModels` | live `/v1/models` filtering, root/window merge, one alias per deployment |
 | `tokenize` | gateway `POST /tokenize` (on the root, not `/v1`): real token count plus the model's context ceiling |
 | `DEFAULT_RERANK_MODEL`, `rerank` | gateway `POST /v1/rerank`: rerank documents against a query, the guide's 4B reranker by default |
+| `DEFAULT_OCR_MODEL`, `MAX_OCR_IMAGE_BYTES`, `imageDataUrl`, `ocr` | gateway OCR through `/v1/chat/completions` (`alias-ocr`), plus supported-image data-URL encoding |
 | `resolveToken` | normalize a stored or env token the same way in both hosts |
 | `outputCap` | keep the output limit under the window so the prompt has room |
 

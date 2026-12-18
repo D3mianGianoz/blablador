@@ -1,15 +1,21 @@
+import { readFile, stat } from "node:fs/promises";
+import { resolve } from "node:path";
 import { Integration, Model, Plugin, Provider } from "@opencode/plugin";
 import type { SessionHttpRequest, SessionRequest } from "@opencode/plugin/promise/session";
 import type { Credential } from "@opencode/plugin";
 import {
   BASE_URL,
+  DEFAULT_OCR_MODEL,
   DEFAULT_RERANK_MODEL,
   EFFORT,
   FALLBACK_MODELS,
+  MAX_OCR_IMAGE_BYTES,
   TOKEN_ENV,
   displayName,
   familyOf,
   fetchLiveModels,
+  imageDataUrl,
+  ocr,
   outputCap,
   rerank,
   resolveToken,
@@ -222,6 +228,69 @@ export default Plugin.define({
             };
           } catch (error) {
             return { content: `Token count failed: ${error instanceof Error ? error.message : String(error)}` };
+          }
+        },
+      });
+
+      // ocr: read one image with LightOnOCR. JSC calls alias-ocr an OCR model, not a general chat
+      // model, so expose it as a tool instead of making callers switch the session model.
+      editor.add({
+        name: "ocr",
+        description:
+          `Extract text from an image as Markdown using Blablador's OCR model (${DEFAULT_OCR_MODEL}). Use it for scanned pages, screenshots, handwriting or photographed documents. Pass a local image file path (PNG, JPEG, WebP or GIF) or a data:image/... URL. For PDFs, render pages to images first.`,
+        input: {
+          type: "object",
+          properties: {
+            image: {
+              type: "string",
+              description: "Path to a local image file, or a data:image/... URL",
+            },
+          },
+          required: ["image"],
+        },
+        async execute(input, context) {
+          const { image } = input as { image: string };
+          const token = await currentToken();
+          if (!token) return { content: "No Blablador API token configured (set BLABLADOR_API_TOKEN)." };
+          let dataUrl: string | undefined;
+          let source = "data-url";
+          if (/^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(image)) {
+            dataUrl = image;
+          } else if (image.startsWith("data:")) {
+            return { content: "OCR failed: image must be a local image file or a data:image/... URL." };
+          } else {
+            const session = await ctx.session.get({ sessionID: context.sessionID }).catch(() => undefined);
+            const base = session?.location?.directory ?? process.cwd();
+            const path = resolve(base, image);
+            await ctx.permission.assert({
+              sessionID: context.sessionID,
+              agent: context.agent,
+              action: "read",
+              resources: [path],
+            });
+            try {
+              const info = await stat(path);
+              if (!info.isFile()) return { content: `OCR failed: not a file: ${image}` };
+              if (info.size > MAX_OCR_IMAGE_BYTES) {
+                return { content: `OCR failed: image is larger than ${MAX_OCR_IMAGE_BYTES / 1024 / 1024} MiB.` };
+              }
+              dataUrl = imageDataUrl(await readFile(path));
+              source = path;
+            } catch (error) {
+              return { content: `OCR failed: ${error instanceof Error ? error.message : String(error)}` };
+            }
+            if (!dataUrl) {
+              return { content: "OCR failed: unsupported image format (use PNG, JPEG, WebP or GIF)." };
+            }
+          }
+          try {
+            const text = await ocr(dataUrl, token, context.signal);
+            if (!text.trim()) {
+              return { content: "OCR returned no text.", metadata: { model: DEFAULT_OCR_MODEL, source } };
+            }
+            return { content: text, metadata: { model: DEFAULT_OCR_MODEL, source } };
+          } catch (error) {
+            return { content: `OCR failed: ${error instanceof Error ? error.message : String(error)}` };
           }
         },
       });

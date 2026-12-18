@@ -6,6 +6,9 @@
 //
 //   npm test
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import blablador, { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT, buildModels, rewordAuthEvents } from "../blablador.ts";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
@@ -44,6 +47,44 @@ test("registers the rerank tool", () => {
 		Object.keys(rerank.parameters.properties).sort(),
 		["documents", "model", "query"],
 	);
+});
+
+test("registers the ocr tool and transcribes a local image", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "blablador-ocr-"));
+	const png = join(dir, "page.png");
+	writeFileSync(png, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]));
+	const tools = [];
+	blablador({ registerProvider: () => {}, registerTool: (tool) => tools.push(tool) });
+	const ocrTool = tools.find((tool) => tool.name === "ocr");
+	assert.ok(ocrTool);
+	assert.deepEqual(Object.keys(ocrTool.parameters.properties), ["image"]);
+	const previousFetch = globalThis.fetch;
+	let seen;
+	globalThis.fetch = async (url, init) => {
+		seen = { url: String(url), body: JSON.parse(init.body) };
+		return new Response(JSON.stringify({ choices: [{ message: { content: "HELLO OCR 123" } }] }), {
+			status: 200,
+			headers: { "content-type": "application/json" },
+		});
+	};
+	try {
+		const result = await ocrTool.execute(
+			"call",
+			{ image: png },
+			new AbortController().signal,
+			() => {},
+			{ modelRegistry: { getApiKeyForProvider: async () => "tok" }, signal: new AbortController().signal },
+		);
+		assert.equal(seen.url, "https://api.blablador.fz-juelich.de/v1/chat/completions");
+		assert.equal(seen.body.model, "alias-ocr");
+		assert.match(seen.body.messages[0].content[0].image_url.url, /^data:image\/png;base64,/);
+		assert.equal(result.content[0].text, "HELLO OCR 123");
+		assert.equal(result.details.model, "alias-ocr");
+		assert.equal(result.details.source, png);
+	} finally {
+		globalThis.fetch = previousFetch;
+		rmSync(dir, { recursive: true, force: true });
+	}
 });
 
 test("two aliases on one deployment stay distinguishable", () => {

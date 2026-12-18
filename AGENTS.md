@@ -14,8 +14,8 @@ Read this before touching anything; the package READMEs cover host-specific beha
 `packages/blablador-core/index.js` is everything both hosts agree on about the Blablador gateway:
 the fallback catalog, family patterns, per-family `reasoning_effort` vocabularies, the live
 `/v1/models` merge, token trimming, output caps. Pure functions and frozen data. I/O is limited to
-the gateway calls the hosts make, `fetchLiveModels`, `tokenize` and `rerank`; list each new one
-here, and each throws on anything unhealthy. The removed SearXNG search (`webSearch`, `SEARCH_URL`,
+the gateway calls the hosts make, `fetchLiveModels`, `tokenize`, `rerank` and `ocr`; list each new
+one here, and each throws on anything unhealthy. The removed SearXNG search (`webSearch`, `SEARCH_URL`,
 `SearchResult`, issue #51) is parked at git tag `websearch-parked`; `git checkout -p
 websearch-parked -- packages/...` restores it if the instance recovers.
 
@@ -115,6 +115,14 @@ These are facts about the gateway, not about the packages:
   `alias-huge` "Black" and `alias-mimo-v2.6-flash` "Blue" for red; these stay `vision: false`. The
   API docs listed EVE as vision-capable and the Qwen/Arete descriptions implied more; the probes are
   the contract.
+- OCR probe 2026-12-18: `alias-ocr` through `/v1/chat/completions` accepts one `image_url` part and
+  returns Markdown/text in `choices[0].message.content`; a white PNG with "HELLO OCR 123" answered
+  exactly that in 0.2-0.5 s, with or without a text instruction, and image-only is the shape Alex's
+  app uses. A blank red PNG returned empty content, so empty OCR output is not an error. `alias-ocr`
+  is the named rate-limit exception but is not a chat model: OpenCode sends tools and the backend
+  answers HTTP 400 "auto tool choice requires --enable-auto-tool-choice" (2026-12-18), so it is
+  filtered by `NOT_CHAT` and reached through the `ocr` tool only. The live OpenCode CLI called the
+  `ocr` tool on that PNG and returned `HELLO OCR 123`.
 - `alias-mistral-large` is the one alias served by sglang, and its vocabulary has no off level:
   `reasoning_effort: "none"` is HTTP 400 (measured 2026-11-03, 2026-11-27 and 2026-12-09;
   `minimal`/`low`/`medium`/`high`/`xhigh`/`max` answer — the error text lists only low/medium/high,

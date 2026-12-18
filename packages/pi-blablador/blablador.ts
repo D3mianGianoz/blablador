@@ -24,15 +24,21 @@ import {
 import { streamSimple as streamOpenAICompletions } from "@earendil-works/pi-ai/compat";
 import { defineTool, type ExtensionAPI, type ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { readFile, stat } from "node:fs/promises";
+import { resolve } from "node:path";
 import {
 	BASE_URL,
+	DEFAULT_OCR_MODEL,
 	DEFAULT_RERANK_MODEL,
 	EFFORT,
 	FALLBACK_MODELS,
+	MAX_OCR_IMAGE_BYTES,
 	TOKEN_ENV,
 	displayName,
 	familyOf,
 	fetchLiveModels,
+	imageDataUrl,
+	ocr,
 	outputCap,
 	rerank,
 	resolveToken,
@@ -214,6 +220,73 @@ const rerankTool = defineTool({
 	},
 });
 
+// ocr: read one image with Blablador's LightOnOCR model (alias-ocr); JSC calls it an OCR model,
+// not a general chat model, so expose it as a tool instead of only through the model picker.
+const ocrTool = defineTool({
+	name: "ocr",
+	label: "OCR image",
+	description:
+		`Extract text from an image as Markdown using Blablador's OCR model (${DEFAULT_OCR_MODEL}). Use it for scanned pages, screenshots, handwriting or photographed documents. Pass a local image file path (PNG, JPEG, WebP or GIF) or a data:image/... URL. For PDFs, render pages to images first.`,
+	parameters: Type.Object({
+		image: Type.String({
+			description: "Path to a local image file, or a data:image/... URL",
+		}),
+	}),
+	async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+		const token = (await ctx.modelRegistry.getApiKeyForProvider("blablador").catch(() => undefined))?.trim();
+		if (!token)
+			return { content: [{ type: "text", text: "No Blablador API token configured (set BLABLADOR_API_TOKEN)." }], details: {} };
+		let dataUrl;
+		let source = "data-url";
+		if (/^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(params.image)) {
+			dataUrl = params.image;
+		} else if (params.image.startsWith("data:")) {
+			return { content: [{ type: "text", text: "OCR failed: image must be a local image file or a data:image/... URL." }], details: {} };
+		} else {
+			const path = resolve(params.image);
+			try {
+				const info = await stat(path);
+				if (!info.isFile())
+					return { content: [{ type: "text", text: `OCR failed: not a file: ${params.image}` }], details: {} };
+				if (info.size > MAX_OCR_IMAGE_BYTES)
+					return {
+						content: [{ type: "text", text: `OCR failed: image is larger than ${MAX_OCR_IMAGE_BYTES / 1024 / 1024} MiB.` }],
+						details: {},
+					};
+				dataUrl = imageDataUrl(await readFile(path));
+				source = path;
+			} catch (error) {
+				return {
+					content: [{ type: "text", text: `OCR failed: ${error instanceof Error ? error.message : String(error)}` }],
+					details: {},
+				};
+			}
+			if (!dataUrl)
+				return {
+					content: [{ type: "text", text: "OCR failed: unsupported image format (use PNG, JPEG, WebP or GIF)." }],
+					details: {},
+				};
+		}
+		try {
+			const text = await ocr(dataUrl, token, ctx.signal);
+			if (!text.trim())
+				return {
+					content: [{ type: "text", text: "OCR returned no text." }],
+					details: { model: DEFAULT_OCR_MODEL, source },
+				};
+			return {
+				content: [{ type: "text", text }],
+				details: { model: DEFAULT_OCR_MODEL, source },
+			};
+		} catch (error) {
+			return {
+				content: [{ type: "text", text: `OCR failed: ${error instanceof Error ? error.message : String(error)}` }],
+				details: {},
+			};
+		}
+	},
+});
+
 export default function blablador(pi: ExtensionAPI): void {
 	// pi interpolates "$BLABLADOR_API_TOKEN" into the Authorization header verbatim, so a key
 	// pasted with surrounding whitespace 401s every request. The extension shares the CLI process,
@@ -275,4 +348,5 @@ export default function blablador(pi: ExtensionAPI): void {
 	// Registered alongside the provider: a tool, not a model, so it shows in every blablador session.
 	pi.registerTool(countTokensTool);
 	pi.registerTool(rerankTool);
+	pi.registerTool(ocrTool);
 }
