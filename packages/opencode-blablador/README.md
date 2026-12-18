@@ -21,7 +21,7 @@ supports.
 
 ## Requirements
 
-- OpenCode v2 with `@opencode/plugin` 2.1.4 or newer.
+- OpenCode v2 with `@opencode/plugin` 2.2.1 or newer.
 - Node.js 22 or newer.
 
 ## Install
