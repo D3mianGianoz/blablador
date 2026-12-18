@@ -111,6 +111,10 @@ test("the ids the hosts hard-require stay in the catalog", () => {
   }
   assert.equal(byID.get("alias-fast")?.contextWindow, 131_072);
   assert.equal(byID.get("alias-huge")?.contextWindow, 1_048_576);
+  // JSC's 2026-12-18 name harmonization repointed alias-code to the Qwen4-35B-A3B deployment and
+  // alias-eve to the EVE serving root; both keep their measured windows.
+  assert.equal(byID.get("alias-code")?.root, "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B");
+  assert.equal(byID.get("alias-eve")?.root, "/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving");
 });
 
 test("VISION and the measured context groups stay put", () => {
@@ -177,21 +181,25 @@ test("diffCatalog reports seed deaths, new ids, drift and family gaps", () => {
 });
 
 test("the family comes from the root when a pattern can read it, and from the alias where the vocabulary demands it", () => {
-  // The vocabulary follows the alias: alias-code and alias-qwen38-27b share Qwen3.8-27B-FP8, but
-  // only the former accepts "high" (measured 2026-12-09).
-  assert.equal(familyOf("alias-code", "Qwen/Qwen3.8-27B-FP8"), "qwen-code");
-  assert.equal(familyOf("alias-code", null), "qwen-code");
+  // The vocabulary follows the alias: alias-code and alias-qwen38-27b shared Qwen3.8-27B-FP8 on
+  // 2026-12-09 and accepted different words. Re-measured 2026-12-18 after the Qwen4-35B repoint:
+  // alias-code, alias-qwen4-35b, alias-eve and the 940k Flash-Next alias take every word.
+  assert.equal(familyOf("alias-code", "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B"), "permissive");
+  assert.equal(familyOf("alias-code", null), "permissive");
   assert.equal(familyOf("alias-qwen38-27b", "Qwen/Qwen3.8-27B-FP8"), "qwen");
-  assert.equal(familyOf("alias-qwen4-35b", "Qwen/Qwen4-35B-A3B-FP8"), "qwen-code");
-  assert.equal(familyOf("07 - Qwen4-35B - Multimodal model from Dec 2026", "Qwen/Qwen4-35B-A3B-FP8"), "qwen-code");
-  assert.equal(familyOf("90 - Qwen 4-35B-A3B on Juwels Booster", "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B"), "qwen-code");
+  assert.equal(familyOf("alias-qwen4-35b", "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B"), "permissive");
+  assert.equal(familyOf("alias-qwen3.8-flash-next-940k", "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16"), "permissive");
+  assert.equal(familyOf("07 - Qwen4-35B - Multimodal model from Dec 2026", "Qwen/Qwen4-35B-A3B-FP8"), "permissive");
+  assert.equal(familyOf("90 - Qwen 4-35B-A3B on Juwels Booster", "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B"), "permissive");
   assert.equal(familyOf("alias-large", "nvidia/Qwen3.8-Flash-Next-NVFP4"), "qwen");
   assert.equal(familyOf("alias-fast", "openai/gpt-oss-120b"), "oss");
-  assert.equal(familyOf("alias-eve", "eve-esa/EVE-Instruct"), "eve");
+  assert.equal(familyOf("alias-eve", "/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving"), "permissive");
   assert.equal(familyOf("alias-ocr", null), "ocr");
   assert.equal(familyOf("alias-apertus", null), "permissive");
   assert.equal(familyOf("alias-muse-spark", null), "muse");
   assert.equal(familyOf("alias-mistral-large", null), "mistral");
+  // Measured 2026-12-18: Mistral 5 on the NemoChonk deployment rejects medium and xhigh.
+  assert.equal(familyOf("alias-mistral5-flash", "NemoChonk-Flash-422B-A24B-Preview"), "mistral5");
   // Ergo and Bienenelfe joined measured buckets on 2026-12-14 (effort probe, AGENTS.md technique).
   assert.equal(familyOf("alias-ergo", null), "mistral");
   assert.equal(familyOf("alias-bienenelfe-1.1", null), "permissive");
@@ -212,9 +220,6 @@ test("every effort family maps onto a known backend vocabulary", () => {
   // Measured 2026-12-09: a level the backend rejects is null (hidden), never a translation.
   assert.equal(EFFORT.qwen.medium, "medium");
   assert.equal(EFFORT.qwen.high, null);
-  // alias-code and Qwen4 take high; the other Qwen builds take medium.
-  assert.equal(EFFORT["qwen-code"].high, "high");
-  assert.equal(EFFORT["qwen-code"].medium, null);
   // The kimi alias now routes to a kimi-k31-pro deployment that accepts "medium" as itself.
   assert.equal(EFFORT.kimi.medium, "medium");
   // The "none"/"off" level is the one both hosts spell differently; it must exist where allowed.
@@ -225,9 +230,15 @@ test("every effort family maps onto a known backend vocabulary", () => {
   // Its error text lists only low|medium|high, but the other words answer too (measured).
   assert.equal(EFFORT.mistral.minimal, "minimal");
   assert.equal(EFFORT.mistral.high, "high");
-  // alias-eve and 70 - EVE take none|high; OCR is chat-shaped per the API reference and stops at high.
-  assert.equal(EFFORT.eve.high, "high");
-  assert.equal(EFFORT.eve.medium, null);
+  // Mistral 5 (2026-12-18): only minimal/low/high/max answer; none/medium/xhigh 400.
+  assert.equal(EFFORT.mistral5.minimal, "minimal");
+  assert.equal(EFFORT.mistral5.low, "low");
+  assert.equal(EFFORT.mistral5.high, "high");
+  assert.equal(EFFORT.mistral5.max, "max");
+  assert.equal(EFFORT.mistral5.medium, null);
+  assert.equal(EFFORT.mistral5.xhigh, null);
+  assert.equal(EFFORT.mistral5.none, undefined);
+  // OCR is chat-shaped per the API reference and stops at high.
   assert.equal(EFFORT.ocr.high, "high");
   assert.equal(EFFORT.ocr.xhigh, null);
   // Every family except the generic fallback now sends identity words: no silent translations.
@@ -241,6 +252,11 @@ test("every effort family maps onto a known backend vocabulary", () => {
   // The measured all-words models share one family instead of the generic guesses.
   for (const id of [
     "alias-huge",
+    // Measured 2026-12-18 after the JSC repoint: all four take every word.
+    "alias-code",
+    "alias-qwen4-35b",
+    "alias-eve",
+    "alias-qwen3.8-flash-next-940k",
     "alias-glm-5.3-flash",
     "alias-mimo-v2.6-flash",
     "alias-mimo-v2.6-pro",
@@ -375,7 +391,7 @@ test("mergeLiveModels keeps chat aliases and fills omitted metadata from the fal
   ]);
 
   assert.deepEqual(merged, [
-    { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 },
+    { id: "alias-code", root: "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B", contextWindow: 262_144 },
     { id: "alias-new", root: null, contextWindow: 65_536 },
     { id: "deepseek-v4.1-flash-at-hzdr", root: "deepseek-ai/DeepSeek-V4.1-Flash-1017", contextWindow: 100_000 },
     { id: "alias-unknown", root: null, contextWindow: DEFAULT_CONTEXT },
