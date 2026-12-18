@@ -1,12 +1,59 @@
+<p align="center">
+  <a href="https://blablador.fz-juelich.de">
+    <img src="packages/opencode-blablador/assets/blablador.svg" alt="Blablador" width="76">
+  </a>
+</p>
+
 # blablador
 
-[Blablador](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_api_access/) (Helmholtz /
-JSC) gateway support for coding agents: one shared catalog contract and the two host adapters
-that use it, in one npm-workspaces monorepo.
+[![OpenCode](https://img.shields.io/npm/v/opencode-blablador?label=OpenCode)](https://www.npmjs.com/package/opencode-blablador)
+[![Pi](https://img.shields.io/npm/v/pi-blablador?label=Pi)](https://www.npmjs.com/package/pi-blablador)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Blablador itself is a service operated by JSC; these packages are client adapters. For service
-issues, see [What Blablador is (and is not)](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_about)
-and contact [ai-support@fz-juelich.de](mailto:ai-support@fz-juelich.de).
+Blablador (Helmholtz / JSC) for coding agents: the live model catalog, measured context windows,
+and the reasoning levels each backend actually accepts.
+
+[Blablador](https://blablador.fz-juelich.de) is a research LLM service run by JSC (Forschungszentrum
+Jülich) for Helmholtz: a rotating set of open models behind an OpenAI-compatible API. These packages
+register it with your coding agent, so you get the models JSC serves today, the context ceilings the
+gateway really enforces, and reasoning levels that don't 400.
+
+## Install
+
+OpenCode (v2):
+
+```bash
+opencode plugin add opencode-blablador
+```
+
+Pi:
+
+```bash
+pi install npm:pi-blablador
+```
+
+Then authenticate with a key from the [Blablador Token
+Generator](https://token.blablador.fz-juelich.de), either through `/connect` (OpenCode) or `/login`
+(Pi), or by exporting `BLABLADOR_API_TOKEN`. Each package's README covers setup, auth, the tool set,
+and the measured context and reasoning tables:
+[`opencode-blablador`](packages/opencode-blablador) · [`pi-blablador`](packages/pi-blablador).
+
+## What you get
+
+- **A live catalog, not a stale list.** The `alias-*` models JSC serves change without notice, so the
+  adapters refresh `/v1/models` and keep a bundled fallback for cold starts.
+- **Context windows that are real.** 1,048,576 / 262,144 / 131,072 tokens per model, measured against
+  the gateway, instead of a blanket 98k cap.
+- **Reasoning levels that don't 400.** Each family offers only the `reasoning_effort` words its
+  backend accepts.
+- **The output ceiling the gateway enforces** (16,384 tokens), so reasoning can't eat the whole answer.
+- **Tools beyond chat**, registered by both adapters: `count_tokens` to check a prompt fits, `rerank`
+  to rank passages, and `ocr` to read text from an image.
+
+## One repo, both adapters
+
+Blablador lives in a single npm-workspaces monorepo so the Pi and OpenCode integrations share one
+catalog contract and can't drift apart:
 
 | package | what it is |
 |---|---|
@@ -14,8 +61,15 @@ and contact [ai-support@fz-juelich.de](mailto:ai-support@fz-juelich.de).
 | [`pi-blablador`](packages/pi-blablador) | Pi provider adapter |
 | [`opencode-blablador`](packages/opencode-blablador) | OpenCode plugin adapter |
 
-Users install the host packages (`pi install npm:pi-blablador`, OpenCode's `opencode-blablador`);
-published hosts resolve `blablador-core` from the npm registry.
+Install the host packages above; published hosts resolve `blablador-core` from the npm registry.
+
+### Build your own adapter
+
+`blablador-core` is host-agnostic: family patterns, per-family `reasoning_effort` vocabularies, the
+live `/v1/models` merge, token trimming, output caps. It is plain ESM with zero dependencies. If you
+want Blablador in a coding tool or agent not covered here, build that adapter on top of it instead of
+re-deriving the catalog by hand. Contributions and new adapters are welcome; start with
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Development
 
@@ -40,3 +94,9 @@ package ships its own README, license, and `prepublishOnly` gate.
 - [Accessibility](ACCESSIBILITY.md)
 - [Security policy](SECURITY.md)
 - [License](LICENSE)
+
+---
+
+Blablador itself is a service operated by JSC; these packages are client adapters. For service
+issues, see [What Blablador is (and is not)](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_about)
+and contact [ai-support@fz-juelich.de](mailto:ai-support@fz-juelich.de).
