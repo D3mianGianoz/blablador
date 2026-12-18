@@ -215,7 +215,7 @@ test("registers the integration, provider, models, and hooks", async (t) => {
   assert.equal(record.models.get("alias-fast").name, "openai/gpt-oss-120b (alias-fast)");
   assert.deepEqual([...record.models.get("alias-code").capabilities.input], ["text", "image"]);
   assert.deepEqual([...record.models.get("alias-fast").capabilities.input], ["text"]);
-  assert.equal(record.models.get("alias-eve").variants.length, 2, "EVE exposes its variants");
+  assert.equal(record.models.get("alias-eve").variants.length, 7, "EVE takes every word since the repoint");
 
   const qwenHigh = record.models
     .get("alias-code")
@@ -254,9 +254,14 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
   assert.deepEqual(oss.options, { reasoningEffort: "high" });
 
   // qwen has no max: the nearest available level (xhigh) is sent, not the weakest.
-  const qwenMax = request("alias-code", { reasoning_effort: "max" });
+  const qwenMax = request("alias-large", { reasoning_effort: "max" });
   context(qwenMax);
   assert.deepEqual(qwenMax.options, { reasoningEffort: "xhigh" });
+
+  // alias-code is permissive since the 2026-12-18 repoint, so max goes through as itself.
+  const codeMax = request("alias-code", { reasoning_effort: "max" });
+  context(codeMax);
+  assert.deepEqual(codeMax.options, { reasoningEffort: "max" });
 
   // A family with no reasoning: the 20 - EVE endpoint rejects every effort word, so the field is
   // stripped instead of mapped.
@@ -416,7 +421,7 @@ test("uses the live catalog when discovery succeeds", async (t) => {
   assert.equal(record.models.get("alias-huge").limit.context, 1_048_576);
   assert.equal(
     record.models.get("alias-eve").name,
-    "eve-esa/EVE-Instruct (alias-eve)",
+    "serving (alias-eve)",
   );
 });
 

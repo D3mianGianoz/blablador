@@ -66,9 +66,10 @@ makes that drift harder to cause; it does not make the rule optional.
 ## Gateway facts (measured, not from the docs — trust these over guesses)
 
 - `/v1/models` carries no capability metadata and JSC says the alias set comes and goes without
-  notice. Roots identify families: `alias-code` is a Qwen its id never admits; a wrong family
-  sends a wrong `reasoning_effort` and the backend answers HTTP 400. That is why `EFFORT` exists
-  per family and `FAMILY` matches root-first.
+  notice. `FAMILY` matches root-first, but the alias wins where the vocabulary demands it:
+  `alias-code` sits on a Qwen root and takes every effort word, so `FAMILY` names it before
+  `/qwen/`. A wrong family sends a wrong `reasoning_effort` and the backend answers HTTP 400; that
+  is why `EFFORT` exists per family.
 - **Bad-token answers are not assertable.** They vary by edge-cache state, so never write a test
   that requires a bad token to fail; `test/api.mjs` keeps that path as a NOTE and proves auth only
   through checks that do hold.
@@ -91,16 +92,27 @@ These are facts about the gateway, not about the packages:
   `deepseek-v4.1-flash-at-hzdr` accept any `max_tokens` and cannot be probed this way. A
   completion's `response.model` names the deployment behind an alias — that is how you notice a
   repoint.
-- Effort probe (2026-12-09, every live chat model): the vocabulary follows the alias, not the
-  weights — alias-code and alias-qwen38-27b both point at Qwen3.8-27B-FP8 yet accept different
-  words. qwen majority none/low/medium/xhigh; alias-code and Qwen4 none/low/high/xhigh; gpt-oss
-  low/medium/high; kimi none/low/medium/high/max; deepseek none/low/high/xhigh/max; muse
-  low/medium/high/xhigh; mistral minimal/low/medium/high/xhigh/max; alias-eve none/high while the
-  `20 - EVE` endpoint rejects every word; alias-ocr none through high; Apertus, Hydrogen, TrustLLM,
-  Arete, HyperQwen, MedGemma, Science, CellGemma and the five descriptive aliases take every word.
-  `EFFORT` maps each accepted word to itself and nulls the rest; only `generic` guesses. The two
-  EXTRA_CHAT prose rows (2026-12-16) also take every word, so `FAMILY` maps them to `permissive`
-  before the qwen lines (the Qwen4 row's root path would otherwise match `/qwen4/`).
+- Effort probe (2026-12-09, every live chat model; re-measured 2026-12-18 after the JSC
+  harmonization repoints): the vocabulary follows the alias, not the weights — alias-code and
+  alias-qwen38-27b both pointed at Qwen3.8-27B-FP8 on 12-09 yet accepted different words. qwen
+  majority none/low/medium/xhigh; gpt-oss low/medium/high; kimi none/low/medium/high/max;
+  deepseek none/low/high/xhigh/max; muse low/medium/high/xhigh; mistral
+  minimal/low/medium/high/xhigh/max; alias-mistral5-flash minimal/low/high/max (none/medium/xhigh
+  400; the error text lists only low/high/max, ignore it); Apertus, Hydrogen, TrustLLM, Arete,
+  HyperQwen, MedGemma, Science, CellGemma and the five descriptive aliases take every word.
+  2026-12-18: alias-code (repointed to Qwen4-35B-A3B), alias-qwen4-35b, alias-eve (repointed to
+  EVE-Instruct/serving) and alias-qwen3.8-flash-next-940k take every word; the `20 - EVE` endpoint
+  that rejected every word left the catalog with the unnumbered names (`/20 - eve/` → `none` stays
+  as a guard). `EFFORT` maps each accepted word to itself and nulls the rest; only `generic`
+  guesses. The two EXTRA_CHAT prose rows (2026-12-16) also take every word, so `FAMILY` maps them
+  to `permissive` before the qwen lines (the Qwen4 row's root path would otherwise match
+  `/qwen4/`).
+- 2026-12-18 JSC harmonized the served model names on Booster and JSC Cloud (no leading numbers;
+  descriptive ids are prose names now). The live catalog that day: alias-code repointed from
+  Qwen3.8-27B-FP8 to `/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B`; alias-eve from
+  `eve-esa/EVE-Instruct` to `/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving`;
+  alias-mistral-large, alias-qwen38-27b and alias-qwen38-quick are gone; alias-mistral5-flash
+  (root `NemoChonk-Flash-422B-A24B-Preview`) and alias-qwen3.8-flash-next-940k are new.
 - Vision probe: a 64x64 solid red PNG plus "dominant colour of this image?" works as a check, but
   give the reasoning budget room: `max_tokens: 16` came back empty because reasoning ate it all,
   which looks exactly like a dropped image. Both EXTRA_CHAT prose roots answered "Red" with
@@ -123,14 +135,16 @@ These are facts about the gateway, not about the packages:
   answers HTTP 400 "auto tool choice requires --enable-auto-tool-choice" (2026-12-18), so it is
   filtered by `NOT_CHAT` and reached through the `ocr` tool only. The live OpenCode CLI called the
   `ocr` tool on that PNG and returned `HELLO OCR 123`.
-- `alias-mistral-large` is the one alias served by sglang, and its vocabulary has no off level:
+- `alias-mistral-large` was the one alias served by sglang, and its vocabulary had no off level:
   `reasoning_effort: "none"` is HTTP 400 (measured 2026-11-03, 2026-11-27 and 2026-12-09;
   `minimal`/`low`/`medium`/`high`/`xhigh`/`max` answer — the error text lists only low/medium/high,
   ignore that). It misreports itself as `1 validation error for Tool / function Field required`, so a
   400 that looks like a tool-schema bug on this alias is the effort word. That family is why
-  `mistral` exists. The alias flaps (404 on 2026-11-16, back on 11-22, stalled on completions once on
-  2026-12-09, recovered), so it is not in the offline fallback; the live merge re-surfaces it and the
-  family/effort map stay.
+  `mistral` exists and it stays for Ergo (2026-12-14: minimal..max answer, none 500s). The alias
+  flapped (404 on 2026-11-16, back on 11-22, stalled on completions once on 2026-12-09, recovered)
+  and left the catalog on 2026-12-18; its successor `alias-mistral5-flash` is a different deployment
+  with the `mistral5` family (minimal/low/high/max; none/medium/xhigh 400, the error lists only
+  low/high/max).
 - **One-shot model resolution uses the static provider list, not the live catalog.** `pi -p` and
   `--list-models` resolve `--model` before `refreshModels` runs (`main.js` creates the runtime with
   `allowModelNetwork: false`; only the interactive TUI refreshes from the network). An alias not in

@@ -94,19 +94,19 @@ const tests = {
 			const live = await fetchLiveModels(process.env.BLABLADOR_API_TOKEN?.trim(), AbortSignal.timeout(15_000)).catch(
 				() => undefined,
 			);
-			const mistral = live && buildModels(live).find((model) => model.id === "alias-mistral-large");
-			if (!mistral) {
-				console.log("NOTE  alias-mistral-large is not in the live catalog; skipping the persisted-catalog check");
+			const probe = live && buildModels(live).find((model) => model.id === "alias-glm-5.3-flash");
+			if (!probe) {
+				console.log("NOTE  alias-glm-5.3-flash is not in the live catalog; skipping the persisted-catalog check");
 				return;
 			}
 			const agentDir = mkdtempSync(join(tmpdir(), "blablador-agent-"));
 			writeFileSync(
 				join(agentDir, "models-store.json"),
-				JSON.stringify({ blablador: { models: [{ ...mistral, provider: "blablador", baseUrl: BASE_URL }] } }),
+				JSON.stringify({ blablador: { models: [{ ...probe, provider: "blablador", baseUrl: BASE_URL }] } }),
 			);
 			const restored = await run({
 				prompt: "Reply with exactly: OK",
-				model: "blablador/alias-mistral-large",
+				model: "blablador/alias-glm-5.3-flash",
 				args: ["--thinking", "off"],
 				env: { PI_CODING_AGENT_DIR: agentDir },
 			});
@@ -202,8 +202,8 @@ const tests = {
 			const thinking = (id) => row(id).split(/\s+/)[thinkingCol] ?? "";
 			// JSC adds and drops aliases without notice, so a count would go red the day the catalog grows
 			// while the extension is fine: assert the ids that must always be there, and read the effort
-			// wiring off the thinking column (alias-code is a Qwen only its root names; alias-eve's map is
-			// none|high, so pi reports it as thinking-capable).
+			// wiring off the thinking column (alias-code and alias-eve both take every word since the
+			// 2026-12-18 repoint, so pi reports them as thinking-capable).
 			const required = ["alias-code", "alias-fast", "alias-eve", "alias-huge"];
 			const missing = required.filter((id) => !row(id));
 			check("catalog ids", missing.length === 0, `rows=${rows.length} missing=${missing.join(",")}`);

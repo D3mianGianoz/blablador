@@ -35,10 +35,11 @@ test("dist re-exports the shared core surface", () => {
 test("variantsFor publishes only the levels each family's backend accepts", () => {
   const model = (id, root = null) => ({ id, root, contextWindow: 262_144 });
 
-  // Measured 2026-12-09: every family is identity; a rejected level (null) gets no variant.
-  // alias-code and Qwen4 take high; the other Qwen 3.8 builds take medium.
-  const code = variantsFor(model("alias-code", "Qwen/Qwen3.8-27B-FP8"));
-  assert.deepEqual(code.map((variant) => variant.id).sort(), ["high", "low", "none", "xhigh"]);
+  // Measured 2026-12-09, re-measured 2026-12-18: every family is identity; a rejected level (null)
+  // gets no variant. alias-code, Qwen4 and alias-eve take every word since the repoint; the other
+  // Qwen 3.8 builds take medium.
+  const code = variantsFor(model("alias-code", "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B"));
+  assert.deepEqual(code.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "none", "xhigh"]);
   assert.deepEqual(code.find((variant) => variant.id === "high"), {
     id: "high",
     reasoningEffort: "high",
@@ -47,8 +48,8 @@ test("variantsFor publishes only the levels each family's backend accepts", () =
   const qwen = variantsFor(model("alias-large", "nvidia/Qwen3.8-Flash-Next-NVFP4"));
   assert.deepEqual(qwen.map((variant) => variant.id).sort(), ["low", "medium", "none", "xhigh"]);
 
-  const qwen4 = variantsFor(model("alias-qwen4-35b", "Qwen/Qwen4-35B-A3B-FP8"));
-  assert.deepEqual(qwen4.map((variant) => variant.id).sort(), ["high", "low", "none", "xhigh"]);
+  const qwen4 = variantsFor(model("alias-qwen4-35b", "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B"));
+  assert.deepEqual(qwen4.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "none", "xhigh"]);
 
   const oss = variantsFor(model("alias-fast", "openai/gpt-oss-120b"));
   assert.deepEqual(oss.map((variant) => variant.id).sort(), ["high", "low", "medium"]);
@@ -62,12 +63,15 @@ test("variantsFor publishes only the levels each family's backend accepts", () =
   const muse = variantsFor(model("alias-muse-spark"));
   assert.deepEqual(muse.map((variant) => variant.id).sort(), ["high", "low", "medium", "xhigh"]);
 
-  const mistral = variantsFor(model("alias-mistral-large"));
+  const mistral = variantsFor(model("alias-ergo"));
   assert.deepEqual(mistral.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "xhigh"]);
 
-  // eve takes none|high; Apertus is permissive.
-  const eve = variantsFor(model("alias-eve", "eve-esa/EVE-Instruct"));
-  assert.deepEqual(eve.map((variant) => variant.id).sort(), ["high", "none"]);
+  // Mistral 5 rejects none/medium/xhigh (measured 2026-12-18). Apertus is permissive.
+  const mistral5 = variantsFor(model("alias-mistral5-flash", "NemoChonk-Flash-422B-A24B-Preview"));
+  assert.deepEqual(mistral5.map((variant) => variant.id).sort(), ["high", "low", "max", "minimal"]);
+
+  const eve = variantsFor(model("alias-eve", "/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving"));
+  assert.deepEqual(eve.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "none", "xhigh"]);
 
   const apertus = variantsFor(model("alias-apertus"));
   assert.deepEqual(apertus.map((variant) => variant.id).sort(), [
@@ -93,7 +97,7 @@ test("variantsFor publishes only the levels each family's backend accepts", () =
 
   // Every variant carries the word it will send; a null level is never offered.
   for (const variant of [
-    ...code, ...qwen, ...qwen4, ...oss, ...kimi, ...deepseek, ...muse, ...mistral, ...eve, ...apertus, ...permissive,
+    ...code, ...qwen, ...qwen4, ...oss, ...kimi, ...deepseek, ...muse, ...mistral, ...mistral5, ...eve, ...apertus, ...permissive,
   ]) {
     assert.equal(variant.reasoningEffort, variant.id);
   }

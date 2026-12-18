@@ -40,27 +40,28 @@ Needs Pi 1.4.0 or newer — the only version this was tested against.
 ## Thinking levels
 
 Every backend has its own `reasoning_effort` vocabulary and answers HTTP 400 for anything outside it,
-so the map is per model family, probed against the live API on 2026-10-22, 2026-11-27 and 2026-12-09
-(the last pass covered every live chat model). The picker offers `off` plus exactly the levels below;
-a level a backend rejects is hidden, and a request for it is clamped to the nearest available one:
+so the map is per model family, probed against the live API on 2026-10-22, 2026-11-27, 2026-12-09 and
+2026-12-18 (the 12-09 pass covered every live chat model, the last re-checked the repointed aliases).
+The picker offers `off` plus exactly the levels below; a level a backend rejects is hidden, and a
+request for it is clamped to the nearest available one:
 
 | family | levels sent | unavailable |
 |---|---|---|
-| qwen (alias-large, alias-qwen3.8-flash-next, alias-qwen38-27b, alias-qwen38-quick) | none \| low \| medium \| xhigh | minimal, high, max |
-| qwen-code (alias-code, alias-qwen4-35b) | none \| low \| high \| xhigh | minimal, medium, max |
+| qwen (alias-large, alias-qwen3.8-flash-next) | none \| low \| medium \| xhigh | minimal, high, max |
 | oss (gpt-oss) | low \| medium \| high | none, minimal, xhigh, max |
 | kimi | none \| low \| medium \| high \| max | minimal, xhigh |
 | deepseek | none \| low \| high \| xhigh \| max | minimal, medium |
 | muse | low \| medium \| high \| xhigh | none, minimal, max |
-| mistral (`alias-mistral-large`) | minimal \| low \| medium \| high \| xhigh \| max | none |
-| eve (`alias-eve`) | none \| high | minimal, low, medium, xhigh, max |
-| permissive (huge, glm, mimo ×2, kolibri, apertus, arete ×2, hyperqwen ×2, medgemma, science, cellgemma, hydrogen, TrustLLM ×3) | none \| minimal \| low \| medium \| high \| xhigh \| max | — |
+| mistral (`alias-ergo`) | minimal \| low \| medium \| high \| xhigh \| max | none |
+| mistral5 (`alias-mistral5-flash`) | minimal \| low \| high \| max | none, medium, xhigh |
+| permissive (huge, code, qwen4-35b, qwen3.8-flash-next-940k, eve, glm, mimo ×2, kolibri, apertus, arete ×2, hyperqwen ×2, medgemma, science, cellgemma, hydrogen, TrustLLM ×3) | none \| minimal \| low \| medium \| high \| xhigh \| max | — |
 | other unlisted families | none \| low \| medium \| high \| xhigh | fallback guesses |
-| `20 - EVE-Instruct` | — | every word 400s; the field is never sent |
+| `20 - EVE-Instruct` (guard; left the catalog 2026-12-18) | — | every word 400s; the field is never sent |
 
 A level that is offered is sent as its own name. The generic row is the one exception: it still
 guesses for unmeasured backends. The vocabulary follows the alias, not the weights: `alias-code` and
-`alias-qwen38-27b` both point at Qwen3.8-27B-FP8 yet accept different words.
+`alias-qwen38-27b` both pointed at Qwen3.8-27B-FP8 on 2026-12-09 yet accepted different words, and
+after the 2026-12-18 repoint `alias-code` accepts every word.
 
 ## Count tokens
 
@@ -106,7 +107,7 @@ requires --enable-auto-tool-choice"), so the tool is the only path.
 ## Context windows
 
 Measured, not guessed: ask the gateway for more output than it allows and the 400 states its real
-ceiling. That gives 1,048,576 for the 1M deployments, 262,144 for the Qwen 3.8, Apertus, OCR and
+ceiling. That gives 1,048,576 for the 1M deployments, 262,144 for the Qwen 3.8, Apertus and
 Mistral families, and 131,072 for `alias-fast` and `alias-eve`. The live report wins if it differs;
 known roots fill missing windows and an unknown root defaults to 131,072. Output is capped at 16k tokens so
 reasoning cannot consume the whole answer budget.
@@ -117,22 +118,22 @@ reasoning cannot consume the whole answer budget.
 verified unaliased ids: `deepseek-v4.1-flash-at-hzdr` and, since 2026-12-15, two descriptive
 prose rows (the AWQ 940k build and the non-FP8 Qwen4-35B), shown as their deployment root. Descriptive ids are otherwise not
 tracked: JSC swaps them without notice, so the `Swift-Qwen3.8-27b` row left the catalog on
-2026-12-14 (Swift-1.5 stays reachable as `alias-qwen38-quick`), and a reworded prose row drops
+2026-12-14 (its `alias-qwen38-quick` followed on 2026-12-18), and a reworded prose row drops
 out of the picker on its own.
 Only four chat aliases are documented stable; experimental aliases can disappear without notice.
 The six-row offline floor contains those four, `alias-eve`, and `deepseek-v4.1-flash-at-hzdr`;
-other aliases, including `alias-qwen38-quick`, require live discovery. Rows
+other aliases require live discovery. Rows
 read `alias (deployment)`, alias first, so what you type leads the row:
 `alias-large (nvidia/Qwen3.8-Flash-Next-NVFP4)`. The rest of the catalog is either a descriptive
-deployment name ("90 - Kimi-K3 1M on Juwels Booster"), an
+deployment name ("Kimi K3.1 Pro - strongest all-rounder: reasoning, code, images, 1M context"), an
 OpenAI-name shim for the *embedding* endpoint (`gpt-3.5-turbo`, `text-davinci-003`), or a model that
 cannot call tools (`trustllm-*`). Embeddings, rerankers, image/video/voice and the anonymizer are not
 chat models and never appear.
 
-The filter is an allowlist (`alias-*` plus those ids), not a blocklist: of the 27 non-alias entries
-the API returned today, 24 are noise — 16 duplicate "NN - …" deployment names, 3 tool-broken
-`trustllm`, 3 embedding shims, an anonymizer, a whisper and two image generators. The price is that a
-new unaliased chat model stays invisible until it is added here, in a release; the alternative admits
+The filter is an allowlist (`alias-*` plus those ids), not a blocklist: most non-alias entries the
+API returns are noise — duplicate descriptive deployment names, 3 tool-broken `trustllm`, 3
+embedding shims, an anonymizer, a whisper and two image generators. The price is that a new
+unaliased chat model stays invisible until it is added here, in a release; the alternative admits
 backends nobody has probed.
 
 Where the list comes from matters for one-shot runs. A network refresh (during an interactive

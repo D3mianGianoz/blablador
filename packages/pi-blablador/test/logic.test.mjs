@@ -117,7 +117,7 @@ test("pi's no-thinking level is spelled off, not the shared none", () => {
 	assert.equal(byId.get("alias-code").thinkingLevelMap?.none, undefined);
 	assert.equal(byId.get("alias-code").reasoning, true);
 	assert.equal(byId.get("alias-fast").thinkingLevelMap?.off, undefined);
-	// alias-eve takes none|high; the 20 - EVE endpoint rejects every word, so it carries no map.
+	// alias-eve takes every word since the 2026-12-18 repoint; the 20 - EVE endpoint rejects every word, so it carries no map.
 	assert.equal(byId.get("alias-eve").thinkingLevelMap?.off, "none");
 	assert.equal(byId.get("alias-eve").thinkingLevelMap?.high, "high");
 	const anyEve = buildModels([
@@ -128,10 +128,10 @@ test("pi's no-thinking level is spelled off, not the shared none", () => {
 });
 
 test("a family with no off level advertises none", () => {
-	// sglang 400s reasoning_effort "none" and blames the tool schema (AGENTS.md "Measured notes").
-	// alias-mistral-large is live-only now, so this fixture is the only place its map is pinned:
-	// `off` must stay absent so pi omits the field instead of inventing the rejected word.
-	const mistral = buildModels([{ id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 }])[0];
+	// sglang 400s reasoning_effort "none" and blames the tool schema (AGENTS.md "Measured notes");
+	// Mistral 5 400s it too (measured 2026-12-18), so EFFORT.mistral5 has no off level: `off` must
+	// stay absent so pi omits the field instead of inventing the rejected word.
+	const mistral = buildModels([{ id: "alias-mistral5-flash", root: "NemoChonk-Flash-422B-A24B-Preview", contextWindow: 1_048_576 }])[0];
 	assert.equal(mistral.thinkingLevelMap?.off, undefined);
 	assert.equal(mistral.reasoning, true);
 });
