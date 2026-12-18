@@ -15,8 +15,7 @@ and the reasoning levels each backend actually accepts.
 
 [Blablador](https://blablador.fz-juelich.de) is a research LLM service run by JSC (Forschungszentrum
 Jülich) for Helmholtz: a rotating set of open models behind an OpenAI-compatible API. These packages
-register it with your coding agent, so you get the models JSC serves today, the context ceilings the
-gateway really enforces, and the reasoning effort each backend accepts.
+register it with your coding agent.
 
 ## Install
 
@@ -47,7 +46,7 @@ and the measured context and reasoning tables:
 
 - **A live catalog.** The `alias-*` models JSC serves change without notice, so the
   adapters refresh `/v1/models` and keep a bundled fallback for cold starts.
-- **Context windows that are real.** 1,048,576 / 262,144 / 131,072 tokens per model, measured against
+- **Context windows that are real.** 1,048,576 / 262,144 / 131,072 tokens, measured against
   the gateway, instead of a blanket 98k cap.
 - **Reasoning levels that don't 400.** Each family offers only the `reasoning_effort` words its
   backend accepts.
