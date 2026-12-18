@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { ai, Message } from "@opencode/ai";
 import { OpenAICompatible } from "@opencode/ai/providers/openai-compatible";
@@ -115,8 +118,14 @@ function harness(options = {}) {
   };
 
   const tools = [];
+  const permissions = [];
 
   const ctx = {
+    permission: {
+      assert: async (input) => {
+        permissions.push(input);
+      },
+    },
     integration: {
       transform: async (callback) => {
         callback(integrationEditor);
@@ -166,6 +175,7 @@ function harness(options = {}) {
     hooks,
     disposals,
     tools,
+    permissions,
     reloads: () => reloads,
     restore: () => {
       if (previousToken === undefined) delete process.env[TOKEN_ENV];
@@ -675,4 +685,57 @@ test("registers the rerank tool and ranks via /rerank", async (t) => {
     model: "alias-qwen3-4b-reranker",
     results: [{ index: 1, score: 0.94 }, { index: 0, score: 0.01 }],
   });
+});
+
+test("registers the ocr tool, reads a local image, and calls chat completions", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "blablador-ocr-"));
+  const png = join(dir, "page.png");
+  writeFileSync(png, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02]));
+  const h = harness({ token: "tok", session: { location: { directory: dir } } });
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    h.restore();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  let seen;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/chat/completions")) {
+      seen = { url: String(url), auth: init.headers.authorization, body: JSON.parse(init.body) };
+      return new Response(JSON.stringify({ choices: [{ message: { content: "HELLO OCR 123" } }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return new Response(healthyPayload(Array.from({ length: MIN_CATALOG }, (_, i) => `alias-live-${i}`)), {
+      status: 200,
+    });
+  };
+
+  await plugin.setup(h.ctx);
+
+  const tool = h.tools.find((entry) => entry.name === "ocr");
+  assert.ok(tool, "ocr tool registered");
+  const context = { sessionID: "s1", agent: "a1", signal: new AbortController().signal };
+  const result = await tool.execute({ image: "page.png" }, context);
+  assert.equal(seen.url, `${BASE_URL}/chat/completions`);
+  assert.equal(seen.auth, "Bearer tok");
+  assert.equal(seen.body.model, "alias-ocr");
+  assert.equal(seen.body.messages[0].content[0].type, "image_url");
+  assert.match(seen.body.messages[0].content[0].image_url.url, /^data:image\/png;base64,/);
+  assert.equal(result.content, "HELLO OCR 123");
+  assert.equal(result.metadata.model, "alias-ocr");
+  assert.equal(result.metadata.source, png);
+  assert.deepEqual(h.permissions, [{ sessionID: "s1", agent: "a1", action: "read", resources: [png] }]);
+
+  // Data URLs skip the filesystem read and permission assertion.
+  const fromUrl = await tool.execute({ image: "data:image/png;base64,AAAA" }, context);
+  assert.equal(fromUrl.content, "HELLO OCR 123");
+  assert.equal(h.permissions.length, 1);
+
+  // A PDF is rejected before any OCR request.
+  writeFileSync(join(dir, "page.pdf"), "%PDF-1.7");
+  const pdf = await tool.execute({ image: "page.pdf" }, context);
+  assert.match(pdf.content, /unsupported image format/);
 });

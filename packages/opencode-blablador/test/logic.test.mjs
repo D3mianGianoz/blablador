@@ -12,14 +12,18 @@ import { EFFORT, variantsFor } from "../dist/catalog.js";
 test("dist re-exports the shared core surface", () => {
   for (const name of [
     "BASE_URL",
+    "DEFAULT_OCR_MODEL",
     "EFFORT",
     "FALLBACK_MODELS",
+    "MAX_OCR_IMAGE_BYTES",
     "MAX_OUTPUT",
     "MIN_CATALOG",
     "VISION",
     "displayName",
     "familyOf",
     "fetchLiveModels",
+    "imageDataUrl",
+    "ocr",
     "outputCap",
     "resolveToken",
     "variantsFor",
@@ -62,16 +66,12 @@ test("variantsFor publishes only the levels each family's backend accepts", () =
   const mistral = variantsFor(model("alias-ergo"));
   assert.deepEqual(mistral.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "xhigh"]);
 
-  // Mistral 5 rejects none/medium/xhigh (measured 2026-12-18). OCR is chat-shaped per the API
-  // reference and stops at high; Apertus is permissive.
+  // Mistral 5 rejects none/medium/xhigh (measured 2026-12-18). Apertus is permissive.
   const mistral5 = variantsFor(model("alias-mistral5-flash", "NemoChonk-Flash-422B-A24B-Preview"));
   assert.deepEqual(mistral5.map((variant) => variant.id).sort(), ["high", "low", "max", "minimal"]);
 
   const eve = variantsFor(model("alias-eve", "/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving"));
   assert.deepEqual(eve.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "none", "xhigh"]);
-
-  const ocr = variantsFor(model("alias-ocr"));
-  assert.deepEqual(ocr.map((variant) => variant.id).sort(), ["high", "low", "medium", "minimal", "none"]);
 
   const apertus = variantsFor(model("alias-apertus"));
   assert.deepEqual(apertus.map((variant) => variant.id).sort(), [
@@ -97,7 +97,7 @@ test("variantsFor publishes only the levels each family's backend accepts", () =
 
   // Every variant carries the word it will send; a null level is never offered.
   for (const variant of [
-    ...code, ...qwen, ...qwen4, ...oss, ...kimi, ...deepseek, ...muse, ...mistral, ...mistral5, ...eve, ...ocr, ...apertus, ...permissive,
+    ...code, ...qwen, ...qwen4, ...oss, ...kimi, ...deepseek, ...muse, ...mistral, ...mistral5, ...eve, ...apertus, ...permissive,
   ]) {
     assert.equal(variant.reasoningEffort, variant.id);
   }

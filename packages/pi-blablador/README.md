@@ -54,7 +54,6 @@ request for it is clamped to the nearest available one:
 | muse | low \| medium \| high \| xhigh | none, minimal, max |
 | mistral (`alias-ergo`) | minimal \| low \| medium \| high \| xhigh \| max | none |
 | mistral5 (`alias-mistral5-flash`) | minimal \| low \| high \| max | none, medium, xhigh |
-| ocr (`alias-ocr`) | none \| minimal \| low \| medium \| high | xhigh, max |
 | permissive (huge, code, qwen4-35b, qwen3.8-flash-next-940k, eve, glm, mimo ×2, kolibri, apertus, arete ×2, hyperqwen ×2, medgemma, science, cellgemma, hydrogen, TrustLLM ×3) | none \| minimal \| low \| medium \| high \| xhigh \| max | — |
 | other unlisted families | none \| low \| medium \| high \| xhigh | fallback guesses |
 | `20 - EVE-Instruct` (guard; left the catalog 2026-12-18) | — | every word 400s; the field is never sent |
@@ -86,6 +85,14 @@ best-first, each with a relevance score. Use it when you already hold the candid
 web-search snippets) and need them ordered; the reranker is not a chat model, so it never appears in
 `--list-models`.
 
+## OCR
+
+`ocr` reads one image with `alias-ocr` (LightOnOCR-3-4B) through `/v1/chat/completions` and returns
+the text/Markdown it finds. Pass a local PNG, JPEG, WebP or GIF file path (up to 20 MiB) or a
+`data:image/...` URL; for PDFs, render pages to images first. `alias-ocr` is OCR-only and is not in
+the chat catalog: the gateway rejects OpenCode's tool payload with HTTP 400 ("auto tool choice
+requires --enable-auto-tool-choice"), so the tool is the only path.
+
 ## Gateway facts from the JSC guide
 
 - A reply with empty `content` and `finish_reason: "length"` means the reasoning budget ran out, not
@@ -100,7 +107,7 @@ web-search snippets) and need them ordered; the reranker is not a chat model, so
 ## Context windows
 
 Measured, not guessed: ask the gateway for more output than it allows and the 400 states its real
-ceiling. That gives 1,048,576 for the 1M deployments, 262,144 for the Qwen 3.8, Apertus, OCR and
+ceiling. That gives 1,048,576 for the 1M deployments, 262,144 for the Qwen 3.8, Apertus and
 Mistral families, and 131,072 for `alias-fast` and `alias-eve`. The live report wins if it differs;
 known roots fill missing windows and an unknown root defaults to 131,072. Output is capped at 16k tokens so
 reasoning cannot consume the whole answer budget.

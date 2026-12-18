@@ -4,7 +4,7 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
-## 0.3.3
+## 0.3.5
 
 ### Changed
 - JSC's 2026-12-18 model-name harmonization is reflected in the catalog: the offline floor points
@@ -16,7 +16,7 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 - New `mistral5` family for `alias-mistral5-flash`: minimal/low/high/max answer, `none`, `medium`
   and `xhigh` return HTTP 400. The `mistral` family stays for Ergo.
 
-## 0.3.2
+## 0.3.4
 
 ### Changed
 - Vision support is measured across every live chat deployment (2026-12-18 probes): both pickers
@@ -27,6 +27,17 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   wrong colours, so a 200 alone does not claim vision.
 - The core live contract now prints a NOTE for any live chat root without a recorded vision decision,
   so a new deployment is noticed instead of silently staying text-only.
+
+## 0.3.3
+
+### Added
+- `blablador-core` exports `DEFAULT_OCR_MODEL`, `MAX_OCR_IMAGE_BYTES`, `imageDataUrl` and `ocr`,
+  calling `alias-ocr` through `/v1/chat/completions` with one image part.
+- Both hosts register an `ocr` tool for local image files or `data:image/...` URLs, returning the
+  OCR text/Markdown. `alias-ocr` is removed from the chat catalog (`NOT_CHAT`, vision and effort
+  maps): it is OCR-only and rejects OpenCode's tool payload with HTTP 400 ("auto tool choice
+  requires --enable-auto-tool-choice"). Image input is capped at 20 MiB and PDFs must be rendered
+  to page images first.
 
 ## 0.3.1
 
