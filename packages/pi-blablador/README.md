@@ -54,7 +54,6 @@ a level a backend rejects is hidden, and a request for it is clamped to the near
 | muse | low \| medium \| high \| xhigh | none, minimal, max |
 | mistral (`alias-mistral-large`) | minimal \| low \| medium \| high \| xhigh \| max | none |
 | eve (`alias-eve`) | none \| high | minimal, low, medium, xhigh, max |
-| ocr (`alias-ocr`) | none \| minimal \| low \| medium \| high | xhigh, max |
 | permissive (huge, glm, mimo ×2, kolibri, apertus, arete ×2, hyperqwen ×2, medgemma, science, cellgemma, hydrogen, TrustLLM ×3) | none \| minimal \| low \| medium \| high \| xhigh \| max | — |
 | other unlisted families | none \| low \| medium \| high \| xhigh | fallback guesses |
 | `20 - EVE-Instruct` | — | every word 400s; the field is never sent |
@@ -84,6 +83,14 @@ of the model's output cap.
 best-first, each with a relevance score. Use it when you already hold the candidates (for example
 web-search snippets) and need them ordered; the reranker is not a chat model, so it never appears in
 `--list-models`.
+
+## OCR
+
+`ocr` reads one image with `alias-ocr` (LightOnOCR-3-4B) through `/v1/chat/completions` and returns
+the text/Markdown it finds. Pass a local PNG, JPEG, WebP or GIF file path (up to 20 MiB) or a
+`data:image/...` URL; for PDFs, render pages to images first. `alias-ocr` is OCR-only and is not in
+the chat catalog: the gateway rejects OpenCode's tool payload with HTTP 400 ("auto tool choice
+requires --enable-auto-tool-choice"), so the tool is the only path.
 
 ## Gateway facts from the JSC guide
 

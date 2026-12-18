@@ -21,8 +21,9 @@ export const MIN_CATALOG = 5;
 // Other endpoints, base64 media payloads, command-driven shims, 404s: never selectable as chat
 // models. The bio words are the protein/bio generators: /v1/chat/completions 400s "Expecting
 // value" on all five (2026-11-22). The room-map aliases answer /v1/chat/completions, but the text
-// must be a command ("unknown command 'say'" otherwise, measured 2026-12-09).
-export const NOT_CHAT = /embed|rerank|image|flux|video|voice|whisper|anonymizer|default|clef|bindcraft|bioemu2|esmfold2|proteina|rfdiffusion|visual-geometry|vggt/;
+// must be a command ("unknown command 'say'" otherwise, measured 2026-12-09). alias-ocr is OCR-only
+// and rejects OpenCode's tool payload with "auto tool choice requires --enable-auto-tool-choice".
+export const NOT_CHAT = /embed|rerank|image|flux|video|voice|whisper|anonymizer|default|clef|bindcraft|bioemu2|esmfold2|proteina|rfdiffusion|visual-geometry|vggt|ocr/;
 
 // Verified unaliased chat models; kept in FALLBACK_MODELS so `--model` resolves them.
 // shortcut: a new unaliased chat model needs a line here plus a release, because this is an
@@ -79,7 +80,6 @@ const VISION_ROOT_IDS = {
 export const VISION = new Set([
   ...Object.keys(VISION_ROOT_IDS).filter((id) => ROOTS[VISION_ROOT_IDS[id]]?.vision),
   "alias-qwen3.8-27b",
-  "alias-ocr",
 ]);
 
 // VISION stays exported because hosts and tests pin its id set; supportsVision is the runtime
@@ -118,8 +118,6 @@ export const EFFORT = {
   mistral: { minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
   // alias-eve and 70 - EVE take none|high; the 20 - EVE endpoint rejects every word (see FAMILY).
   eve: { none: "none", high: "high", minimal: null, low: null, medium: null, xhigh: null, max: null },
-  // The API reference serves OCR through /v1/chat/completions with an image; xhigh/max 400.
-  ocr: { none: "none", minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: null, max: null },
   // alias-huge, alias-glm-5.3-flash, both mimo aliases and aleph-kolibri-1 take every word
   // (measured 2026-12-09), as do the Hydrogen, TrustLLM, Arete, HyperQwen, MedGemma, Science and
   // CellGemma deployments; Bienenelfe joined on 2026-12-14.
@@ -135,7 +133,6 @@ const FAMILY = [
   // One EVE endpoint rejects every effort word; the others take none|high (measured 2026-12-09).
   [/20 - eve/, "none"],
   [/(^|[-/])eve(-|d|\/|$)/, "eve"],
-  [/(^|[-])ocr(-|$)/, "ocr"],
   [/apertus/, "permissive"],
   // HyperQwen is a quantized Qwen3.8 build but permissive, and its name contains "qwen".
   [/hyperqwen/, "permissive"],
@@ -386,4 +383,43 @@ export async function rerank(query, documents, token, model = DEFAULT_RERANK_MOD
   if (!Array.isArray(body?.results)) throw new Error("POST /v1/rerank returned an unexpected payload");
   // relevance_score -> score; hosts re-attach the originals via index.
   return { results: body.results.map((entry) => ({ index: entry.index, score: entry.relevance_score })) };
+}
+
+// LightOnOCR-3-4B is the only OCR alias; JSC describes it as an OCR model, not a general chat model.
+export const DEFAULT_OCR_MODEL = "alias-ocr";
+/** Sample image cap for the OCR tool (same 20 MiB attachment limit OpenCode uses). */
+export const MAX_OCR_IMAGE_BYTES = 20 * 1024 * 1024;
+
+/** Working image bytes as a data URL, or undefined when the bytes are not a supported image. */
+export function imageDataUrl(bytes) {
+  const buf = ArrayBuffer.isView(bytes)
+    ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    : Buffer.from(bytes);
+  let mime;
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) mime = "image/png";
+  else if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) mime = "image/jpeg";
+  else if (buf.length >= 6 && /^GIF8[79]a$/.test(buf.subarray(0, 6).toString("ascii"))) mime = "image/gif";
+  else if (buf.length >= 12 && buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") mime = "image/webp";
+  return mime === undefined ? undefined : `data:${mime};base64,${buf.toString("base64")}`;
+}
+
+// OCR goes through /v1/chat/completions: a single image part and no text prompt gives LightOnOCR
+// its "convert this page" behavior (measured 2026-12-18; image-only and prompted calls agree).
+export async function ocr(image, token, signal) {
+  const response = await fetch(`${BASE_URL}/chat/completions`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${(token ?? "").trim()}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      model: DEFAULT_OCR_MODEL,
+      messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: image } }] }],
+      max_tokens: 4096,
+      temperature: 0,
+    }),
+    signal,
+  });
+  if (!response.ok) throw new Error(`POST /v1/chat/completions failed with HTTP ${response.status}`);
+  const body = await response.json();
+  const content = body?.choices?.[0]?.message?.content;
+  if (typeof content !== "string") throw new Error("POST /v1/chat/completions returned an unexpected payload");
+  return content;
 }

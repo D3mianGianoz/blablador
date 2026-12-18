@@ -9,10 +9,12 @@ import * as core from "../index.js";
 import {
   BASE_URL,
   DEFAULT_CONTEXT,
+  DEFAULT_OCR_MODEL,
   DEFAULT_RERANK_MODEL,
   EFFORT,
   EXTRA_CHAT,
   FALLBACK_MODELS,
+  MAX_OCR_IMAGE_BYTES,
   MAX_OUTPUT,
   MIN_CATALOG,
   NOT_CHAT,
@@ -22,7 +24,9 @@ import {
   displayName,
   familyOf,
   fetchLiveModels,
+  imageDataUrl,
   mergeLiveModels,
+  ocr,
   outputCap,
   rateBucket,
   rerank,
@@ -39,7 +43,7 @@ test("the runtime exports match the declared .d.ts surface", async () => {
     "BASE_URL", "TOKEN_ENV", "DEFAULT_CONTEXT", "MAX_OUTPUT", "MIN_CATALOG", "NOT_CHAT",
     "EXTRA_CHAT", "VISION", "ROOTS", "FALLBACK_MODELS", "EFFORT", "familyOf", "rateBucket", "supportsVision", "diffCatalog", "displayName",
     "outputCap", "resolveToken", "mergeLiveModels", "fetchLiveModels", "tokenize",
-    "DEFAULT_RERANK_MODEL", "rerank",
+    "DEFAULT_RERANK_MODEL", "rerank", "DEFAULT_OCR_MODEL", "MAX_OCR_IMAGE_BYTES", "imageDataUrl", "ocr",
   ];
   for (const name of declared) {
     assert.ok(name in core, `${name} is declared in index.d.ts but missing from index.js`);
@@ -83,16 +87,16 @@ test("the live merge filters a full live catalog down to real chat models", () =
   const ids = [
     "alias-code", "gpt-3.5-turbo", "text-davinci-003",
     "alias-bindcraft", "alias-bioemu2", "alias-esmfold2", "alias-proteina-complexa", "alias-rfdiffusion3",
-    "alias-visual-geometry", "alias-visual-geometry-omega",
+    "alias-visual-geometry", "alias-visual-geometry-omega", "alias-ocr",
   ].map((id) => ({ id, max_model_len: 262144 }));
   const kept = mergeLiveModels(ids).map((m) => m.id);
   assert.deepEqual(kept, ["alias-code"]);
-  // The command-driven room mapper is a chat-shaped shim: filtered. CellGemma and OCR are real chat
-  // models (the API reference serves OCR through chat completions with an image) and stay.
+  // The command-driven room mapper and OCR-only model are chat-shaped shims: filtered. CellGemma
+  // is a real chat model and stays.
   assert.ok(NOT_CHAT.test("alias-visual-geometry"));
   assert.ok(NOT_CHAT.test("alias-visual-geometry-omega"));
   assert.ok(!NOT_CHAT.test("alias-cellgemma"));
-  assert.ok(!NOT_CHAT.test("alias-ocr"));
+  assert.ok(NOT_CHAT.test("alias-ocr"));
   // An explicit EXTRA_CHAT entry outranks the name heuristic: the Qwen4 prose contains "images".
   const prose = mergeLiveModels([
     { id: "Qwen 4 35B - very fast everyday chat, code & images, 256k context", root: "Qwen/Qwen4-35B-A3B", max_model_len: 262_144 },
@@ -116,7 +120,7 @@ test("VISION and the measured context groups stay put", () => {
   assert.ok(VISION.has("alias-code"), "alias-code is the vision smoke-test alias");
   assert.ok(!VISION.has("alias-fast"), "alias-fast is text-only; claiming vision hides dropped images");
   assert.deepEqual([...VISION].sort(), [
-    "alias-code", "alias-large", "alias-ocr", "alias-qwen3.8-27b", "alias-qwen3.8-flash-next",
+    "alias-code", "alias-large", "alias-qwen3.8-27b", "alias-qwen3.8-flash-next",
     "alias-qwen38-27b", "alias-qwen38-quick",
   ].sort());
 });
@@ -173,7 +177,6 @@ test("the family comes from the root when a pattern can read it, and from the al
   assert.equal(familyOf("alias-large", "nvidia/Qwen3.8-Flash-Next-NVFP4"), "qwen");
   assert.equal(familyOf("alias-fast", "openai/gpt-oss-120b"), "oss");
   assert.equal(familyOf("alias-eve", "eve-esa/EVE-Instruct"), "eve");
-  assert.equal(familyOf("alias-ocr", null), "ocr");
   assert.equal(familyOf("alias-apertus", null), "permissive");
   assert.equal(familyOf("alias-muse-spark", null), "muse");
   assert.equal(familyOf("alias-mistral-large", null), "mistral");
@@ -210,11 +213,9 @@ test("every effort family maps onto a known backend vocabulary", () => {
   // Its error text lists only low|medium|high, but the other words answer too (measured).
   assert.equal(EFFORT.mistral.minimal, "minimal");
   assert.equal(EFFORT.mistral.high, "high");
-  // alias-eve and 70 - EVE take none|high; OCR is chat-shaped per the API reference and stops at high.
+  // alias-eve and 70 - EVE take none|high.
   assert.equal(EFFORT.eve.high, "high");
   assert.equal(EFFORT.eve.medium, null);
-  assert.equal(EFFORT.ocr.high, "high");
-  assert.equal(EFFORT.ocr.xhigh, null);
   // Every family except the generic fallback now sends identity words: no silent translations.
   for (const [family, rule] of Object.entries(EFFORT)) {
     if (rule === null || family === "generic") continue;
@@ -570,6 +571,60 @@ test("the rerank aliases are not chat models", () => {
   assert.ok(NOT_CHAT.test("alias-qwen3-8b-reranking"));
 });
 
+test("imageDataUrl recognizes supported image bytes and rejects others", () => {
+  assert.equal(imageDataUrl(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), "data:image/png;base64,iVBORw0KGgo=");
+  assert.equal(imageDataUrl(Buffer.from([0xff, 0xd8, 0xff, 0x00])), "data:image/jpeg;base64,/9j/AA==");
+  assert.equal(imageDataUrl(Buffer.from("GIF89a", "ascii")), "data:image/gif;base64,R0lGODlh");
+  assert.equal(imageDataUrl(Buffer.from("RIFF\0\0\0\0WEBP", "ascii")), "data:image/webp;base64,UklGRgAAAABXRUJQ");
+  assert.equal(imageDataUrl(Buffer.from("%PDF-1.7", "ascii")), undefined);
+  assert.equal(imageDataUrl(Buffer.alloc(0)), undefined);
+});
+
+test("ocr posts one image part to chat completions", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+
+  let seen;
+  globalThis.fetch = async (url, init) => {
+    seen = { url: String(url), init };
+    return new Response(JSON.stringify({ choices: [{ message: { content: "# HELLO OCR 123" } }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  const image = "data:image/png;base64,AAAA";
+  const result = await ocr(image, "  tok  ");
+
+  assert.equal(result, "# HELLO OCR 123");
+  assert.equal(seen.url, `${BASE_URL}/chat/completions`);
+  assert.equal(seen.init.method, "POST");
+  assert.equal(seen.init.headers.authorization, "Bearer tok");
+  assert.deepEqual(JSON.parse(seen.init.body), {
+    model: DEFAULT_OCR_MODEL,
+    messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: image } }] }],
+    max_tokens: 4096,
+    temperature: 0,
+  });
+  assert.equal(DEFAULT_OCR_MODEL, "alias-ocr");
+  assert.equal(MAX_OCR_IMAGE_BYTES, 20 * 1024 * 1024);
+});
+
+test("ocr rejects unhealthy or malformed answers", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+
+  globalThis.fetch = async () => new Response("nope", { status: 400 });
+  await assert.rejects(ocr("data:image/png;base64,AAAA", "tok"), /HTTP 400/);
+
+  globalThis.fetch = async () => new Response(JSON.stringify({ choices: [] }), { status: 200 });
+  await assert.rejects(ocr("data:image/png;base64,AAAA", "tok"), /unexpected payload/);
+});
+
 // Top-level merge fields from the saved 2026-12-14 /v1/models answer; expected is the deduped
 // merge: one alias per deployment (named-rate row first, then shortest id), plus the two
 // EXTRA_CHAT descriptive ids, in payload order.
@@ -677,12 +732,11 @@ test("the 2026-12-14 gateway payload merges to one entry per deployment", () => 
     {"id":"alias-mimo-v2.6-flash","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Flash-RL","contextWindow":524288},
     {"id":"alias-mistral-large","root":"alias-mistral-large","contextWindow":262144},
     {"id":"alias-muse-spark","root":"/p/scratch/chpsadm/strube1/models/Muse-Spark-Open-816B-A42B","contextWindow":1048576},
-    {"id":"alias-ocr","root":null,"contextWindow":262144},
     {"id":"alias-qwen38-quick","root":"/p/scratch/chpsadm/strube1/models/Swift-1.5-Qwen3.8-27b","contextWindow":262144},
     {"id":"alias-science","root":"/p/scratch/chpsadm/strube1/models/Hydrogen-1.0-NVFP4","contextWindow":262144},
     {"id":"deepseek-v4.1-flash-at-hzdr","root":null,"contextWindow":1048576},
   ];
   assert.equal(payload.length, 79);
-  assert.equal(expected.length, 25);
+  assert.equal(expected.length, 24);
   assert.equal(JSON.stringify(mergeLiveModels(payload)), JSON.stringify(expected));
 });
