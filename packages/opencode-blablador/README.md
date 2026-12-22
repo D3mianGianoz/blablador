@@ -7,7 +7,7 @@ supports.
 - **All chat aliases**, with a six-model fallback catalog and live `/v1/models` discovery.
 - **Measured context windows**: 1,048,576 / 262,144 / 131,072 tokens instead of a blanket 98k cap.
 - **16,384-token output ceiling**, matching the gateway limit that otherwise causes HTTP 400s.
-- **Per-family reasoning variants** that offer only the levels each backend accepts.
+- **Reasoning variants** for every level: the gateway unified its effort vocabularies on 2026-12-22, so every model offers off/none plus minimal..max.
 - **Token pre-flight** (`count_tokens`) to check a prompt fits before spending a request, where the
   backend supports it.
 - **Passage reranking** (`rerank`) to rank candidate passages or snippets by relevance before
