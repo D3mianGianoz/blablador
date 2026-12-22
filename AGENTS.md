@@ -113,6 +113,14 @@ These are facts about the gateway, not about the packages:
   `eve-esa/EVE-Instruct` to `/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving`;
   alias-mistral-large, alias-qwen38-27b and alias-qwen38-quick are gone; alias-mistral5-flash
   (root `NemoChonk-Flash-422B-A24B-Preview`) and alias-qwen3.8-flash-next-940k are new.
+- 2026-12-22 JSC announced (A. Strube) that the chat catalog is now served entirely behind
+  aliases; the unaliased ids the allowlist tracks (`deepseek-v4.1-flash-at-hzdr` and the two
+  descriptive prose rows) are retired. Not re-measured yet: the `EXTRA_CHAT` members, the
+  `deepseek-v4.1-flash-at-hzdr` `FALLBACK_MODELS`/`NAMED_RATE_BUCKETS` rows, the deepseek rows in
+  the package README tables, and the host tests covering the unaliased-retention path stay until a
+  live `/v1/models` check confirms the ids are gone. The one user-facing risk meanwhile is the
+  fallback row: a cold start can still offer `deepseek-v4.1-flash-at-hzdr`, which would 404 if the
+  service really dropped it.
 - Vision probe: a 64x64 solid red PNG plus "dominant colour of this image?" works as a check, but
   give the reasoning budget room: `max_tokens: 16` came back empty because reasoning ate it all,
   which looks exactly like a dropped image. Both EXTRA_CHAT prose roots answered "Red" with

@@ -160,7 +160,8 @@ plugin depends on; until then it uses the generic map.
 `GET /v1/models` carries no capability metadata and JSC says aliases come and go without notice.
 At startup the plugin:
 
-1. Keeps `alias-*` chat models plus the verified unaliased chat models.
+1. Keeps the current `alias-*` chat models (the catalog has been served entirely behind aliases
+   since JSC's December 2026 harmonisation).
 2. Drops embeddings, rerankers, image/video/voice endpoints, and other non-chat models.
 3. Fills missing roots and context windows from the bundled floor and known deployment roots.
 4. Replaces the fallback list only if at least five chat models remain.

@@ -119,7 +119,8 @@ verified unaliased ids: `deepseek-v4.1-flash-at-hzdr` and, since 2026-12-15, two
 prose rows (the AWQ 940k build and the non-FP8 Qwen4-35B), shown as their deployment root. Descriptive ids are otherwise not
 tracked: JSC swaps them without notice, so the `Swift-Qwen3.8-27b` row left the catalog on
 2026-12-14 (its `alias-qwen38-quick` followed on 2026-12-18), and a reworded prose row drops
-out of the picker on its own.
+out of the picker on its own. JSC's December 2026 harmonisation serves the chat catalog entirely
+behind aliases, so these unaliased ids are retired on the service side.
 Only four chat aliases are documented stable; experimental aliases can disappear without notice.
 The six-row offline floor contains those four, `alias-eve`, and `deepseek-v4.1-flash-at-hzdr`;
 other aliases require live discovery. Rows
