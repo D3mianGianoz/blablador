@@ -44,6 +44,7 @@ import {
 	resolveToken,
 	supportsVision,
 	tokenize,
+	webSearch,
 	type CatalogModel,
 } from "blablador-core";
 
@@ -140,6 +141,32 @@ function streamSimpleRewordAuth(
 	// (the resolved key in options) and the onPayload/onResponse hooks behave identically.
 	return rewordAuthEvents(streamOpenAICompletions(model as Model<"openai-completions">, context, options));
 }
+
+// Blablador ships an anonymous SearXNG instance, so a search tool needs no extra key. The search
+// logic is shared with opencode-blablador through blablador-core; this is the pi-side registration.
+const webSearchTool = defineTool({
+	name: "blablador_web_search",
+	label: "Web search",
+	description:
+		"Search the web via Blablador's SearXNG instance. Returns titles, URLs, and snippets. Use it for current information the model does not already know.",
+	parameters: Type.Object({
+		query: Type.String({ description: "The search query" }),
+		category: Type.Optional(
+			Type.Union(
+				[Type.Literal("general"), Type.Literal("news"), Type.Literal("science"), Type.Literal("it")],
+				{ description: "Result category (default: general)" },
+			),
+		),
+	}),
+	async execute(_toolCallId, params, signal) {
+		const results = await webSearch(params.query, { categories: params.category, signal });
+		const text =
+			results
+				.map((result, index) => `${index + 1}. ${result.title}\n   ${result.url}\n   ${result.content}`)
+				.join("\n\n") || "No results.";
+		return { content: [{ type: "text", text }], details: results };
+	},
+});
 
 // count_tokens: check a text fits a model's window before processing it. The current model comes
 // from ctx (pi exposes it); the token from pi's auth resolution, the same source the provider uses.
@@ -346,6 +373,7 @@ export default function blablador(pi: ExtensionAPI): void {
 	});
 
 	// Registered alongside the provider: a tool, not a model, so it shows in every blablador session.
+	pi.registerTool(webSearchTool);
 	pi.registerTool(countTokensTool);
 	pi.registerTool(rerankTool);
 	pi.registerTool(ocrTool);

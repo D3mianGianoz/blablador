@@ -4,6 +4,16 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
+## 0.4.1
+
+### Added
+- **Web search is back** in all three packages, restoring what 0.2.3 removed (issue #51): the
+  OpenCode plugin's `blablador` websearch provider, pi's `blablador_web_search` tool, and
+  `blablador-core`'s `webSearch`, `SEARCH_URL` and `SearchResult`. The shared SearXNG instance
+  answers healthily again (probed 2026-12-22); the code was parked at git tag `websearch-parked`
+  and is re-applied here against the current shapes. In OpenCode, Blablador becomes the websearch
+  default only when none is configured; an explicit `websearch` setting is left alone.
+
 ## 0.4.0
 
 ### Changed

@@ -22,6 +22,7 @@ Pure catalog logic and the gateway calls both hosts share:
 | `rateBucket` | named chat policy row or `default`; manually synchronized with JSC's rate-limit guide |
 | `displayName` | picker row label: the deployment root by default (pi's row prints the id itself); `rootFirst` (OpenCode, which never prints the id separately) adds the alias in parens; the alias alone when there is no distinct root; the model name out of a descriptive deployment id |
 | `mergeLiveModels`, `fetchLiveModels` | live `/v1/models` filtering, root/window merge, one alias per deployment |
+| `SEARCH_URL`, `webSearch` | anonymous SearXNG search, normalized for the host tool/websearch shapes |
 | `tokenize` | gateway `POST /tokenize` (on the root, not `/v1`): real token count plus the model's context ceiling |
 | `DEFAULT_RERANK_MODEL`, `rerank` | gateway `POST /v1/rerank`: rerank documents against a query, the guide's 4B reranker by default |
 | `DEFAULT_OCR_MODEL`, `MAX_OCR_IMAGE_BYTES`, `imageDataUrl`, `ocr` | gateway OCR through `/v1/chat/completions` (`alias-ocr`), plus supported-image data-URL encoding |
@@ -51,8 +52,9 @@ npm run test:live # direct /v1/models contract, needs BLABLADOR_API_TOKEN, skips
 ```
 
 The offline suite is the shared invariants. The live suite is the **only** test that proves
-discovery and auth work against the real service — the host suites can pass on the bundled fallback
-when `/v1/models` is broken, so the direct assertions live here and nowhere else.
+discovery, auth, and the shared search call work against the real service — the host suites can pass
+on the bundled fallback when `/v1/models` is broken, so the direct assertions live here and nowhere
+else.
 
 ## Relationship to the hosts
 
