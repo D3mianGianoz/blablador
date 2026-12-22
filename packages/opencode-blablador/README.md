@@ -73,9 +73,9 @@ The output cap is 16,384 tokens, including reasoning tokens.
 ## Web search
 
 The plugin registers Blablador's anonymous SearXNG instance as a websearch provider, so OpenCode's
-built-in search tool needs no extra key. It becomes the default only when none is configured; an
-explicit `websearch` setting in `opencode.jsonc` is left alone. Results are capped at six, with
-title, URL, and snippet.
+built-in search tool needs no extra key. It is one option among others, never the default: opt in
+with `"websearch": { "provider": "blablador" }` in `opencode.jsonc`. Results are capped at six,
+with title, URL, and snippet.
 
 ## Count tokens
 

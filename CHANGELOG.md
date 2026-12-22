@@ -11,8 +11,8 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   OpenCode plugin's `blablador` websearch provider, pi's `blablador_web_search` tool, and
   `blablador-core`'s `webSearch`, `SEARCH_URL` and `SearchResult`. The shared SearXNG instance
   answers healthily again (probed 2026-12-22); the code was parked at git tag `websearch-parked`
-  and is re-applied here against the current shapes. In OpenCode, Blablador becomes the websearch
-  default only when none is configured; an explicit `websearch` setting is left alone.
+  and is re-applied here against the current shapes. In OpenCode it registers as one websearch
+  option among others, never the default: opt in with `"websearch": { "provider": "blablador" }`.
 
 ## 0.4.0
 

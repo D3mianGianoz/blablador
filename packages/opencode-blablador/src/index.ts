@@ -206,9 +206,9 @@ export default Plugin.define({
     });
 
     // Blablador ships an anonymous SearXNG instance, so web search needs no extra key. Registered as
-    // a first-class websearch provider (not a generic tool) so OpenCode's built-in websearch tool
-    // uses it; the search logic is shared with pi-blablador through blablador-core. It becomes the
-    // default only when none is configured: a user who picked another provider keeps it.
+    // a first-class websearch provider (not a generic tool) so OpenCode's built-in websearch tool can
+    // use it; the search logic is shared with pi-blablador through blablador-core. One option among
+    // others, never the default: users opt in with the `websearch` setting in their config.
     await ctx.websearch.transform((editor) => {
       editor.add({
         id: "blablador",
@@ -221,7 +221,6 @@ export default Plugin.define({
             time: result.published === undefined ? {} : { published: result.published },
           })),
       });
-      if (editor.default.get() === undefined) editor.default.set("blablador");
     });
 
     // count_tokens: check a text fits a model's window before processing it. The current model comes

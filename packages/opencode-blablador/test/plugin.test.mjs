@@ -773,15 +773,15 @@ test("registers the ocr tool, reads a local image, and calls chat completions", 
   assert.match(pdf.content, /unsupported image format/);
 });
 
-test("registers the Blablador websearch provider as the default", async (t) => {
+test("registers the Blablador websearch provider without claiming the default", async (t) => {
   const h = harness();
   t.after(h.restore);
   await plugin.setup(h.ctx);
   assert.equal(h.websearchProviders.length, 1);
   assert.equal(h.websearchProviders[0].id, "blablador");
   assert.equal(typeof h.websearchProviders[0].execute, "function");
-  // Set as the default so OpenCode's built-in websearch tool routes here without user config.
-  assert.equal(h.websearchDefault(), "blablador");
+  // One option among others: the default stays untouched so the user opts in via config.
+  assert.equal(h.websearchDefault(), undefined);
 });
 
 test("keeps a websearch default the user already configured", async (t) => {
