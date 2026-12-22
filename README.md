@@ -8,6 +8,7 @@
 
 [![OpenCode](https://img.shields.io/npm/v/opencode-blablador?label=OpenCode)](https://www.npmjs.com/package/opencode-blablador)
 [![Pi](https://img.shields.io/npm/v/pi-blablador?label=Pi)](https://www.npmjs.com/package/pi-blablador)
+[![core](https://img.shields.io/npm/v/blablador-core?label=core)](https://www.npmjs.com/package/blablador-core)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Blablador (Helmholtz / JSC) for coding agents: the live model catalog, measured context windows,
@@ -40,7 +41,7 @@ and the measured context and reasoning tables:
 ## Check it works
 
 - **OpenCode:** once a key is set, **Blablador** appears in the model picker.
-- **Pi:** `pi auth check --provider blablador` prints `ready`; `pi --list-models blablador` lists the catalog.
+- **Pi:** `pi auth check --provider blablador` prints `ready`; `pi --list-models blablador` lists the models (the bundled fallback on a cold start).
 
 ## What you get
 
