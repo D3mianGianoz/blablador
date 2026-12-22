@@ -95,7 +95,8 @@ These are facts about the gateway, not about the packages:
   completion's `response.model` names the deployment behind an alias — that is how you notice a
   repoint.
 - Effort probe (2026-12-09, every live chat model; re-measured 2026-12-18 after the JSC
-  harmonization repoints): the vocabulary follows the alias, not the weights — alias-code and
+  harmonization repoints; superseded 2026-12-22 by the unification note below): the vocabulary
+  follows the alias, not the weights — alias-code and
   alias-qwen38-27b both pointed at Qwen3.8-27B-FP8 on 12-09 yet accepted different words. qwen
   majority none/low/medium/xhigh; gpt-oss low/medium/high; kimi none/low/medium/high/max;
   deepseek none/low/high/xhigh/max; muse low/medium/high/xhigh; mistral

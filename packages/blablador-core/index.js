@@ -128,11 +128,13 @@ export const FALLBACK_MODELS = [
 // chat aliases answered 200 for all seven words), so every family takes every word and they share
 // one identity vocabulary. The per-family keys stay because hosts look up EFFORT[familyOf(...)]:
 // dropping a key would silently strip a model's reasoning levels. The "none" level is pi's `off`:
-// pi never sends the field, OpenCode sends "none".
+// pi sends the mapped word for it (and for an unset level), OpenCode sends "none" for its variant.
 // History: vocabularies were per-family and measured until 2026-12-22 (qwen hid high/max/minimal,
 // oss hid none, mistral5 hid none/medium/xhigh, ergo's none 500ed). A word 400ing again means the
 // gateway split: re-measure (AGENTS.md "Measured notes") and give that family a restricted map.
-const ALL_LEVELS = { none: "none", minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" };
+// Frozen: every family shares this one object, so an in-place mutation anywhere would corrupt all
+// of them. The hosts only read it.
+const ALL_LEVELS = Object.freeze({ none: "none", minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" });
 export const EFFORT = {
   qwen: ALL_LEVELS,
   oss: ALL_LEVELS,
@@ -142,8 +144,8 @@ export const EFFORT = {
   mistral: ALL_LEVELS,
   mistral5: ALL_LEVELS,
   permissive: ALL_LEVELS,
-  // Fallback for unlisted families: the unified gateway takes every word, so the fallback is the
-  // identity too.
+  // Fallback for unlisted families: the sweep covered the 33 live aliases, so this extrapolates
+  // the unification to future ids. If one 400s, re-measure it and restrict it.
   generic: ALL_LEVELS,
   // No reasoning, and the field risks a 400: never send it. The numbered 20 - EVE endpoint that
   // needed this left the catalog on 2026-12-18; the guard is inert but harmless.
@@ -161,9 +163,8 @@ const FAMILY = [
   // The two EXTRA_CHAT prose rows take every effort word (measured 2026-12-16); listed explicitly
   // because their names and roots also match the qwen lines below.
   [/qwen 3\.8 flash next 125b|qwen 4 35b/, "permissive"],
-  // Matched before /qwen/: alias-code's root and the 940k alias's name contain "qwen", and the
-  // family label should name the deployment. The ordering is inert since the 2026-12-22
-  // unification: every family sends the same words.
+  // Matched before /qwen/: alias-code's root and the 940k alias's name contain "qwen". The
+  // ordering is inert since the 2026-12-22 unification: every family sends the same words.
   [/alias-code|qwen4|alias-eve|alias-qwen3\.8-flash-next-940k/, "permissive"],
   [/qwen/, "qwen"],
   [/kimi/, "kimi"],
@@ -178,7 +179,8 @@ const FAMILY = [
   // Ergo (Amazon) carries the mistral label (measured 2026-12-14; its old "none" 500 is gone with
   // the 2026-12-22 unification).
   [/ergo/, "mistral"],
-  // The permissive family: the rootless aliases plus every deployment measured to take all seven.
+  // The permissive label: the rootless aliases plus the measured all-words deployments; it is a
+  // diagnostic label only since the 2026-12-22 unification.
   [/alias-huge|alias-glm-5\.3-flash|alias-mimo-v2\.6-(flash|pro)|alias-aleph-kolibri-1|hydrogen|trustllm|arete|medgemma|science|cellgemma|bienenelfe/, "permissive"],
 ];
 

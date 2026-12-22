@@ -77,7 +77,7 @@ const tests = {
 			const silent = await run({ prompt: "Reply with exactly: OK", model: FAST, args: ["--thinking", "off"] });
 			const quiet = last(silent);
 			check(
-				"thinking off is accepted as none",
+				"thinking off does not 400",
 				/OK/.test(said(quiet)),
 				`stop=${quiet.stopReason} said=${JSON.stringify(said(quiet).slice(0, 40))} err=${JSON.stringify(
 					(silent.err || JSON.stringify(quiet) || "").slice(-200),

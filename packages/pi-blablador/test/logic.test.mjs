@@ -127,7 +127,7 @@ test("pi's no-thinking level is spelled off, not the shared none", () => {
 	assert.equal(anyEve.reasoning, false);
 });
 
-test("every family advertises the off level since the unification", () => {
+test("the off level the old mistral5 vocabulary hid is offered now", () => {
 	// sglang 400s reasoning_effort "none" and blames the tool schema, and Mistral 5 400ed it too
 	// (both measured 2026-12-18); the 2026-12-22 gateway unification made every word answer
 	// everywhere, so mistral5's off maps to "none" like every other family's.

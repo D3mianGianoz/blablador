@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as catalog from "../dist/catalog.js";
-import { EFFORT, variantsFor } from "../dist/catalog.js";
+import { variantsFor } from "../dist/catalog.js";
 
 test("dist re-exports the shared core surface", () => {
   for (const name of [
@@ -109,10 +109,10 @@ test("variantsFor publishes all seven levels for every family", () => {
   );
 });
 
-test("the none level OpenCode advertises sends reasoning_effort none where allowed", () => {
-  // OpenCode's picker has an explicit "none" variant (pi calls the same level "off" and never
-  // sends the field). Since the 2026-12-22 unification every family accepts it, gpt-oss included.
-  assert.equal(EFFORT.qwen.none, "none");
-  assert.equal(EFFORT.kimi.none, "none");
-  assert.equal(EFFORT.oss.none, "none");
+test("the none level OpenCode advertises sends reasoning_effort none", () => {
+  // OpenCode's picker has an explicit "none" variant (pi calls the same level "off" and sends its
+  // mapped word for it). Since the 2026-12-22 unification every family offers it, oss included;
+  // variantsFor is the host-visible proof, the EFFORT map itself stays core's contract.
+  const fast = variantsFor({ id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 262_144 });
+  assert.ok(fast.some((variant) => variant.id === "none"), "oss offers the none variant");
 });

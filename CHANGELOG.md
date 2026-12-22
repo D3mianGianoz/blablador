@@ -12,7 +12,10 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   identity map shared by every family. Both pickers now offer `off`/`none` plus `minimal`..`max`
   for every model, including gpt-oss (`alias-fast`), Muse, DeepSeek and Mistral 5, which hid levels
   before, and a request for a previously hidden level is sent as its own name instead of clamped.
-- The per-family vocabulary tables in both READMEs are superseded; the measured history stays in
+- pi's `off` level (and the default no-flag path) now sends `reasoning_effort: "none"` on every
+  model: gpt-oss and Muse previously sent no field there, so their default reasoning behaviour
+  changes with this release. The gateway accepts the word everywhere (same sweep).
+- The per-family vocabulary tables in both READMEs are removed; the measured history stays in
   AGENTS.md. `FAMILY` keeps its patterns for the OpenCode Harmony hint (`oss`), the retired
   `20 - EVE` guard and the live-diff family diagnostic.
 

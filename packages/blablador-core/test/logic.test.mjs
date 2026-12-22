@@ -182,10 +182,10 @@ test("diffCatalog reports seed deaths, new ids, drift and family gaps", () => {
   });
 });
 
-test("the family comes from the root when a pattern can read it, and from the alias where the vocabulary demands it", () => {
-  // The vocabulary follows the alias: alias-code and alias-qwen38-27b shared Qwen3.8-27B-FP8 on
-  // 2026-12-09 and accepted different words. Re-measured 2026-12-18 after the Qwen4-35B repoint:
-  // alias-code, alias-qwen4-35b, alias-eve and the 940k Flash-Next alias take every word.
+test("the family comes from the root when a pattern can read it, and from the alias otherwise", () => {
+  // Historic: the vocabulary followed the alias (alias-code and alias-qwen38-27b shared a
+  // deployment on 2026-12-09 yet accepted different words); the patterns now only label the
+  // family. Superseded 2026-12-22: every family takes every word.
   assert.equal(familyOf("alias-code", "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B"), "permissive");
   assert.equal(familyOf("alias-code", null), "permissive");
   assert.equal(familyOf("alias-qwen38-27b", "Qwen/Qwen3.8-27B-FP8"), "qwen");

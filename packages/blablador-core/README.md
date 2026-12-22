@@ -18,7 +18,7 @@ Pure catalog logic and the gateway calls both hosts share:
 | Export | Role |
 |---|---|
 | `FALLBACK_MODELS`, `ROOTS`, `VISION`, `supportsVision`, `visionRecorded`, `EXTRA_CHAT`, `NOT_CHAT` | the offline floor, measured deployments, and chat/vision rules |
-| `EFFORT`, `familyOf` | per-family `reasoning_effort` vocabularies (a wrong word is an HTTP 400) |
+| `EFFORT`, `familyOf` | `reasoning_effort` maps: one identity vocabulary for every family since the 2026-12-22 unification; `familyOf` labels the brand for host behaviour |
 | `rateBucket` | named chat policy row or `default`; manually synchronized with JSC's rate-limit guide |
 | `displayName` | picker row label: the deployment root by default (pi's row prints the id itself); `rootFirst` (OpenCode, which never prints the id separately) adds the alias in parens; the alias alone when there is no distinct root; the model name out of a descriptive deployment id |
 | `mergeLiveModels`, `fetchLiveModels` | live `/v1/models` filtering, root/window merge, one alias per deployment |
