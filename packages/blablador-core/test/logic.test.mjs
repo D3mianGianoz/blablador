@@ -199,14 +199,15 @@ test("the family comes from the root when a pattern can read it, and from the al
   assert.equal(familyOf("alias-apertus", null), "permissive");
   assert.equal(familyOf("alias-muse-spark", null), "muse");
   assert.equal(familyOf("alias-mistral-large", null), "mistral");
-  // Measured 2026-12-18: Mistral 5 on the NemoChonk deployment rejects medium and xhigh.
+  // The mistral5 label names the NemoChonk deployment; the pattern must win over /mistral/.
   assert.equal(familyOf("alias-mistral5-flash", "NemoChonk-Flash-422B-A24B-Preview"), "mistral5");
   // Ergo and Bienenelfe joined measured buckets on 2026-12-14 (effort probe, AGENTS.md technique).
   assert.equal(familyOf("alias-ergo", null), "mistral");
   assert.equal(familyOf("alias-bienenelfe-1.1", null), "permissive");
   // One EVE endpoint rejects every effort word, so it never sends the field.
   assert.equal(familyOf("20 - EVE-Instruct - Expert Earth Observation and Earth Science (ES) domains", null), "none");
-  // A pattern too loose is the same 400 a wrong family causes: bare /oss/ would match "colossus".
+  // A pattern too loose mislabels: bare /oss/ would match "colossus", and OpenCode keys the
+  // Harmony hint on the oss family.
   assert.equal(familyOf("alias-colossus", null), "generic");
 });
 
@@ -218,36 +219,18 @@ test("every effort family maps onto a known backend vocabulary", () => {
       assert.ok(effort === null || typeof effort === "string", `${family}.${level} must be a string or null`);
     }
   }
-  // Measured 2026-12-09: a level the backend rejects is null (hidden), never a translation.
-  assert.equal(EFFORT.qwen.medium, "medium");
-  assert.equal(EFFORT.qwen.high, null);
-  // The kimi alias now routes to a kimi-k31-pro deployment that accepts "medium" as itself.
-  assert.equal(EFFORT.kimi.medium, "medium");
-  // The "none"/"off" level is the one both hosts spell differently; it must exist where allowed.
-  assert.equal(EFFORT.qwen.none, "none");
-  // Measured: the sglang backend behind alias-mistral-large 400s "none" and reports it as a Tool
-  // schema error, so an absent level is what keeps pi from sending the field (as with gpt-oss).
-  assert.equal("none" in EFFORT.mistral, false);
-  // Its error text lists only low|medium|high, but the other words answer too (measured).
-  assert.equal(EFFORT.mistral.minimal, "minimal");
-  assert.equal(EFFORT.mistral.high, "high");
-  // Mistral 5 (2026-12-18): only minimal/low/high/max answer; none/medium/xhigh 400.
-  assert.equal(EFFORT.mistral5.minimal, "minimal");
-  assert.equal(EFFORT.mistral5.low, "low");
-  assert.equal(EFFORT.mistral5.high, "high");
-  assert.equal(EFFORT.mistral5.max, "max");
-  assert.equal(EFFORT.mistral5.medium, null);
-  assert.equal(EFFORT.mistral5.xhigh, null);
-  assert.equal(EFFORT.mistral5.none, undefined);
-  // Every family except the generic fallback now sends identity words: no silent translations.
+  // JSC unified the gateway on 2026-12-22 (measured: all 33 live chat aliases x all seven words
+  // answer 200). Every family sends the identity map, generic included: all seven levels, no
+  // hidden words, no translations. The per-family vocabularies measured until then are history.
   for (const [family, rule] of Object.entries(EFFORT)) {
-    if (rule === null || family === "generic") continue;
+    if (rule === null) continue; // the retired 20 - EVE guard never sends the field
+    assert.equal(Object.keys(rule).length, 7, `${family} must offer all seven levels`);
     for (const [level, effort] of Object.entries(rule)) {
-      if (effort === null) continue;
       assert.equal(effort, level, `${family}.${level} must send its own name`);
     }
   }
-  // The measured all-words models share one family instead of the generic guesses.
+  assert.equal(EFFORT.none, null, "the no-reasoning guard stays silent");
+  // The measured all-words models keep the permissive label, not generic.
   for (const id of [
     "alias-huge",
     // Measured 2026-12-18 after the JSC repoint: all four take every word.

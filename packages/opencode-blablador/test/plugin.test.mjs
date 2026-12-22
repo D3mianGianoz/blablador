@@ -221,10 +221,8 @@ test("registers the integration, provider, models, and hooks", async (t) => {
     .get("alias-code")
     .variants.find((variant) => variant.id === "high");
   assert.equal(qwenHigh.settings.reasoningEffort, "high");
-  assert.equal(
-    record.models.get("alias-fast").variants.some((variant) => variant.id === "xhigh"),
-    false,
-  );
+  // Every family offers all seven levels since the 2026-12-22 unification, gpt-oss included.
+  assert.equal(record.models.get("alias-fast").variants.length, 7);
 
   assert.deepEqual(
     h.hooks.map((hook) => hook.name),
@@ -248,15 +246,15 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
   context(qwen);
   assert.deepEqual(qwen.options, { maxTokens: 256, reasoningEffort: "high" });
 
-  // A hidden level clamps like pi: oss has no xhigh, so the request sends its strongest word.
+  // Every level is offered since the 2026-12-22 unification: oss's xhigh goes through as itself.
   const oss = request("alias-fast", { reasoning_effort: "xhigh" });
   context(oss);
-  assert.deepEqual(oss.options, { reasoningEffort: "high" });
+  assert.deepEqual(oss.options, { reasoningEffort: "xhigh" });
 
-  // qwen has no max: the nearest available level (xhigh) is sent, not the weakest.
+  // qwen's max goes through as itself too; the clamp only fires for unknown words now.
   const qwenMax = request("alias-large", { reasoning_effort: "max" });
   context(qwenMax);
-  assert.deepEqual(qwenMax.options, { reasoningEffort: "xhigh" });
+  assert.deepEqual(qwenMax.options, { reasoningEffort: "max" });
 
   // alias-code is permissive since the 2026-12-18 repoint, so max goes through as itself.
   const codeMax = request("alias-code", { reasoning_effort: "max" });
