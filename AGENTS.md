@@ -7,7 +7,9 @@ two thin host adapters:
 - `packages/pi-blablador` — the Pi provider adapter.
 - `packages/opencode-blablador` — the OpenCode plugin adapter.
 
-Read this before touching anything; the package READMEs cover host-specific behaviour.
+Read this before touching anything; the package READMEs cover host-specific behaviour. It is the
+working guide for anyone changing this repo, human or AI. New to the project? Start with
+[CONTRIBUTING.md](CONTRIBUTING.md) for setup and the pull-request flow.
 
 ## blablador-core: what it is
 
@@ -129,8 +131,8 @@ These are facts about the gateway, not about the packages:
   the contract.
 - OCR probe 2026-12-18: `alias-ocr` through `/v1/chat/completions` accepts one `image_url` part and
   returns Markdown/text in `choices[0].message.content`; a white PNG with "HELLO OCR 123" answered
-  exactly that in 0.2-0.5 s, with or without a text instruction, and image-only is the shape Alex's
-  app uses. A blank red PNG returned empty content, so empty OCR output is not an error. `alias-ocr`
+  exactly that in 0.2-0.5 s, with or without a text instruction, and image-only is a shape real clients
+  use. A blank red PNG returned empty content, so empty OCR output is not an error. `alias-ocr`
   is the named rate-limit exception but is not a chat model: OpenCode sends tools and the backend
   answers HTTP 400 "auto tool choice requires --enable-auto-tool-choice" (2026-12-18), so it is
   filtered by `NOT_CHAT` and reached through the `ocr` tool only. The live OpenCode CLI called the
@@ -179,19 +181,10 @@ These are facts about the gateway, not about the packages:
 
 ## Known open bits
 
-- Publish history: 0.1.0 (2026-10-27) was the first npm publish, 0.1.1 (2026-10-28) the first
-  release through the tag-triggered OIDC workflow. The repo went public with 0.2.0: the
-  `repository`/`homepage` fields were restored to the three `package.json`s and the trimmed README
-  prose came back in sanitized form; releases from 0.2.0 on carry provenance attestation.
-- The repo was kept private until the findings about JSC's docs were cleared; JSC corrected their
-  docs in Nov/Dec 2026 and the flip landed with 0.2.0. The git history carries the work email in
-  nine older commits; that was accepted as-is. The standalone `D3mianGianoz/pi-blablador` GitHub
-  repo (source until the monorepo import, `175a159` from its `1a191a6`) is private and archived as
-  of 2026-10-27: the archived HEAD is the last self-contained `pi install git:` snapshot; the
-  unpushed `1a191a6` (the `blablador-core` refactor) was deliberately left off origin.
-  `opencode-blablador` never had a GitHub repo.
-- The repo stays under the personal account for the moment; a move to `HelmholtzAI-FZJ` was
-  discussed with JSC and is not happening right now.
-- The opencode live job pins the CLI from GitHub releases (`v2.5.1`) — `opencode-ai` on npm tops
-  out at the 1.19.x line. Bump the pin alongside `@opencode/plugin` when it drifts.
+- The repo stays under the personal account for now; a move to `HelmholtzAI-FZJ` was discussed with
+  JSC and is not happening right now.
+- The opencode live job pins the CLI from GitHub releases (`v2.5.1`); `opencode-ai` on npm tops out
+  at the 1.19.x line. Bump the pin alongside `@opencode/plugin` when it drifts.
+- The repo has a private past: it went public with 0.2.0 once JSC's docs were corrected, and the
+  pre-monorepo `D3mianGianoz/pi-blablador` repo is archived. The full backstory is in the git log.
 - Nothing else is waiting on a clever idea; if you find one, it probably belongs in a host.
