@@ -52,9 +52,9 @@ export function rateBucket(id) {
 // vision is the measured input capability per deployment (red/bicolour PNG probes, 2026-12-18).
 export const ROOTS = {
   "Qwen/Qwen3.8-27B-FP8": { contextWindow: 262_144, vision: true },
-  "nvidia/Qwen3.8-Flash-Next-NVFP4": { contextWindow: 262_144, vision: true },
   "Qwen/Qwen4-35B-A3B-FP8": { contextWindow: 1_048_576, vision: true },
   "openai/gpt-oss-120b": { contextWindow: 131_072, vision: false },
+  // EVE rejected the red-PNG probe with 400 (2026-12-18); back on this root since the 2026-12-22 sync.
   "eve-esa/EVE-Instruct": { contextWindow: 131_072, vision: false },
   "/p/scratch/chpsadm/strube1/models/Swift-1.5-Qwen3.8-27b": { contextWindow: 262_144, vision: true },
   "/p/scratch/chpsadm/strube1/models/Kolibri-1.1": { contextWindow: 262_144, vision: false },
@@ -78,16 +78,14 @@ export const ROOTS = {
   // prompt with "Red" (2026-12-16), so both roots take image input.
   "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16": { contextWindow: 940_000, vision: true },
   "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B": { contextWindow: 262_144, vision: true },
-  // alias-eve's deployment since the 2026-12-18 repoint; EVE rejected the red-PNG probe with 400.
-  "/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving": { contextWindow: 131_072, vision: false },
 };
 
 // Only confirmed vision deployments and id exceptions claim image input; text backends drop images.
 const VISION_ROOT_IDS = {
   "alias-code": "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B",
   "alias-qwen38-27b": "Qwen/Qwen3.8-27B-FP8",
-  "alias-large": "nvidia/Qwen3.8-Flash-Next-NVFP4",
-  "alias-qwen3.8-flash-next": "nvidia/Qwen3.8-Flash-Next-NVFP4",
+  "alias-large": "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16",
+  "alias-qwen3.8-flash-next": "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16",
   "alias-qwen38-quick": "/p/scratch/chpsadm/strube1/models/Swift-1.5-Qwen3.8-27b",
 };
 // Rootless chat ids need an explicit true or false decision; false entries can be added here
@@ -117,10 +115,10 @@ export function visionRecorded(model) {
 // The offline floor contains only docs-stable ids or ids with a named rate-limit policy row.
 export const FALLBACK_MODELS = [
   { id: "alias-code", root: "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B", contextWindow: 262_144 },
-  { id: "alias-large", root: "nvidia/Qwen3.8-Flash-Next-NVFP4", contextWindow: 262_144 },
+  { id: "alias-large", root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16", contextWindow: 940_000 },
   { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 },
   { id: "alias-huge", root: null, contextWindow: 1_048_576 },
-  { id: "alias-eve", root: "/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving", contextWindow: 131_072 },
+  { id: "alias-eve", root: "eve-esa/EVE-Instruct", contextWindow: 131_072 },
   { id: "deepseek-v4.1-flash-at-hzdr", root: null, contextWindow: 1_048_576 },
 ];
 

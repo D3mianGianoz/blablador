@@ -123,6 +123,12 @@ These are facts about the gateway, not about the packages:
   `eve-esa/EVE-Instruct` to `/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving`;
   alias-mistral-large, alias-qwen38-27b and alias-qwen38-quick are gone; alias-mistral5-flash
   (root `NemoChonk-Flash-422B-A24B-Preview`) and alias-qwen3.8-flash-next-940k are new.
+- 2026-12-22 catalog sync (measured against /v1/models that day): alias-large repointed to the AWQ
+  940k Flash-Next root (the NVFP4 root no longer serves anything; ROOTS row dropped, and the
+  VISION_ROOT_IDS entries for alias-large/alias-qwen3.8-flash-next moved with it); alias-eve is
+  back on eve-esa/EVE-Instruct (the 12-18 serving root no longer serves; ROOTS row dropped). The
+  unaliased ids are still served (deepseek-v4.1-flash-at-hzdr and the prose rows), so the
+  "alias-only" note in draft PR #76 did not hold as of today; that PR closes with a pointer here.
 - Vision probe: a 64x64 solid red PNG plus "dominant colour of this image?" works as a check, but
   give the reasoning budget room: `max_tokens: 16` came back empty because reasoning ate it all,
   which looks exactly like a dropped image. Both EXTRA_CHAT prose roots answered "Red" with
