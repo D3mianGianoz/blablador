@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { ai, Message } from "@opencode/ai";
 import { OpenAICompatible } from "@opencode/ai/providers/openai-compatible";
-import plugin, { REFRESH_TTL_MS } from "../dist/index.js";
+import plugin, { MISTRAL_HISTORY_REWRITE, REFRESH_TTL_MS } from "../dist/index.js";
 import { BASE_URL, FALLBACK_MODELS, MAX_OUTPUT, MIN_CATALOG } from "../dist/catalog.js";
 
 const TOKEN_ENV = "BLABLADOR_API_TOKEN";
@@ -319,7 +319,6 @@ test("Mistral history rewrite is bypassed for every alias it would truncate", as
     globalThis.fetch = originalFetch;
     h.restore();
   });
-  const MISTRAL_HISTORY_REWRITE = /mistral|devstral|codestral|pixtral|mixtral/i;
   const mistralIds = ["alias-mistral-large", "alias-mistral5-flash", "alias-mistral5-nano"];
   const modelIds = ["alias-mistral-large", "alias-mistral5-flash", "alias-mistral5-nano", "alias-code"];
   globalThis.fetch = async (url, init) => {

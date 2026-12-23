@@ -36,7 +36,7 @@ const MISTRAL_GATEWAY_ID = "alias-mistral-large";
 // OpenCode's openai-compatible driver rewrites tool-call IDs to 9 alphanumerics when the model id
 // contains one of these brand words, collapsing every `chatcmpl-tool-*` id to `chatcmplt`. A
 // neutral SDK id skips the rewrite; the gateway body keeps the real alias.
-const MISTRAL_HISTORY_REWRITE = /mistral|devstral|codestral|pixtral|mixtral/i;
+export const MISTRAL_HISTORY_REWRITE = /mistral|devstral|codestral|pixtral|mixtral/i;
 const MISTRAL_NEUTRAL_PREFIX = "alias-blablador-";
 
 // gpt-oss can omit the `functions.` prefix (and occasionally use a `comment` channel) in Harmony
