@@ -169,9 +169,9 @@ These are facts about the gateway, not about the packages:
   `--list-models` resolve `--model` before `refreshModels` runs (`main.js` creates the runtime with
   `allowModelNetwork: false`; only the interactive TUI refreshes from the network). An alias not in
   `FALLBACK_MODELS` is "not found", and pi fabricates a model by copying `providerModels[0]`
-  (alias-code, qwen), including its effort map whose `off` is `"none"`. That was the 2026-11-27 red
-  run (#29), not availability and not the edge cache. The adapter now restores `context.stored` and
-  `publish({ persist })`es its live catalog, so after one online refresh a later process (including
+  (now `deepseek-v4.1-flash-at-hzdr`; every family shares the identity effort map). That was the
+  2026-11-27 red run (#29), not availability and not the edge cache. The adapter now restores
+  `context.stored` and `publish({ persist })`es its live catalog, so after one online refresh a later process (including
   `-p`) resolves the live aliases with their real maps; a cold start still uses the static list.
 - The SearXNG instance (`search.blablador.fz-juelich.de/search`) answers `q=…&format=json`
   anonymously — no auth header — as of 2026-11-16; `categories` and `time_range` are optional

@@ -379,13 +379,13 @@ test("fallback picker labels fit the 42-column OpenCode title budget", () => {
 });
 
 // JSC's descriptive ids name a deployment; the picker needs the model, not the queue number and prose.
-test("displayName keeps only the model name out of a descriptive id", () => {
+test("displayName ignores a numbered descriptive id and uses the route root", () => {
   const model = {
     id: "90 - Qwen 3.8-Flash-Next-125B-AWQ-W4A16 on Juwels Booster - An excellent model from September 2026",
     root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16",
     contextWindow: 940_000,
   };
-  assert.equal(displayName(model), "Qwen-3.8-Flash-Next-125B-AWQ-W4A16 (Qwen3.8-Flash-Next-AWQ-W4A16 940k)");
+  assert.equal(displayName(model), "Qwen3.8-Flash-Next (AWQ 940k)");
   assert.equal(displayName({ id: "My model on a server", root: null, contextWindow: 131_072 }), "My model on a server (131k)");
 });
 
@@ -414,6 +414,22 @@ test("route profiles require vision on every route", () => {
   };
   assert.equal(supportsVision(unprobed), false);
   assert.equal(visionRecorded(unprobed), false);
+  const rootless = {
+    id: "deepseek-v4.1-flash-at-hzdr",
+    root: null,
+    contextWindow: 131_072,
+    routes: [{ root: "made-up/Root", contextWindow: 131_072 }],
+  };
+  assert.equal(supportsVision(rootless), true);
+  assert.equal(visionRecorded(rootless), true);
+  const knownAlias = {
+    id: "alias-large",
+    root: qwen,
+    contextWindow: 131_072,
+    routes: [{ root: "made-up/Root", contextWindow: 131_072 }],
+  };
+  assert.equal(supportsVision(knownAlias), true);
+  assert.equal(visionRecorded(knownAlias), true);
 });
 
 test("outputCap keeps the output limit under the window with prompt room", () => {

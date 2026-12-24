@@ -15,7 +15,7 @@ export const TOKEN_ENV = "BLABLADOR_API_TOKEN";
 export const DEFAULT_CONTEXT = 131_072;
 /** Blablador's real gateway ceiling. Larger requests return HTTP 400. */
 export const MAX_OUTPUT = 16_384;
-/** A live answer smaller than this means the gateway answered badly, not that aliases vanished (counted before the per-deployment dedupe). */
+/** A live answer smaller than this means the gateway answered badly, not that aliases vanished (counted before the per-route-set dedupe). */
 export const MIN_CATALOG = 5;
 
 // Other endpoints, base64 media payloads, command-driven shims, 404s: never selectable as chat
@@ -98,9 +98,16 @@ export const VISION = new Set([
 
 // VISION stays exported because hosts and tests pin its id set; supportsVision is the runtime
 // check and is strictly stronger: it also covers new aliases on a vision root.
+function allRoutesRecorded(routes) {
+  return routes.every((route) => route.root != null && typeof ROOTS[route.root]?.vision === "boolean");
+}
+
 export function supportsVision(model) {
   if (Array.isArray(model.routes) && model.routes.length > 0) {
-    return model.routes.every((route) => route.root != null && ROOTS[route.root]?.vision === true);
+    if (allRoutesRecorded(model.routes)) {
+      return model.routes.every((route) => ROOTS[route.root]?.vision === true);
+    }
+    return VISION.has(model.id);
   }
   return VISION.has(model.id) || ROOTS[model.root]?.vision === true;
 }
@@ -108,7 +115,8 @@ export function supportsVision(model) {
 // True when every route (or a rootless id) has a recorded true-or-false vision decision.
 export function visionRecorded(model) {
   if (Array.isArray(model.routes) && model.routes.length > 0) {
-    return model.routes.every((route) => route.root != null && typeof ROOTS[route.root]?.vision === "boolean");
+    if (allRoutesRecorded(model.routes)) return true;
+    return VISION.has(model.id) || (model.root == null && Object.hasOwn(ROOTLESS_VISION, model.id));
   }
   return model.root == null
     ? Object.hasOwn(ROOTLESS_VISION, model.id)
@@ -260,8 +268,6 @@ function cleanRootLabel(root) {
 
 // Shared cleaned root basename; mismatch falls back to top-level root, then longest name.
 function modelName(model) {
-  const descriptive = descriptiveLabel(model.id);
-  if (descriptive) return descriptive;
   const routes = routeList(model);
   const names = [];
   for (const route of routes) {
@@ -347,14 +353,6 @@ function compareModels(a, b) {
   );
 }
 
-// Keeps the model name out of JSC's descriptive id: drop the queue number and everything from " on ".
-// " on " is JSC's separator (no model name in the catalog carries it), so this fires only on these.
-function descriptiveLabel(id) {
-  if (!/^\d+\s*-\s/.test(id) || !id.includes(" on ")) return null;
-  const name = id.replace(/^\d+\s*-\s*/, "").split(" on ")[0].trim();
-  return name ? name.replace(/\s+/g, "-") : null;
-}
-
 /**
  * Output cap that leaves the prompt room inside the window: a live entry whose window shrank below
  * the gateway ceiling must not get an output limit equal to the whole window (prompt + max_tokens
@@ -388,7 +386,7 @@ function positiveWindow(value) {
 
 /**
  * Filters a live /v1/models payload to chat aliases, drops duplicates and noise, merges known
- * roots/windows, and keeps one entry per deployment. The live catalog wins when it reports a
+ * roots/windows, and keeps one entry per route set. The live catalog wins when it reports a
  * field; known entries fill gaps.
  */
 export function mergeLiveModels(data) {
@@ -502,7 +500,7 @@ export async function fetchLiveModels(token, signal) {
   if (!response.ok) throw new Error(`GET /v1/models failed with HTTP ${response.status}`);
   const body = await response.json();
   if (!Array.isArray(body?.data)) throw new Error("GET /v1/models returned an unexpected payload");
-  // The floor counts the gateway's answer, before the per-deployment dedupe: a small list is a
+  // The floor counts the gateway's answer, before the per-route-set dedupe: a small list is a
   // degraded /v1/models, not a duplicate collapse.
   const merged = mergeChatEntries(body.data);
   if (merged.length < MIN_CATALOG) {
