@@ -16,10 +16,10 @@ working guide for anyone changing this repo, human or AI. New to the project? St
 `packages/blablador-core/index.js` is everything both hosts agree on about the Blablador gateway:
 the fallback catalog, family patterns, per-family `reasoning_effort` vocabularies, the live
 `/v1/models` merge, token trimming, output caps. Pure functions and frozen data. I/O is limited to
-the gateway calls the hosts make, `fetchLiveModels`, `tokenize`, `rerank` and `ocr`; list each new
-one here, and each throws on anything unhealthy. The removed SearXNG search (`webSearch`, `SEARCH_URL`,
-`SearchResult`, issue #51) is parked at git tag `websearch-parked`; `git checkout -p
-websearch-parked -- packages/...` restores it if the instance recovers.
+the gateway calls the hosts make, `fetchLiveModels`, `webSearch`, `tokenize`, `rerank` and `ocr`; list
+each new one here, and each throws on anything unhealthy. The SearXNG search (`webSearch`,
+`SEARCH_URL`, `SearchResult`) was removed in 0.2.3 while the instance degraded (issue #51) and
+restored on 2026-12-22 after a health probe; the parked copy stays at git tag `websearch-parked`.
 
 ## What core is NOT — the line that must not move
 
@@ -165,8 +165,9 @@ These are facts about the gateway, not about the packages:
   `-p`) resolves the live aliases with their real maps; a cold start still uses the static list.
 - The SearXNG instance (`search.blablador.fz-juelich.de/search`) answers `q=…&format=json`
   anonymously — no auth header — as of 2026-11-16; `categories` and `time_range` are optional
-  parameters. The clients that called it were removed in 0.2.3 (issue #51); the endpoint itself is
-  unaffected by that removal.
+  parameters. The clients were removed in 0.2.3 (issue #51) while the instance degraded and
+  restored on 2026-12-22 (health probe passed); the endpoint itself was never affected by the
+  removal.
 
 ## Editing rules
 

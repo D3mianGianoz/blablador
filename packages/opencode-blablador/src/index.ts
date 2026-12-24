@@ -22,6 +22,7 @@ import {
   supportsVision,
   tokenize,
   variantsFor,
+  webSearch,
   type CatalogModel,
   type EffortMap,
   type Level,
@@ -201,6 +202,24 @@ export default Plugin.define({
           integrationID: INTEGRATION_ID,
         },
         models: catalog.models.map((model) => modelInfo(model, neutralGatewayIds)),
+      });
+    });
+
+    // Blablador ships an anonymous SearXNG instance, so web search needs no extra key. Registered as
+    // a first-class websearch provider (not a generic tool) so OpenCode's built-in websearch tool can
+    // use it; the search logic is shared with pi-blablador through blablador-core. One option among
+    // others, never the default: users opt in with the `websearch` setting in their config.
+    await ctx.websearch.transform((editor) => {
+      editor.add({
+        id: "blablador",
+        name: "Blablador (SearXNG)",
+        execute: async ({ query }, { signal }) =>
+          (await webSearch(query, { signal })).map((result) => ({
+            url: result.url,
+            title: result.title,
+            content: result.content,
+            time: result.published === undefined ? {} : { published: result.published },
+          })),
       });
     });
 
