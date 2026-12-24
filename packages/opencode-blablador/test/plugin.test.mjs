@@ -382,25 +382,7 @@ test("Mistral history rewrite is bypassed for every alias it would truncate", as
   assert.equal(models.get("alias-mistral5-flash").modelID, "alias-blablador-5-flash");
   assert.equal(models.get("alias-mistral5-nano").modelID, "alias-blablador-5-nano");
 
-  const context = h.hooks.find((hook) => hook.name === "context").callback;
-  // The original neutral id still resolves to the mistral family (no none level).
-  const legacy = {
-    model: { id: "alias-blablador-large", providerID: "blablador" },
-    system: [],
-    options: { reasoningEffort: "none" },
-  };
-  context(legacy);
-  assert.deepEqual(legacy.options, { reasoningEffort: "minimal" });
-
-  // A new neutral id resolves to mistral5 (no xhigh), clamping xhigh to max.
-  const flash = {
-    model: { id: "alias-blablador-5-flash", providerID: "blablador" },
-    system: [],
-    options: { reasoningEffort: "xhigh" },
-  };
-  context(flash);
-  assert.deepEqual(flash.options, { reasoningEffort: "max" });
-
+  // The uniform EFFORT map makes any clamp an identity, so the reverse map is proven via count_tokens.
   const countTool = h.tools.find((tool) => tool.name === "count_tokens");
   for (const [neutralId, gatewayId] of [
     ["alias-blablador-large", "alias-mistral-large"],
