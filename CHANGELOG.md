@@ -4,16 +4,7 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
-## 0.5.0
-
-### Changed
-- **Catalog sync against the live `/v1/models`** (measured 2026-12-22): `alias-large` moves to the
-  AWQ 940k Flash-Next root (the NVFP4 root no longer serves anything), `alias-eve` moves back to
-  `eve-esa/EVE-Instruct` (the 12-18 serving root no longer serves), and the two dead roots leave
-  `ROOTS`. The unaliased ids (`deepseek-v4.1-flash-at-hzdr`, the prose rows) are still served and
-  stay in the floor and `EXTRA_CHAT`.
-
-## 0.4.1
+## 0.4.0
 
 ### Added
 - **Web search is back** in all three packages, restoring what 0.2.3 removed (issue #51): the
@@ -22,8 +13,6 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   answers healthily again (probed 2026-12-22); the code was parked at git tag `websearch-parked`
   and is re-applied here against the current shapes. In OpenCode it registers as one websearch
   option among others, never the default: opt in with `"websearch": { "provider": "blablador" }`.
-
-## 0.4.0
 
 ### Changed
 - **Every model now takes every reasoning level.** JSC unified the gateway on 2026-12-22 (measured:
@@ -37,6 +26,19 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 - The per-family vocabulary tables in both READMEs are removed; the measured history stays in
   AGENTS.md. `FAMILY` keeps its patterns for the OpenCode Harmony hint (`oss`), the retired
   `20 - EVE` guard and the live-diff family diagnostic.
+- **Catalog sync against the live `/v1/models`** (measured 2026-12-22): `alias-large` moves to the
+  AWQ 940k Flash-Next root (the NVFP4 root no longer serves anything), `alias-eve` moves back to
+  `eve-esa/EVE-Instruct` (the 12-18 serving root no longer serves), and the two dead roots leave
+  `ROOTS`. The unaliased ids (`deepseek-v4.1-flash-at-hzdr`, the prose rows) are still served and
+  stay in the floor and `EXTRA_CHAT`.
+
+### Fixed
+- **Mistral aliases no longer collapse their tool-call ids.** The openai-compatible driver rewrites
+  tool-call ids to nine alphanumerics for any model id containing a Mistral brand word, so every
+  `chatcmpl-tool-*` id became the same string and the next request failed with HTTP 400 "Duplicate
+  tool call id" (issue #74). Brand-matching aliases now register under a neutral SDK model id that
+  skips the rewrite, while the wire `body.model` keeps the real gateway alias and a reverse map
+  resolves the neutral ids back for the reasoning and token hooks.
 
 ## 0.3.3
 
