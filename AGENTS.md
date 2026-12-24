@@ -68,10 +68,10 @@ makes that drift harder to cause; it does not make the rule optional.
 ## Gateway facts (measured, not from the docs — trust these over guesses)
 
 - `/v1/models` carries no capability metadata and JSC says the alias set comes and goes without
-  notice. `FAMILY` matches root-first, but the alias wins where the vocabulary demands it:
-  `alias-code` sits on a Qwen root and takes every effort word, so `FAMILY` names it before
-  `/qwen/`. A wrong family sends a wrong `reasoning_effort` and the backend answers HTTP 400; that
-  is why `EFFORT` exists per family.
+  notice. Since the 2026-12-22 unification every chat model takes every `reasoning_effort` word
+  (measured sweep, "Measured notes" below), so `EFFORT` is one identity map shared by every family
+  and a wrong family no longer 400s: `FAMILY` patterns remain for the OpenCode Harmony hint (`oss`),
+  the retired `20 - EVE` guard (`none`) and the live-diff family diagnostic.
 - **Bad-token answers are not assertable.** They vary by edge-cache state, so never write a test
   that requires a bad token to fail; `test/api.mjs` keeps that path as a NOTE and proves auth only
   through checks that do hold.
@@ -95,7 +95,8 @@ These are facts about the gateway, not about the packages:
   completion's `response.model` names the deployment behind an alias — that is how you notice a
   repoint.
 - Effort probe (2026-12-09, every live chat model; re-measured 2026-12-18 after the JSC
-  harmonization repoints): the vocabulary follows the alias, not the weights — alias-code and
+  harmonization repoints; superseded 2026-12-22 by the unification note below): the vocabulary
+  follows the alias, not the weights — alias-code and
   alias-qwen38-27b both pointed at Qwen3.8-27B-FP8 on 12-09 yet accepted different words. qwen
   majority none/low/medium/xhigh; gpt-oss low/medium/high; kimi none/low/medium/high/max;
   deepseek none/low/high/xhigh/max; muse low/medium/high/xhigh; mistral
@@ -109,6 +110,13 @@ These are facts about the gateway, not about the packages:
   guesses. The two EXTRA_CHAT prose rows (2026-12-16) also take every word, so `FAMILY` maps them
   to `permissive` before the qwen lines (the Qwen4 row's root path would otherwise match
   `/qwen4/`).
+- 2026-12-22 effort unification (measured, JSC announced the same day): every live chat alias
+  answers 200 for all seven `reasoning_effort` words — 33 aliases × 7 words, 231/231, including the
+  ones that 400ed before (qwen high/max/minimal, oss none, mistral5 none/medium/xhigh, ergo's 500
+  on none). `EFFORT` is now one identity map (`ALL_LEVELS`) shared by every family, `generic`
+  included; the per-family vocabularies above are history. Acceptance is what is measured, not
+  output quality: a 200 proves the word is accepted. If a word 400s again, re-run the sweep before
+  re-restricting anything.
 - 2026-12-18 JSC harmonized the served model names on Booster and JSC Cloud (no leading numbers;
   descriptive ids are prose names now). The live catalog that day: alias-code repointed from
   Qwen3.8-27B-FP8 to `/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B`; alias-eve from
@@ -165,8 +173,10 @@ These are facts about the gateway, not about the packages:
 - Change catalog rules once, in `packages/blablador-core`; bump its version and both hosts'
   pins in the same commit, publish core first. A fix that lands in one host adapter and not the
   other is how this repo was born — do not re-forget that.
-- New family? Add a `FAMILY` pattern + an `EFFORT` entry (the catalog↔EFFORT pairing test fails
-  if you forget the entry). New unaliased chat model? `EXTRA_CHAT` + a `FALLBACK_MODELS` row
+- New family? No `EFFORT` entry is needed: since the 2026-12-22 unification every family shares
+  the identity map. Add a `FAMILY` pattern only when a brand needs distinct behaviour (the Harmony
+  hint, an effort guard) or to keep it out of the `generic` label; the pairing test still guards
+  `FALLBACK_MODELS`. New unaliased chat model? `EXTRA_CHAT` + a `FALLBACK_MODELS` row
   (it's an allowlist; the shortcut comment there says when to flip). Descriptive prose ids join
   `EXTRA_CHAT` only, no seed row: they are not floor material, and an explicit `EXTRA_CHAT`
   entry outranks the `NOT_CHAT` name heuristic.

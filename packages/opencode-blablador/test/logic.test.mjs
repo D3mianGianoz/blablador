@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as catalog from "../dist/catalog.js";
-import { EFFORT, variantsFor } from "../dist/catalog.js";
+import { variantsFor } from "../dist/catalog.js";
 
 test("dist re-exports the shared core surface", () => {
   for (const name of [
@@ -32,12 +32,11 @@ test("dist re-exports the shared core surface", () => {
   }
 });
 
-test("variantsFor publishes only the levels each family's backend accepts", () => {
+test("variantsFor publishes all seven levels for every family", () => {
   const model = (id, root = null) => ({ id, root, contextWindow: 262_144 });
 
-  // Measured 2026-12-09, re-measured 2026-12-18: every family is identity; a rejected level (null)
-  // gets no variant. alias-code, Qwen4 and alias-eve take every word since the repoint; the other
-  // Qwen 3.8 builds take medium.
+  // Measured 2026-12-22: the gateway is unified, every family offers all seven levels and each
+  // variant sends its own word.
   const code = variantsFor(model("alias-code", "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B"));
   assert.deepEqual(code.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "none", "xhigh"]);
   assert.deepEqual(code.find((variant) => variant.id === "high"), {
@@ -46,29 +45,29 @@ test("variantsFor publishes only the levels each family's backend accepts", () =
   });
 
   const qwen = variantsFor(model("alias-large", "nvidia/Qwen3.8-Flash-Next-NVFP4"));
-  assert.deepEqual(qwen.map((variant) => variant.id).sort(), ["low", "medium", "none", "xhigh"]);
+  assert.deepEqual(qwen.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "none", "xhigh"]);
 
   const qwen4 = variantsFor(model("alias-qwen4-35b", "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B"));
   assert.deepEqual(qwen4.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "none", "xhigh"]);
 
   const oss = variantsFor(model("alias-fast", "openai/gpt-oss-120b"));
-  assert.deepEqual(oss.map((variant) => variant.id).sort(), ["high", "low", "medium"]);
+  assert.deepEqual(oss.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "none", "xhigh"]);
 
   const kimi = variantsFor(model("alias-kimi-k3-1m"));
-  assert.deepEqual(kimi.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "none"]);
+  assert.deepEqual(kimi.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "none", "xhigh"]);
 
   const deepseek = variantsFor(model("alias-deepseek-v41-flash-booster"));
-  assert.deepEqual(deepseek.map((variant) => variant.id).sort(), ["high", "low", "max", "none", "xhigh"]);
+  assert.deepEqual(deepseek.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "none", "xhigh"]);
 
   const muse = variantsFor(model("alias-muse-spark"));
-  assert.deepEqual(muse.map((variant) => variant.id).sort(), ["high", "low", "medium", "xhigh"]);
+  assert.deepEqual(muse.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "none", "xhigh"]);
 
   const mistral = variantsFor(model("alias-ergo"));
-  assert.deepEqual(mistral.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "xhigh"]);
+  assert.deepEqual(mistral.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "none", "xhigh"]);
 
-  // Mistral 5 rejects none/medium/xhigh (measured 2026-12-18). Apertus is permissive.
+  // Mistral 5 takes every word since the 2026-12-22 unification. Apertus is permissive.
   const mistral5 = variantsFor(model("alias-mistral5-flash", "NemoChonk-Flash-422B-A24B-Preview"));
-  assert.deepEqual(mistral5.map((variant) => variant.id).sort(), ["high", "low", "max", "minimal"]);
+  assert.deepEqual(mistral5.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "none", "xhigh"]);
 
   const eve = variantsFor(model("alias-eve", "/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving"));
   assert.deepEqual(eve.map((variant) => variant.id).sort(), ["high", "low", "max", "medium", "minimal", "none", "xhigh"]);
@@ -110,10 +109,10 @@ test("variantsFor publishes only the levels each family's backend accepts", () =
   );
 });
 
-test("the none level OpenCode advertises sends reasoning_effort none where allowed", () => {
-  // OpenCode's picker has an explicit "none" variant (pi calls the same level "off" and never
-  // sends the field). A family that accepts it must map it to the word the backend takes.
-  assert.equal(EFFORT.qwen.none, "none");
-  assert.equal(EFFORT.kimi.none, "none");
-  assert.equal(EFFORT.oss.none, undefined, "gpt-oss has no off switch; advertising one 400s");
+test("the none level OpenCode advertises sends reasoning_effort none", () => {
+  // OpenCode's picker has an explicit "none" variant (pi calls the same level "off" and sends its
+  // mapped word for it). Since the 2026-12-22 unification every family offers it, oss included;
+  // variantsFor is the host-visible proof, the EFFORT map itself stays core's contract.
+  const fast = variantsFor({ id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 262_144 });
+  assert.ok(fast.some((variant) => variant.id === "none"), "oss offers the none variant");
 });

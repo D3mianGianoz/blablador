@@ -4,6 +4,21 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
+## 0.4.0
+
+### Changed
+- **Every model now takes every reasoning level.** JSC unified the gateway on 2026-12-22 (measured:
+  all 33 live chat aliases answered 200 for all seven `reasoning_effort` words), so `EFFORT` is one
+  identity map shared by every family. Both pickers now offer `off`/`none` plus `minimal`..`max`
+  for every model, including gpt-oss (`alias-fast`), Muse, DeepSeek and Mistral 5, which hid levels
+  before, and a request for a previously hidden level is sent as its own name instead of clamped.
+- pi's `off` level (and the default no-flag path) now sends `reasoning_effort: "none"` on every
+  model: gpt-oss and Muse previously sent no field there, so their default reasoning behaviour
+  changes with this release. The gateway accepts the word everywhere (same sweep).
+- The per-family vocabulary tables in both READMEs are removed; the measured history stays in
+  AGENTS.md. `FAMILY` keeps its patterns for the OpenCode Harmony hint (`oss`), the retired
+  `20 - EVE` guard and the live-diff family diagnostic.
+
 ## 0.3.3
 
 ### Added

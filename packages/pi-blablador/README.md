@@ -39,29 +39,17 @@ Needs Pi 1.4.0 or newer — the only version this was tested against.
 
 ## Thinking levels
 
-Every backend has its own `reasoning_effort` vocabulary and answers HTTP 400 for anything outside it,
-so the map is per model family, probed against the live API on 2026-10-22, 2026-11-27, 2026-12-09 and
-2026-12-18 (the 12-09 pass covered every live chat model, the last re-checked the repointed aliases).
-The picker offers `off` plus exactly the levels below; a level a backend rejects is hidden, and a
-request for it is clamped to the nearest available one:
+Every model takes every `reasoning_effort` level: `off`, `minimal`, `low`, `medium`, `high`,
+`xhigh`, `max`, each sent as its own name. JSC unified the gateway on 2026-12-22 (measured: all 33
+live chat aliases answered 200 for all seven words), so the picker offers the full ladder for every
+model. Before that the vocabularies were per-family and measured (probes on 2026-10-22, 2026-11-27,
+2026-12-09 and 2026-12-18); a level a backend rejected was hidden or clamped. The history lives in
+AGENTS.md "Measured notes".
 
-| family | levels sent | unavailable |
-|---|---|---|
-| qwen (alias-large, alias-qwen3.8-flash-next) | none \| low \| medium \| xhigh | minimal, high, max |
-| oss (gpt-oss) | low \| medium \| high | none, minimal, xhigh, max |
-| kimi | none \| low \| medium \| high \| max | minimal, xhigh |
-| deepseek | none \| low \| high \| xhigh \| max | minimal, medium |
-| muse | low \| medium \| high \| xhigh | none, minimal, max |
-| mistral (`alias-ergo`) | minimal \| low \| medium \| high \| xhigh \| max | none |
-| mistral5 (`alias-mistral5-flash`) | minimal \| low \| high \| max | none, medium, xhigh |
-| permissive (huge, code, qwen4-35b, qwen3.8-flash-next-940k, eve, glm, mimo ×2, kolibri, apertus, arete ×2, hyperqwen ×2, medgemma, science, cellgemma, hydrogen, TrustLLM ×3) | none \| minimal \| low \| medium \| high \| xhigh \| max | — |
-| other unlisted families | none \| low \| medium \| high \| xhigh | fallback guesses |
-| `20 - EVE-Instruct` (guard; left the catalog 2026-12-18) | — | every word 400s; the field is never sent |
-
-A level that is offered is sent as its own name. The generic row is the one exception: it still
-guesses for unmeasured backends. The vocabulary follows the alias, not the weights: `alias-code` and
-`alias-qwen38-27b` both pointed at Qwen3.8-27B-FP8 on 2026-12-09 yet accepted different words, and
-after the 2026-12-18 repoint `alias-code` accepts every word.
+`EFFORT` in blablador-core still keys by family (the hosts look up `EFFORT[familyOf(...)]`), but
+every family shares one identity map. A future backend that 400s on a word again gets a restricted
+family map, measured first — there is no runtime detection. The retired `20 - EVE` guard stays the
+one exception: the field is never sent to it.
 
 ## Count tokens
 
@@ -186,7 +174,7 @@ run: 14/14.
 | context overflow | ✅ recognised, `compaction_start` then `compaction_end` |
 | abort | ✅ exits on SIGINT, no hard kill needed |
 | abort, when the interrupt is ignored | ✅ offline against a stub: SIGINT → SIGKILL, `hard_kill=true` |
-| catalog | ✅ fallback models and required ids; live count varies, `thinking` column right for qwen, gpt-oss and eve |
+| catalog | ✅ fallback models and required ids; live count varies, `thinking` column yes for all (unified effort map) |
 
 Deliberately not covered: malformed or partial streams (they need a mock server and live in pi-ai's
 stream code, which this extension does not touch), cross-provider session handoff (needs a second
@@ -214,15 +202,14 @@ take what the API reports instead. A completion's `response.model` names the dep
 alias — that is how you notice JSC repointed one.
 
 **Two things look like bugs and are not.** The refresh fills missing `root`/`max_model_len` from the
-offline floor and known deployment roots; live fields win — dropping that fallback reverts
-Qwen models to the `generic` effort map, which they answer with HTTP 400. Same for the family match: it
+offline floor and known deployment roots; live fields win. Same for the family match: it
 reads `root`, because `alias-code` is a Qwen whose id never says so. blablador-core's tests pin both, and
-the live `thinking` group asks `alias-code` for `--thinking high`, which only succeeds if the family map
-sends a word the backend accepts. The merge from the table is the half neither can reach: it only happens when
-`/v1/models` leaves a `root` out, which needs a mock server (see "What was actually checked"). When a
-new alias 400s on every
-thinking level, it has an unfamiliar effort vocabulary: add a family pattern to `FAMILY` and an entry to
-`EFFORT` in blablador-core — there is no runtime detection.
+the live `thinking` group asks `alias-code` for `--thinking high` end to end. The merge from the table
+is the half neither can reach: it only happens when `/v1/models` leaves a `root` out, which needs a
+mock server (see "What was actually checked"). Since the 2026-12-22 unification a missing family no
+longer changes any wire word (every family sends the identity map), but when a new alias 400s on a
+thinking level the gateway has split its vocabularies again: measure it (AGENTS.md "Measured notes")
+and give the family a restricted map in `EFFORT` in blablador-core — there is no runtime detection.
 
 **Shared with OpenCode.** The catalog list, family/effort maps, live `/v1/models` merge and token
 trimming live in

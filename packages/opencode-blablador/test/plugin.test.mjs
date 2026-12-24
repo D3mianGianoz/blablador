@@ -221,10 +221,8 @@ test("registers the integration, provider, models, and hooks", async (t) => {
     .get("alias-code")
     .variants.find((variant) => variant.id === "high");
   assert.equal(qwenHigh.settings.reasoningEffort, "high");
-  assert.equal(
-    record.models.get("alias-fast").variants.some((variant) => variant.id === "xhigh"),
-    false,
-  );
+  // Every family offers all seven levels since the 2026-12-22 unification, gpt-oss included.
+  assert.equal(record.models.get("alias-fast").variants.length, 7);
 
   assert.deepEqual(
     h.hooks.map((hook) => hook.name),
@@ -248,15 +246,15 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
   context(qwen);
   assert.deepEqual(qwen.options, { maxTokens: 256, reasoningEffort: "high" });
 
-  // A hidden level clamps like pi: oss has no xhigh, so the request sends its strongest word.
+  // Every level is offered since the 2026-12-22 unification: oss's xhigh goes through as itself.
   const oss = request("alias-fast", { reasoning_effort: "xhigh" });
   context(oss);
-  assert.deepEqual(oss.options, { reasoningEffort: "high" });
+  assert.deepEqual(oss.options, { reasoningEffort: "xhigh" });
 
-  // qwen has no max: the nearest available level (xhigh) is sent, not the weakest.
+  // qwen's max goes through as itself too; the clamp only fires for unknown words now.
   const qwenMax = request("alias-large", { reasoning_effort: "max" });
   context(qwenMax);
-  assert.deepEqual(qwenMax.options, { reasoningEffort: "xhigh" });
+  assert.deepEqual(qwenMax.options, { reasoningEffort: "max" });
 
   // alias-code is permissive since the 2026-12-18 repoint, so max goes through as itself.
   const codeMax = request("alias-code", { reasoning_effort: "max" });
@@ -384,25 +382,7 @@ test("Mistral history rewrite is bypassed for every alias it would truncate", as
   assert.equal(models.get("alias-mistral5-flash").modelID, "alias-blablador-5-flash");
   assert.equal(models.get("alias-mistral5-nano").modelID, "alias-blablador-5-nano");
 
-  const context = h.hooks.find((hook) => hook.name === "context").callback;
-  // The original neutral id still resolves to the mistral family (no none level).
-  const legacy = {
-    model: { id: "alias-blablador-large", providerID: "blablador" },
-    system: [],
-    options: { reasoningEffort: "none" },
-  };
-  context(legacy);
-  assert.deepEqual(legacy.options, { reasoningEffort: "minimal" });
-
-  // A new neutral id resolves to mistral5 (no xhigh), clamping xhigh to max.
-  const flash = {
-    model: { id: "alias-blablador-5-flash", providerID: "blablador" },
-    system: [],
-    options: { reasoningEffort: "xhigh" },
-  };
-  context(flash);
-  assert.deepEqual(flash.options, { reasoningEffort: "max" });
-
+  // The uniform EFFORT map makes any clamp an identity, so the reverse map is proven via count_tokens.
   const countTool = h.tools.find((tool) => tool.name === "count_tokens");
   for (const [neutralId, gatewayId] of [
     ["alias-blablador-large", "alias-mistral-large"],

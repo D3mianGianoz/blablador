@@ -7,7 +7,7 @@ supports.
 - **All chat aliases**, with a six-model fallback catalog and live `/v1/models` discovery.
 - **Measured context windows**: 1,048,576 / 262,144 / 131,072 tokens instead of a blanket 98k cap.
 - **16,384-token output ceiling**, matching the gateway limit that otherwise causes HTTP 400s.
-- **Per-family reasoning variants** that offer only the levels each backend accepts.
+- **Reasoning variants** for every level: the gateway unified its effort vocabularies on 2026-12-22, so every model offers off/none plus minimal..max.
 - **Token pre-flight** (`count_tokens`) to check a prompt fits before spending a request, where the
   backend supports it.
 - **Passage reranking** (`rerank`) to rank candidate passages or snippets by relevance before
@@ -132,28 +132,16 @@ known roots fill missing windows and an unknown root defaults to 131,072.
 
 ## Reasoning levels
 
-Blablador backends accept different `reasoning_effort` values. Sending a value a backend does not
-know returns HTTP 400, so the plugin publishes only the variants each family accepts:
+Every Blablador model takes every `reasoning_effort` level: `none`, `minimal`, `low`, `medium`,
+`high`, `xhigh`, `max`. JSC unified the gateway on 2026-12-22 (measured: all 33 live chat aliases
+answered 200 for all seven words), so the plugin publishes all seven variants for every model and
+each is sent as its own name. The per-family vocabulary table this section used to carry is
+superseded; the measured history stays in AGENTS.md.
 
-| Family | Models | Levels offered |
-| --- | --- | --- |
-| Qwen | `alias-large`, `alias-qwen3.8-flash-next` | `none`, `low`, `medium`, `xhigh` |
-| gpt-oss | `alias-fast` | `low`, `medium`, `high` |
-| Kimi | `alias-kimi-k3-1m` | `none`, `low`, `medium`, `high`, `max` |
-| DeepSeek | `alias-deepseek-*`, `deepseek-v4.1-flash-at-hzdr` | `none`, `low`, `high`, `xhigh`, `max` |
-| Muse | `alias-muse-spark` | `low`, `medium`, `high`, `xhigh` |
-| Mistral | `alias-ergo` | `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
-| Mistral 5 | `alias-mistral5-flash` | `minimal`, `low`, `high`, `max` |
-| Permissive | `alias-code`, `alias-qwen4-35b`, `alias-qwen3.8-flash-next-940k`, `alias-eve`, `alias-huge`, `alias-glm-5.3-flash`, `alias-mimo-v2.6-flash`, `alias-mimo-v2.6-pro`, `alias-aleph-kolibri-1` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
-| Generic | unlisted aliases | fallback guesses |
-| None | `20 - EVE-Instruct` (guard; left the catalog 2026-12-18) | the field is never sent |
-
-A level the backend does not accept is not offered as a variant, so a request never carries a
-rejected word for a measured family (the generic row still guesses).
-
-If JSC adds a family with its own vocabulary, add a pattern to `FAMILY` and an entry to `EFFORT`
-in [blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core), the shared catalog this
-plugin depends on; until then it uses the generic map.
+`EFFORT` in [blablador-core](https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core),
+the shared catalog this plugin depends on, still keys by family but every family shares one identity
+map. A future backend that 400s on a word again gets a restricted family map there, measured first;
+the retired `20 - EVE` guard still sends no field.
 
 ## Live catalog
 

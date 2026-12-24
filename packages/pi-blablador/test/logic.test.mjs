@@ -111,12 +111,12 @@ test("two aliases on one deployment stay distinguishable", () => {
 test("pi's no-thinking level is spelled off, not the shared none", () => {
 	// blablador-core keys the level "none" (OpenCode sends it as reasoning_effort none). If pi ever
 	// hands that map through unmapped, pi's selector loses its off option and a qwen never stops
-	// thinking. alias-fast (gpt-oss) has no off switch at all — advertising one would 400.
+	// thinking. Since the 2026-12-22 unification every family, gpt-oss included, accepts the level.
 	const byId = new Map(buildModels(FALLBACK_MODELS).map((model) => [model.id, model]));
 	assert.equal(byId.get("alias-code").thinkingLevelMap?.off, "none");
 	assert.equal(byId.get("alias-code").thinkingLevelMap?.none, undefined);
 	assert.equal(byId.get("alias-code").reasoning, true);
-	assert.equal(byId.get("alias-fast").thinkingLevelMap?.off, undefined);
+	assert.equal(byId.get("alias-fast").thinkingLevelMap?.off, "none");
 	// alias-eve takes every word since the 2026-12-18 repoint; the 20 - EVE endpoint rejects every word, so it carries no map.
 	assert.equal(byId.get("alias-eve").thinkingLevelMap?.off, "none");
 	assert.equal(byId.get("alias-eve").thinkingLevelMap?.high, "high");
@@ -127,12 +127,12 @@ test("pi's no-thinking level is spelled off, not the shared none", () => {
 	assert.equal(anyEve.reasoning, false);
 });
 
-test("a family with no off level advertises none", () => {
-	// sglang 400s reasoning_effort "none" and blames the tool schema (AGENTS.md "Measured notes");
-	// Mistral 5 400s it too (measured 2026-12-18), so EFFORT.mistral5 has no off level: `off` must
-	// stay absent so pi omits the field instead of inventing the rejected word.
+test("the off level the old mistral5 vocabulary hid is offered now", () => {
+	// sglang 400s reasoning_effort "none" and blames the tool schema, and Mistral 5 400ed it too
+	// (both measured 2026-12-18); the 2026-12-22 gateway unification made every word answer
+	// everywhere, so mistral5's off maps to "none" like every other family's.
 	const mistral = buildModels([{ id: "alias-mistral5-flash", root: "NemoChonk-Flash-422B-A24B-Preview", contextWindow: 1_048_576 }])[0];
-	assert.equal(mistral.thinkingLevelMap?.off, undefined);
+	assert.equal(mistral.thinkingLevelMap?.off, "none");
 	assert.equal(mistral.reasoning, true);
 });
 

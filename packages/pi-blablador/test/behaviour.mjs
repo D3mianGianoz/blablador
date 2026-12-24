@@ -53,8 +53,8 @@ const tests = {
 	thinking: {
 		note: "3 calls",
 		run: async () => {
-			// The qwen deployment takes none|low|high|xhigh (measured 2026-12-09), so `--thinking high`
-			// is sent as high and must reach the backend; a wrong family sends a rejected word and 400s.
+			// Every family takes every word since the 2026-12-22 unification, so `--thinking high`
+			// is sent as high and reaches the backend; the old per-family vocabularies 400ed wrong words.
 			const thought = await run({ prompt: "Reply with exactly: OK", model: CODE, args: ["--thinking", "high"] });
 			const reply = last(thought);
 			check(
@@ -69,15 +69,15 @@ const tests = {
 				"thinking xhigh returns reasoning",
 				assistant(deepest).some((message) => (message.content ?? []).some((block) => block.type === "thinking")),
 			);
-			// A family with no off level: pi's `off` must send nothing. alias-fast (gpt-oss) 400s
-			// reasoning_effort "none" (AGENTS.md "Measured notes"), and it is in FALLBACK_MODELS, so
+			// pi's `off` now sends reasoning_effort "none" everywhere: gpt-oss 400ed it before the
+			// 2026-12-22 unification (AGENTS.md "Measured notes"). alias-fast is in FALLBACK_MODELS, so
 			// one-shot model resolution always finds it — unlike a live-only alias, which pi fabricates
 			// from providerModels[0] and gives alias-code's map (off:"none"). That was the red run of
 			// 2026-11-27, not a missing alias; the persisted-catalog group covers the store path.
 			const silent = await run({ prompt: "Reply with exactly: OK", model: FAST, args: ["--thinking", "off"] });
 			const quiet = last(silent);
 			check(
-				"thinking off sends no effort",
+				"thinking off does not 400",
 				/OK/.test(said(quiet)),
 				`stop=${quiet.stopReason} said=${JSON.stringify(said(quiet).slice(0, 40))} err=${JSON.stringify(
 					(silent.err || JSON.stringify(quiet) || "").slice(-200),
@@ -202,8 +202,8 @@ const tests = {
 			const thinking = (id) => row(id).split(/\s+/)[thinkingCol] ?? "";
 			// JSC adds and drops aliases without notice, so a count would go red the day the catalog grows
 			// while the extension is fine: assert the ids that must always be there, and read the effort
-			// wiring off the thinking column (alias-code and alias-eve both take every word since the
-			// 2026-12-18 repoint, so pi reports them as thinking-capable).
+			// wiring off the thinking column (every family is thinking-capable since the 2026-12-22
+			// unification, so pi reports yes for all of them).
 			const required = ["alias-code", "alias-fast", "alias-eve", "alias-huge"];
 			const missing = required.filter((id) => !row(id));
 			check("catalog ids", missing.length === 0, `rows=${rows.length} missing=${missing.join(",")}`);

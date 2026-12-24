@@ -124,35 +124,31 @@ export const FALLBACK_MODELS = [
   { id: "deepseek-v4.1-flash-at-hzdr", root: null, contextWindow: 1_048_576 },
 ];
 
-// Per-family reasoning_effort maps: backends 400 on values outside their own vocabulary, so no
-// single map works. Keys are the user-facing level names; a level maps to itself, and a level the
-// backend rejects is null, which both hosts hide (pi clamps a request to the nearest available).
-// The "none" level is pi's `off`: pi never sends the field, OpenCode sends "none". Measured
-// 2026-12-09 against every live chat model and re-measured 2026-12-18 for the repointed and new
-// aliases: the vocabulary follows the alias, not the weights (alias-code and alias-qwen38-27b
-// shared Qwen3.8-27B-FP8 on 2026-12-09 yet accepted different words).
-// What each family accepts: pi-blablador README "Thinking levels".
+// Per-family reasoning_effort maps. JSC unified the gateway on 2026-12-22 (measured: all 33 live
+// chat aliases answered 200 for all seven words), so every family takes every word and they share
+// one identity vocabulary. The per-family keys stay because hosts look up EFFORT[familyOf(...)]:
+// dropping a key would silently strip a model's reasoning levels. The "none" level is pi's `off`:
+// pi sends the mapped word for it (and for an unset level), OpenCode sends "none" for its variant.
+// History: vocabularies were per-family and measured until 2026-12-22 (qwen hid high/max/minimal,
+// oss hid none, mistral5 hid none/medium/xhigh, ergo's none 500ed). A word 400ing again means the
+// gateway split: re-measure (AGENTS.md "Measured notes") and give that family a restricted map.
+// Frozen: every family shares this one object, so an in-place mutation anywhere would corrupt all
+// of them. The hosts only read it.
+const ALL_LEVELS = Object.freeze({ none: "none", minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" });
 export const EFFORT = {
-  // The majority of the Qwen 3.8 builds; the Qwen4 deployments take every word (permissive).
-  qwen: { none: "none", low: "low", medium: "medium", xhigh: "xhigh", minimal: null, high: null, max: null },
-  oss: { low: "low", medium: "medium", high: "high", minimal: null, xhigh: null, max: null },
-  kimi: { none: "none", low: "low", medium: "medium", high: "high", max: "max", minimal: null, xhigh: null },
-  deepseek: { none: "none", low: "low", high: "high", xhigh: "xhigh", max: "max", minimal: null, medium: null },
-  muse: { low: "low", medium: "medium", high: "high", xhigh: "xhigh", minimal: null, max: null },
-  // sglang 400s "none" and its error text lists only low|medium|high, but minimal/xhigh/max answer
-  // too (AGENTS.md "Measured notes").
-  mistral: { minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
-  // Mistral 5 (2026-12-18): minimal/low/high/max answer, none/medium/xhigh 400. The error text lists
-  // only low|high|max — ignore it, like the sglang mistral error.
-  mistral5: { minimal: "minimal", low: "low", high: "high", max: "max", medium: null, xhigh: null },
-  // alias-huge, alias-glm-5.3-flash, both mimo aliases and aleph-kolibri-1 take every word
-  // (measured 2026-12-09), as do the Hydrogen, TrustLLM, Arete, HyperQwen, MedGemma, Science and
-  // CellGemma deployments; Bienenelfe joined on 2026-12-14 and alias-code, alias-qwen4-35b,
-  // alias-eve and alias-qwen3.8-flash-next-940k on 2026-12-18.
-  permissive: { none: "none", minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
-  // Fallback for unlisted families; if one ever 400s, give it a FAMILY pattern. Guesses, not measured.
-  generic: { none: "none", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" },
-  // No reasoning, and the field risks a 400: never send it.
+  qwen: ALL_LEVELS,
+  oss: ALL_LEVELS,
+  kimi: ALL_LEVELS,
+  deepseek: ALL_LEVELS,
+  muse: ALL_LEVELS,
+  mistral: ALL_LEVELS,
+  mistral5: ALL_LEVELS,
+  permissive: ALL_LEVELS,
+  // Fallback for unlisted families: the sweep covered the 33 live aliases, so this extrapolates
+  // the unification to future ids. If one 400s, re-measure it and restrict it.
+  generic: ALL_LEVELS,
+  // No reasoning, and the field risks a 400: never send it. The numbered 20 - EVE endpoint that
+  // needed this left the catalog on 2026-12-18; the guard is inert but harmless.
   none: null,
 };
 
@@ -162,29 +158,29 @@ const FAMILY = [
   // catalog with the 2026-12-18 unnumbered names, the guard keeps the field off it if it returns.
   [/20 - eve/, "none"],
   [/apertus/, "permissive"],
-  // HyperQwen is a quantized Qwen3.8 build but permissive, and its name contains "qwen".
+  // HyperQwen is a quantized Qwen3.8 build; its name contains "qwen".
   [/hyperqwen/, "permissive"],
   // The two EXTRA_CHAT prose rows take every effort word (measured 2026-12-16); listed explicitly
   // because their names and roots also match the qwen lines below.
   [/qwen 3\.8 flash next 125b|qwen 4 35b/, "permissive"],
-  // Measured 2026-12-18, after the Qwen4-35B repoint: alias-code, alias-qwen4-35b, alias-eve and
-  // the 940k Flash-Next alias take every word, unlike the qwen aliases on sibling deployments.
-  // Matched before /qwen/: alias-code's root and the 940k alias's name contain "qwen".
+  // Matched before /qwen/: alias-code's root and the 940k alias's name contain "qwen". The
+  // ordering is inert since the 2026-12-22 unification: every family sends the same words.
   [/alias-code|qwen4|alias-eve|alias-qwen3\.8-flash-next-940k/, "permissive"],
   [/qwen/, "qwen"],
   [/kimi/, "kimi"],
   [/deepseek/, "deepseek"],
-  // Not bare /oss/: any id containing those three letters (a future "colossus") would take gpt-oss's
-  // low|medium|high and 400.
+  // Not bare /oss/: any id containing those three letters (a future "colossus") would be mislabelled
+  // oss, and OpenCode keys the Harmony tool hint on that family.
   [/gpt-oss|(^|[-/])oss($|[-.])/, "oss"],
   [/muse/, "muse"],
-  // Mistral 5 Flash has a narrower vocabulary than the sglang mistral family (see EFFORT).
+  // Matched before /mistral/: mistral5 ids contain "mistral"; the label separates the two deployments.
   [/mistral5|mistral 5/, "mistral5"],
   [/mistral/, "mistral"],
-  // Ergo (Amazon) measured 2026-12-14: minimal..max answer, "none" returns HTTP 500, so it shares
-  // mistral's vocabulary (no off level).
+  // Ergo (Amazon) carries the mistral label (measured 2026-12-14; its old "none" 500 is gone with
+  // the 2026-12-22 unification).
   [/ergo/, "mistral"],
-  // The permissive family: the rootless aliases plus every deployment measured to take all seven.
+  // The permissive label: the rootless aliases plus the measured all-words deployments; it is a
+  // diagnostic label only since the 2026-12-22 unification.
   [/alias-huge|alias-glm-5\.3-flash|alias-mimo-v2\.6-(flash|pro)|alias-aleph-kolibri-1|hydrogen|trustllm|arete|medgemma|science|cellgemma|bienenelfe/, "permissive"],
 ];
 
