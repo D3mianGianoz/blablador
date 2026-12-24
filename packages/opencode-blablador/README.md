@@ -64,7 +64,7 @@ the credential with `/connect` re-runs discovery without a restart.
 
 Select **Blablador** in the model picker. Rows read `<deployment> (<alias>)` so the aliases of one
 model sort together: `alias-large` and `alias-qwen3.8-flash-next` both serve
-`nvidia/Qwen3.8-Flash-Next-NVFP4` and show up side by side. Models that reason expose variants such
+`Qwen3.8-Flash-Next-AWQ-W4A16` and show up side by side. Models that reason expose variants such
 as `low`, `medium`, `high`, and `xhigh`. Picking no variant leaves the field unset, so the backend
 default applies.
 

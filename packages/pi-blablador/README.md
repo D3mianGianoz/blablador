@@ -122,7 +122,7 @@ Only four chat aliases are documented stable; experimental aliases can disappear
 The six-row offline floor contains those four, `alias-eve`, and `deepseek-v4.1-flash-at-hzdr`;
 other aliases require live discovery. Rows
 read `alias (deployment)`, alias first, so what you type leads the row:
-`alias-large (nvidia/Qwen3.8-Flash-Next-NVFP4)`. The rest of the catalog is either a descriptive
+`alias-large (Qwen3.8-Flash-Next-AWQ-W4A16)`. The rest of the catalog is either a descriptive
 deployment name ("Kimi K3.1 Pro - strongest all-rounder: reasoning, code, images, 1M context"), an
 OpenAI-name shim for the *embedding* endpoint (`gpt-3.5-turbo`, `text-davinci-003`), or a model that
 cannot call tools (`trustllm-*`). Embeddings, rerankers, image/video/voice and the anonymizer are not

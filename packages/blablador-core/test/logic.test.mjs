@@ -117,10 +117,11 @@ test("the ids the hosts hard-require stay in the catalog", () => {
   }
   assert.equal(byID.get("alias-fast")?.contextWindow, 131_072);
   assert.equal(byID.get("alias-huge")?.contextWindow, 1_048_576);
-  // JSC's 2026-12-18 name harmonization repointed alias-code to the Qwen4-35B-A3B deployment and
-  // alias-eve to the EVE serving root; both keep their measured windows.
+  // JSC's 2026-12-18 name harmonization repointed alias-code to the Qwen4-35B-A3B deployment; the
+  // 2026-12-22 sync moved alias-large to the AWQ 940k root and alias-eve back to eve-esa (both
+  // measured against /v1/models that day); both eve and code keep their measured windows.
   assert.equal(byID.get("alias-code")?.root, "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B");
-  assert.equal(byID.get("alias-eve")?.root, "/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving");
+  assert.equal(byID.get("alias-eve")?.root, "eve-esa/EVE-Instruct");
 });
 
 test("VISION and the measured context groups stay put", () => {

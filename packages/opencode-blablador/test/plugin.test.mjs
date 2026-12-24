@@ -454,7 +454,7 @@ test("uses the live catalog when discovery succeeds", async (t) => {
   assert.equal(record.models.get("alias-huge").limit.context, 1_048_576);
   assert.equal(
     record.models.get("alias-eve").name,
-    "serving (alias-eve)",
+    "eve-esa/EVE-Instruct (alias-eve)",
   );
 });
 
