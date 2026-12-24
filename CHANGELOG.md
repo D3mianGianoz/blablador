@@ -28,8 +28,9 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   `20 - EVE` guard and the live-diff family diagnostic.
 - **Catalog sync against the live `/v1/models`** (measured 2026-12-22, router metadata re-measured
   2026-12-24): `alias-eve` routes over `eve-esa/EVE-Instruct` and the serving root,
-  `alias-large` and `alias-qwen3.8-flash-next` span AWQ 940k plus NVFP4 262k, and the Qwen4 family
-  spans FP8 and base routes at 262k. `ROOTS` carries the confirmed route roots.
+  `alias-large` and `alias-qwen3.8-flash-next` span AWQ 940k plus NVFP4 262k, the Qwen4 family
+  spans FP8 and base routes at 262k, and `alias-huge` resolves to `MiMo-V2.6-Pro-RL` at 1M.
+  `ROOTS` carries the confirmed route roots.
 - **Picker rows are route profiles, not raw aliases.** Both hosts show one canonical row per
   distinct `router_instances` route set, picked named-rate first then shortest id; non-canonical
   aliases are not selectable. Labels are `Model (routes)` in both hosts, sorted by model name:

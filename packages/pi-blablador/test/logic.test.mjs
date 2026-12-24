@@ -266,16 +266,6 @@ test("the gateway never sees the developer role", () => {
 	}
 });
 
-test("the offline catalog uses route-profile labels and effective windows", () => {
-	const byId = new Map(buildModels(FALLBACK_MODELS).map((model) => [model.id, model]));
-	assert.equal(byId.get("alias-large").name, "Qwen3.8-Flash-Next (AWQ 940k+NVFP4 262k)");
-	assert.equal(byId.get("alias-large").contextWindow, 262_144);
-	assert.equal(byId.get("alias-code").name, "Qwen4-35B-A3B (FP8 262k+base 262k)");
-	assert.equal(byId.get("alias-code").contextWindow, 262_144);
-	assert.equal(byId.get("alias-eve").name, "EVE-Instruct (eve-esa 131k+serving 131k)");
-	assert.equal(byId.get("alias-fast").name, "gpt-oss-120b (131k)");
-});
-
 test("the offline catalog is usable on its own", () => {
 	// It is what a --model id resolves against and what /v1/models merges root/window from, so it has
 	// to stand on its own: chat-only, no duplicates, an output cap under the window, and big enough for

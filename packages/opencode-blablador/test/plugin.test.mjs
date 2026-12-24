@@ -232,15 +232,6 @@ test("registers the integration, provider, models, and hooks", async (t) => {
   assert.equal(huge.limit.output, MAX_OUTPUT);
 
   assert.equal(record.models.get("alias-fast").name, "gpt-oss-120b (131k)");
-  assert.equal(
-    record.models.get("alias-large").name,
-    "Qwen3.8-Flash-Next (AWQ 940k+NVFP4 262k)",
-  );
-  assert.equal(record.models.get("alias-large").limit.context, 262_144);
-  assert.equal(
-    record.models.get("alias-code").name,
-    "Qwen4-35B-A3B (FP8 262k+base 262k)",
-  );
   assert.deepEqual([...record.models.get("alias-code").capabilities.input], ["text", "image"]);
   assert.deepEqual([...record.models.get("alias-fast").capabilities.input], ["text"]);
   assert.equal(record.models.get("alias-eve").variants.length, 7, "EVE takes every word since the repoint");

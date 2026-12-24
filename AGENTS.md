@@ -127,7 +127,8 @@ These are facts about the gateway, not about the packages:
   `router_instances`, and the top-level `root`/`max_model_len` names only one backend.
   `alias-large` and `alias-qwen3.8-flash-next` route over AWQ 940k plus NVFP4 262k (the NVFP4 root
   still serves); `alias-eve` routes over `eve-esa/EVE-Instruct` plus the serving root; `alias-code`
-  routes over Qwen4 FP8 and base roots at 262k; `alias-qwen3.8-flash-next-940k` pins AWQ alone.
+  routes over Qwen4 FP8 and base roots at 262k; `alias-qwen3.8-flash-next-940k` pins AWQ alone;
+  `alias-huge` resolves to `MiMo-V2.6-Pro-RL` at 1M.
   Mixed routes advertise the minimum window (262k for Qwen3.8/Qwen4). The router upstream has no
   context-window-aware selection, and live traffic mostly hits the idle NVFP4 pods. The unaliased
   `deepseek-v4.1-flash-at-hzdr` id is still served; the two prose rows were dropped from

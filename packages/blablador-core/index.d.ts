@@ -37,7 +37,7 @@ export interface RemoteRouterInstance {
     readonly max_model_len?: number | null;
     readonly backend_instances?: readonly {
       readonly client_id?: string;
-      readonly metadata?: { readonly root?: string | null };
+      readonly metadata?: { readonly root?: string | null; readonly max_model_len?: number | null };
     }[];
   };
 }

@@ -407,10 +407,10 @@ test("mergeLiveModels keeps chat aliases and fills omitted metadata from the fal
 
 test("mergeLiveModels keeps one alias per deployment: named-rate row first, then shortest id", () => {
   const merged = mergeLiveModels([
-    { id: "alias-ability", root: "org/Model" },
-    { id: "alias-bravo", root: "org/Model" },
-    { id: "alias-xxxx", root: "org/Other" },
-    { id: "alias-large", root: "org/Other" },
+    { id: "alias-ability", root: "org/Model", max_model_len: 131_072 },
+    { id: "alias-bravo", root: "org/Model", max_model_len: 131_072 },
+    { id: "alias-xxxx", root: "org/Other", max_model_len: 131_072 },
+    { id: "alias-large", root: "org/Other", max_model_len: 131_072 },
     { id: "alias-lone", root: null },
   ]);
   // alias-bravo: the shorter id wins over alias-ability (both in the default bucket).
@@ -458,6 +458,55 @@ test("mergeLiveModels keys dedupe on the full router route set, not the top-leve
   ]);
   assert.equal(merged[1].contextWindow, 940_000);
   assert.equal(merged[1].routes, undefined);
+});
+
+test("mergeLiveModels dedupes on normalized routes, not endpoint IDs or replicas", () => {
+  const awq = { root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16", max_model_len: 940_000 };
+  const nvfp4 = { root: "nvidia/Qwen3.8-Flash-Next-NVFP4", max_model_len: 262_144 };
+  const variant = (id, suffix, replicas) => ({
+    id,
+    root: awq.root,
+    max_model_len: awq.max_model_len,
+    router_instances: [
+      {
+        endpoint_id: `ep-awq-${suffix}`,
+        metadata: {
+          ...awq,
+          backend_instances: Array.from({ length: replicas }, (_, index) => ({
+            client_id: `client-${suffix}-${index}`,
+            metadata: { root: awq.root, max_model_len: awq.max_model_len },
+          })),
+        },
+      },
+      { endpoint_id: `ep-nvfp4-${suffix}`, metadata: nvfp4 },
+    ],
+  });
+  const merged = mergeLiveModels([
+    variant("alias-large", "a", 2),
+    variant("alias-qwen3.8-flash-next", "b", 1),
+  ]);
+  assert.deepEqual(merged.map((m) => m.id), ["alias-large"]);
+  assert.equal(merged[0].contextWindow, 262_144);
+});
+
+test("mergeLiveModels reads backend-only router windows", () => {
+  const [model] = mergeLiveModels([
+    {
+      id: "alias-new",
+      root: null,
+      router_instances: [
+        {
+          metadata: {
+            backend_instances: [
+              { client_id: "c1", metadata: { root: "org/Backend", max_model_len: 99_999 } },
+            ],
+          },
+        },
+      ],
+    },
+  ]);
+  assert.equal(model.contextWindow, 99_999);
+  assert.deepEqual(model.routes, [{ root: "org/Backend", contextWindow: 99_999 }]);
 });
 
 test("mergeLiveModels no longer publishes removed EXTRA_CHAT prose rows", () => {

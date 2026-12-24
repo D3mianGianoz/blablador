@@ -7,7 +7,7 @@
 // Skips cleanly when the token is absent so CI without a secret stays green.
 //
 //   npm run test:live
-import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, EXTRA_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank, diffCatalog, FALLBACK_MODELS, visionRecorded, webSearch } from "../index.js";
+import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, EXTRA_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank, diffCatalog, FALLBACK_MODELS, visionRecorded, webSearch, displayName } from "../index.js";
 
 const token = (process.env[TOKEN_ENV] ?? "").trim();
 
@@ -50,6 +50,13 @@ if (models) {
   const windows = models.filter((m) => m.contextWindow > 0);
   check("every model reports a window", windows.length === models.length, `ok=${windows.length}/${models.length}`);
 
+  const longLabels = models.filter((m) => displayName(m).length > 42);
+  check(
+    "picker labels fit the 42-column title budget",
+    longLabels.length === 0,
+    `over=${longLabels.map((m) => `${m.id}:${displayName(m).length}`).join(",")}`,
+  );
+
   // A window at or under the output cap means outputCap() had to shrink that model's limit. Flag it
   // (not a failure): the bundled measured windows are trusted over the live report only when the
   // live one is missing, so a smaller live window is real and the adapter follows it.
@@ -67,12 +74,15 @@ if (models) {
   if (drift.added.length) notes.push(`${drift.added.length} live id(s) not in the seed: ${drift.added.join(", ")}`);
   if (notes.length) console.log(`NOTE  catalog drift: ${notes.join("; ")}`);
 
-  // A mixed route profile is fine, but the top-level root/window reports only one backend; flag it
-  // so a repointed or newly mixed alias cannot silently advertise the wrong ceiling.
-  const mixed = models.filter((model) => Array.isArray(model.routes) && model.routes.length > 1);
-  if (mixed.length) {
+  const disagreeing = models.filter(
+    (model) =>
+      Array.isArray(model.routes) &&
+      (!model.routes.some((route) => route.root === model.root) ||
+        model.routes.some((route) => route.contextWindow !== model.contextWindow)),
+  );
+  if (disagreeing.length) {
     console.log(
-      `NOTE  mixed route profiles (top-level root/window reports one backend): ${mixed
+      `NOTE  route profile disagrees with top-level root/window: ${disagreeing
         .map((model) => `${model.id} (${model.routes.map((route) => route.contextWindow).join("/")})`)
         .join(", ")}`,
     );
