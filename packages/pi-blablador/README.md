@@ -116,7 +116,7 @@ report wins if it differs; known roots fill missing windows and an unknown root 
 Each picker row is a route profile derived from the gateway's `router_instances`: aliases sharing
 the exact backend route set collapse to one canonical row (the named-rate alias, then the shortest
 id), and non-canonical aliases are not listed. The row leads with the canonical alias, followed by
-the cleaned model name and route segment. Descriptions such as `Model (AWQ 940k + NVFP4 262k)` name
+the cleaned model name and route segment. Descriptions such as `Model (AWQ 940k+NVFP4 262k)` name
 each distinct route with its window; a profile spanning different windows advertises the smaller
 one. `deepseek-v4.1-flash-at-hzdr` is the only verified unaliased chat id in `EXTRA_CHAT`; the two
 old descriptive prose rows were dropped because their routes duplicate named aliases.

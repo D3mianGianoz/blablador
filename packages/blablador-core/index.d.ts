@@ -75,7 +75,7 @@ export declare function rateBucket(id: string): string;
 export declare function supportsVision(model: Pick<CatalogModel, "id" | "root">): boolean;
 /** True when this deployment (or rootless id) has a recorded true-or-false vision decision. */
 export declare function visionRecorded(model: Pick<CatalogModel, "id" | "root">): boolean;
-export declare function displayName(model: CatalogModel, rootFirst?: boolean): string;
+export declare function displayName(model: CatalogModel): string;
 export declare function outputCap(contextWindow: number): number;
 
 /** pi's stored credential, OpenCode's connection credential, or undefined. */

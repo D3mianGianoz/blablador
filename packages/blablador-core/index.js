@@ -314,19 +314,17 @@ function routeSummary(model) {
       const window = formatWindow(route.contextWindow);
       return descriptor ? `${descriptor} ${window}` : window;
     })
-    .join(" + ");
+    .join("+");
 }
 
 /**
- * OpenCode's picker only shows `name`, so its label packs model, route summary and canonical alias:
- * `Qwen3.8-Flash-Next (AWQ 940k + NVFP4 262k) [alias-large]`. pi shows the id separately, so its
- * name is just `Model (routes)`. Row order is model-name order, shared by both hosts.
+ * Both pickers show the cleaned model and route summary: `Model (routes)`. OpenCode's model dialog
+ * is only 52 columns wide including the provider suffix, so a canonical alias cannot fit; pi prints
+ * the alias id separately at the start of each row. Row order is model-name order in both hosts.
  */
-export function displayName(model, rootFirst = false) {
+export function displayName(model) {
   const name = modelName(model);
-  const label = `${name} (${routeSummary(model)})`;
-  if (!rootFirst || model.id === name) return label;
-  return `${label} [${model.id}]`;
+  return `${name} (${routeSummary(model)})`;
 }
 
 function compareModels(a, b) {

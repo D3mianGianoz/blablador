@@ -63,13 +63,14 @@ the credential with `/connect` re-runs discovery without a restart.
 ## Use
 
 Select **Blablador** in the model picker. Rows are route profiles, sorted by model name and shown as
-`<model> (<route variants>) [<alias>]`: the route segment lists each distinct backend with a short
-descriptor and compact window, and the canonical alias stays visible for typing. Aliases sharing
-the exact backend route set collapse to one row, chosen named-rate first then shortest id;
-non-canonical aliases are not listed. A route profile that spans different windows advertises the
-smallest one, so long prompts are not sent to a smaller backend. Models that reason expose every
-variant: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`. Picking no variant leaves
-the field unset, so the backend default applies.
+`<model> (<route variants>)`: the route segment lists each distinct backend with a short descriptor
+and compact window, and stays within the picker's 52-column title budget. Aliases sharing the exact
+backend route set collapse to one row, chosen named-rate first then shortest id; non-canonical
+aliases are not listed, and the canonical alias remains the model id (still visible in
+`opencode models`). A route profile that spans different windows advertises the smallest one, so
+long prompts are not sent to a smaller backend. Models that reason expose every variant: `none`,
+`minimal`, `low`, `medium`, `high`, `xhigh`, and `max`. Picking no variant leaves the field unset,
+so the backend default applies.
 
 The output cap is 16,384 tokens, including reasoning tokens.
 
@@ -135,7 +136,7 @@ These numbers were measured against the gateway, not copied from the guide.
 | Context | Models |
 | --- | --- |
 | **1,048,576** | `alias-huge`, `deepseek-v4.1-flash-at-hzdr` |
-| **262,144** | `alias-code`, `alias-large` (mixed AWQ 940k + NVFP4 262k; advertises the smaller window) |
+| **262,144** | `alias-code`, `alias-large` (mixed AWQ 940k+NVFP4 262k; advertises the smaller window) |
 | **131,072** | `alias-fast`, `alias-eve` |
 
 These are the offline floor; experimental aliases are live-only. Live route profiles take

@@ -107,8 +107,8 @@ function modelInfo(
       modelID: Model.ID.make(neutralId),
       body: { model: model.id },
     } : {}),
-    // Model name, distinct route windows and canonical alias; rows are sorted by model name.
-    name: displayName(model, true),
+    // Cleaned model + distinct route windows; rows are sorted by model name.
+    name: displayName(model),
     capabilities: {
       ...base.capabilities,
       input: supportsVision(model) ? ["text", "image"] : ["text"],

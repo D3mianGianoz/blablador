@@ -282,20 +282,18 @@ test("every fallback catalog family has an EFFORT entry", () => {
   }
 });
 
-test("displayName leads with the cleaned model name and route window; OpenCode adds the alias", () => {
+test("displayName leads with the cleaned model name and route window", () => {
   const fast = { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 };
   const code = { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 };
   const huge = { id: "alias-huge", root: null, contextWindow: 1_048_576 };
   assert.equal(displayName(fast), "gpt-oss-120b (131k)");
   assert.equal(displayName(code), "Qwen3.8-27B (262k)");
   assert.equal(displayName(huge), "alias-huge (1M)");
-  assert.equal(displayName(fast, true), "gpt-oss-120b (131k) [alias-fast]");
 });
 
 test("displayName strips quant/precision/preview suffixes from root basenames", () => {
   const model = { id: "alias-kimi-k3-1m", root: "/p/scratch/chpsadm/strube1/models/Kimi-K3-NVFP4", contextWindow: 262_144 };
   assert.equal(displayName(model), "Kimi-K3 (262k)");
-  assert.equal(displayName(model, true), "Kimi-K3 (262k) [alias-kimi-k3-1m]");
   assert.equal(
     displayName({ id: "alias-mistral5-flash", root: "NemoChonk-Flash-422B-A24B-Preview", contextWindow: 1_048_576 }),
     "NemoChonk-Flash-422B-A24B (1M)",
@@ -306,13 +304,11 @@ test("displayName strips quant/precision/preview suffixes from root basenames", 
   );
 });
 
-test("displayName drops a bracket when the model name already is the alias", () => {
+test("displayName uses the alias as the model name when the root is the alias", () => {
   const model = { id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 };
   assert.equal(displayName(model), "alias-mistral-large (262k)");
-  assert.equal(displayName(model, true), "alias-mistral-large (262k)");
   const deepseek = { id: "deepseek-v4.1-flash-at-hzdr", root: null, contextWindow: 1_048_576 };
   assert.equal(displayName(deepseek), "deepseek-v4.1-flash-at-hzdr (1M)");
-  assert.equal(displayName(deepseek, true), "deepseek-v4.1-flash-at-hzdr (1M)");
 });
 
 test("displayName formats mixed route profiles with short root descriptors", () => {
@@ -325,8 +321,7 @@ test("displayName formats mixed route profiles with short root descriptors", () 
       { root: "nvidia/Qwen3.8-Flash-Next-NVFP4", contextWindow: 262_144 },
     ],
   };
-  assert.equal(displayName(large), "Qwen3.8-Flash-Next (AWQ 940k + NVFP4 262k)");
-  assert.equal(displayName(large, true), "Qwen3.8-Flash-Next (AWQ 940k + NVFP4 262k) [alias-large]");
+  assert.equal(displayName(large), "Qwen3.8-Flash-Next (AWQ 940k+NVFP4 262k)");
   const code = {
     id: "alias-code",
     root: "Qwen/Qwen4-35B-A3B-FP8",
@@ -336,7 +331,7 @@ test("displayName formats mixed route profiles with short root descriptors", () 
       { root: "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B", contextWindow: 262_144 },
     ],
   };
-  assert.equal(displayName(code, true), "Qwen4-35B-A3B (FP8 262k + base 262k) [alias-code]");
+  assert.equal(displayName(code), "Qwen4-35B-A3B (FP8 262k+base 262k)");
   const eve = {
     id: "alias-eve",
     root: "eve-esa/EVE-Instruct",
@@ -346,10 +341,16 @@ test("displayName formats mixed route profiles with short root descriptors", () 
       { root: "/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving", contextWindow: 131_072 },
     ],
   };
-  assert.equal(displayName(eve, true), "EVE-Instruct (eve-esa 131k + serving 131k) [alias-eve]");
+  assert.equal(displayName(eve), "EVE-Instruct (eve-esa 131k+serving 131k)");
   // Vision still follows the top-level root decision.
   assert.equal(supportsVision(large), true);
   assert.equal(supportsVision(code), true);
+});
+
+test("fallback picker labels fit the 42-column OpenCode title budget", () => {
+  for (const model of FALLBACK_MODELS) {
+    assert.ok(displayName(model).length <= 42, `${model.id}: ${displayName(model)} (${displayName(model).length})`);
+  }
 });
 
 // JSC's descriptive ids name a deployment; the picker needs the model, not the queue number and prose.
@@ -360,10 +361,6 @@ test("displayName keeps only the model name out of a descriptive id", () => {
     contextWindow: 940_000,
   };
   assert.equal(displayName(model), "Qwen-3.8-Flash-Next-125B-AWQ-W4A16 (940k)");
-  assert.equal(
-    displayName(model, true),
-    "Qwen-3.8-Flash-Next-125B-AWQ-W4A16 (940k) [90 - Qwen 3.8-Flash-Next-125B-AWQ-W4A16 on Juwels Booster - An excellent model from September 2026]",
-  );
   assert.equal(displayName({ id: "My model on a server", root: null, contextWindow: 131_072 }), "My model on a server (131k)");
 });
 

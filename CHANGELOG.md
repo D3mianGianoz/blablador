@@ -32,15 +32,16 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   spans FP8 and base routes at 262k. `ROOTS` carries the confirmed route roots.
 - **Picker rows are route profiles, not raw aliases.** Both hosts show one canonical row per
   distinct `router_instances` route set, picked named-rate first then shortest id; non-canonical
-  aliases are not selectable. Labels are `Model (routes) [alias]` in OpenCode and `Model (routes)`
-  in pi, sorted by model name: model names come from cleaned root basenames (quant/precision/preview
-  suffixes move to the route summary), and the summary lists each distinct root with a short
-  descriptor and compact window, e.g. `Qwen3.8-Flash-Next (AWQ 940k + NVFP4 262k) [alias-large]`.
-  Mixed-window profiles advertise the minimum route window (`alias-large` becomes 262k; the
-  `alias-qwen3.8-flash-next-940k` route stays 940k). The router probe found no context-window-aware
-  routing, so a >262k prompt on a mixed profile can land on the 262k backend. `FALLBACK_MODELS`
-  carries the known floor route profiles so cold-start labels and windows match live, and the live
-  suite emits a NOTE for mixed route profiles.
+  aliases are not selectable. Labels are `Model (routes)` in both hosts, sorted by model name:
+  model names come from cleaned root basenames (quant/precision/preview suffixes move to the route
+  summary), and the summary lists each distinct root with a short descriptor and compact window,
+  e.g. `Qwen3.8-Flash-Next (AWQ 940k+NVFP4 262k)`. OpenCode's picker title is 52 columns including
+  the provider suffix, so it omits the alias (the model id stays the canonical alias; pi prints the
+  id separately at the start of each row). Mixed-window profiles advertise the minimum route window
+  (`alias-large` becomes 262k; the `alias-qwen3.8-flash-next-940k` route stays 940k). The router
+  probe found no context-window-aware routing, so a >262k prompt on a mixed profile can land on the
+  262k backend. `FALLBACK_MODELS` carries the known floor route profiles so cold-start labels and
+  windows match live, and the live suite emits a NOTE for mixed route profiles.
 - `EXTRA_CHAT` drops both Qwen descriptive prose rows (their routes duplicate `alias-large` and
   `alias-code`) and keeps only `deepseek-v4.1-flash-at-hzdr`.
 
