@@ -33,6 +33,11 @@ const INTEGRATION_ID = Integration.ID.make("blablador");
 const FETCH_TIMEOUT_MS = 10_000;
 const MISTRAL_NEUTRAL_ID = "alias-blablador-large";
 const MISTRAL_GATEWAY_ID = "alias-mistral-large";
+// OpenCode's openai-compatible driver rewrites tool-call IDs to 9 alphanumerics when the model id
+// contains one of these brand words, collapsing every `chatcmpl-tool-*` id to `chatcmplt`. A
+// neutral SDK id skips the rewrite; the gateway body keeps the real alias.
+export const MISTRAL_HISTORY_REWRITE = /mistral|devstral|codestral|pixtral|mixtral/i;
+const MISTRAL_NEUTRAL_PREFIX = "alias-blablador-";
 
 // gpt-oss can omit the `functions.` prefix (and occasionally use a `comment` channel) in Harmony
 // tool-call headers; a gateway that requires the prefix drops the whole call, so the turn stalls
@@ -41,8 +46,17 @@ const MISTRAL_GATEWAY_ID = "alias-mistral-large";
 const HARMONY_TOOL_HINT =
   "When you call a tool, address it as `functions.<tool_name>` and pass JSON arguments.";
 
-function gatewayModelId(id: string): string {
-  return id === MISTRAL_NEUTRAL_ID ? MISTRAL_GATEWAY_ID : id;
+function neutralModelId(id: string): string | undefined {
+  if (!MISTRAL_HISTORY_REWRITE.test(id)) return undefined;
+  // alias-mistral-large still yields alias-blablador-large, the neutral id persisted by older
+  // sessions; newer aliases get the same readable form without the brand word that triggers it.
+  const stem = id
+    .replace(/^alias-/i, "")
+    .replace(new RegExp(MISTRAL_HISTORY_REWRITE.source, "gi"), "")
+    .replace(/[^a-z0-9]+/gi, "-")
+    .replace(/^-+|-+$/g, "")
+    .toLowerCase();
+  return `${MISTRAL_NEUTRAL_PREFIX}${stem}`;
 }
 
 const LEVELS: readonly Level[] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -76,13 +90,17 @@ function catalogSignature(models: readonly CatalogModel[]): string {
     .join("\n");
 }
 
-function modelInfo(model: CatalogModel): Model.Info {
+function modelInfo(
+  model: CatalogModel,
+  neutralGatewayIds: Map<string, string>,
+): Model.Info {
   const base = Model.Info.default(PROVIDER_ID, Model.ID.make(model.id));
+  const neutralId = neutralModelId(model.id);
+  if (neutralId) neutralGatewayIds.set(neutralId, model.id);
   return {
     ...base,
-    // Experiment: a neutral SDK id skips Mistral history rewrites; the wire keeps the real alias.
-    ...(model.id === MISTRAL_GATEWAY_ID ? {
-      modelID: Model.ID.make(MISTRAL_NEUTRAL_ID),
+    ...(neutralId ? {
+      modelID: Model.ID.make(neutralId),
       body: { model: model.id },
     } : {}),
     // Root first: the aliases of one deployment (alias-large, alias-qwen3.8-flash-next) sort together.
@@ -124,6 +142,10 @@ export default Plugin.define({
       models: FALLBACK_MODELS,
       roots: new Map(FALLBACK_MODELS.map((model) => [model.id, model.root])),
     };
+    // Keep the old neutral id mapping even when alias-mistral-large is absent from the live catalog,
+    // so sessions persisted by the original experiment still resolve their reasoning and tokens.
+    const neutralGatewayIds = new Map<string, string>([[MISTRAL_NEUTRAL_ID, MISTRAL_GATEWAY_ID]]);
+    const gatewayModelId = (id: string): string => neutralGatewayIds.get(id) ?? id;
 
     // Discovery must use the same credential the model resolver uses for inference: the active
     // connection first (a stored /connect key wins over the env var), env as the fallback.
@@ -178,7 +200,7 @@ export default Plugin.define({
           settings: { baseURL: BASE_URL },
           integrationID: INTEGRATION_ID,
         },
-        models: catalog.models.map(modelInfo),
+        models: catalog.models.map((model) => modelInfo(model, neutralGatewayIds)),
       });
     });
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { ai, Message } from "@opencode/ai";
 import { OpenAICompatible } from "@opencode/ai/providers/openai-compatible";
-import plugin, { REFRESH_TTL_MS } from "../dist/index.js";
+import plugin, { MISTRAL_HISTORY_REWRITE, REFRESH_TTL_MS } from "../dist/index.js";
 import { BASE_URL, FALLBACK_MODELS, MAX_OUTPUT, MIN_CATALOG } from "../dist/catalog.js";
 
 const TOKEN_ENV = "BLABLADOR_API_TOKEN";
@@ -307,7 +307,7 @@ test("keeps the gpt-oss Harmony recipient prefixed", async (t) => {
   assert.deepEqual(qwen.system, []);
 });
 
-test("Mistral experiment preserves tool history without changing the gateway alias", async (t) => {
+test("Mistral history rewrite is bypassed for every alias it would truncate", async (t) => {
   const h = harness({
     token: "offline-token",
     session: { model: { providerID: "blablador", id: "alias-blablador-large" } },
@@ -319,6 +319,8 @@ test("Mistral experiment preserves tool history without changing the gateway ali
     globalThis.fetch = originalFetch;
     h.restore();
   });
+  const mistralIds = ["alias-mistral-large", "alias-mistral5-flash", "alias-mistral5-nano"];
+  const modelIds = ["alias-mistral-large", "alias-mistral5-flash", "alias-mistral5-nano", "alias-code"];
   globalThis.fetch = async (url, init) => {
     if (String(url).endsWith("/tokenize")) {
       tokenizeBody = JSON.parse(init.body);
@@ -334,14 +336,22 @@ test("Mistral experiment preserves tool history without changing the gateway ali
       );
     }
     return Response.json({
-      data: [...FALLBACK_MODELS, { id: "alias-mistral-large" }],
+      data: [...FALLBACK_MODELS, ...mistralIds.map((id) => ({ id }))],
     });
   };
   t.after(await plugin.setup(h.ctx));
 
-  const ids = ["call_shared_prefix_first", "call_shared_prefix_second"];
-  for (const id of ["alias-mistral-large", "alias-code"]) {
+  const toolIds = ["call_shared_prefix_first", "call_shared_prefix_second"];
+  for (const id of modelIds) {
     const info = h.providers.get("blablador").models.get(id);
+    if (MISTRAL_HISTORY_REWRITE.test(id)) {
+      assert.notEqual(info.modelID, id);
+      assert.doesNotMatch(info.modelID, MISTRAL_HISTORY_REWRITE);
+      assert.deepEqual(info.body, { model: id });
+    } else {
+      assert.equal(info.modelID, id);
+      assert.equal(info.body, undefined);
+    }
     const model = OpenAICompatible.model(info.modelID, {
       provider: "blablador",
       baseURL: BASE_URL,
@@ -352,35 +362,59 @@ test("Mistral experiment preserves tool history without changing the gateway ali
       model,
       messages: [
         Message.user("Check both."),
-        Message.assistant(ids.map((id) => ({
-          type: "tool-call", id, name: "bash", input: { command: "pwd" },
+        Message.assistant(toolIds.map((toolId) => ({
+          type: "tool-call", id: toolId, name: "bash", input: { command: "pwd" },
         }))),
-        ...ids.map((id) => Message.tool({ id, name: "bash", result: "ok" })),
+        ...toolIds.map((toolId) => Message.tool({ id: toolId, name: "bash", result: "ok" })),
         Message.user("Continue."),
       ],
     });
 
     assert.equal(wire.model, id);
-    assert.deepEqual(wire.messages[1].tool_calls.map((call) => call.id), ids);
-    assert.deepEqual(wire.messages.filter((message) => message.role === "tool").map((message) => message.tool_call_id), ids);
+    assert.deepEqual(wire.messages[1].tool_calls.map((call) => call.id), toolIds);
+    assert.deepEqual(
+      wire.messages.filter((message) => message.role === "tool").map((message) => message.tool_call_id),
+      toolIds,
+    );
     assert.deepEqual(wire.messages.map((message) => message.role), ["user", "assistant", "tool", "tool", "user"]);
   }
 
+  const models = h.providers.get("blablador").models;
+  assert.equal(models.get("alias-mistral-large").modelID, "alias-blablador-large");
+  assert.equal(models.get("alias-mistral5-flash").modelID, "alias-blablador-5-flash");
+  assert.equal(models.get("alias-mistral5-nano").modelID, "alias-blablador-5-nano");
+
   const context = h.hooks.find((hook) => hook.name === "context").callback;
-  const reasoning = {
+  // The original neutral id still resolves to the mistral family (no none level).
+  const legacy = {
     model: { id: "alias-blablador-large", providerID: "blablador" },
     system: [],
-    options: { reasoningEffort: "high" },
+    options: { reasoningEffort: "none" },
   };
-  context(reasoning);
-  assert.deepEqual(reasoning.options, { reasoningEffort: "high" });
+  context(legacy);
+  assert.deepEqual(legacy.options, { reasoningEffort: "minimal" });
+
+  // A new neutral id resolves to mistral5 (no xhigh), clamping xhigh to max.
+  const flash = {
+    model: { id: "alias-blablador-5-flash", providerID: "blablador" },
+    system: [],
+    options: { reasoningEffort: "xhigh" },
+  };
+  context(flash);
+  assert.deepEqual(flash.options, { reasoningEffort: "max" });
 
   const countTool = h.tools.find((tool) => tool.name === "count_tokens");
-  await countTool.execute(
-    { text: "hello" },
-    { sessionID: "s1", signal: new AbortController().signal },
-  );
-  assert.equal(tokenizeBody.model, "alias-mistral-large");
+  for (const [neutralId, gatewayId] of [
+    ["alias-blablador-large", "alias-mistral-large"],
+    ["alias-blablador-5-flash", "alias-mistral5-flash"],
+  ]) {
+    h.state.session = { model: { providerID: "blablador", id: neutralId } };
+    await countTool.execute(
+      { text: "hello" },
+      { sessionID: "s1", signal: new AbortController().signal },
+    );
+    assert.equal(tokenizeBody.model, gatewayId);
+  }
 });
 
 test("uses the live catalog when discovery succeeds", async (t) => {
