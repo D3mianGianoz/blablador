@@ -432,6 +432,20 @@ test("route profiles require vision on every route", () => {
   assert.equal(visionRecorded(knownAlias), false);
 });
 
+test("a rooted model's vision follows its current root, not its id history", () => {
+  const gpt = "openai/gpt-oss-120b"; // recorded vision-false
+  const awq = "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16"; // recorded vision-true
+  // alias-large is in VISION. Repointed onto a vision-false root it must not claim image input, and
+  // the answer must not hinge on whether the gateway echoed a top-level window (routes set or not).
+  const repointed = { id: "alias-large", root: gpt, contextWindow: 131_072 };
+  const repointedSparse = { id: "alias-large", root: gpt, contextWindow: 131_072, routes: [{ root: gpt, contextWindow: 131_072 }] };
+  assert.equal(supportsVision(repointed), false);
+  assert.equal(supportsVision(repointedSparse), false);
+  assert.equal(supportsVision(repointed), supportsVision(repointedSparse), "no metadata-shape flip");
+  // On a vision-true root the same id still claims image input.
+  assert.equal(supportsVision({ id: "alias-large", root: awq, contextWindow: 131_072 }), true);
+});
+
 test("outputCap keeps the output limit under the window with prompt room", () => {
   assert.equal(outputCap(262_144), MAX_OUTPUT, "a normal window keeps the gateway ceiling");
   assert.equal(outputCap(1_048_576), MAX_OUTPUT);

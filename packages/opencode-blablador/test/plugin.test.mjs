@@ -559,6 +559,51 @@ test("the ten-minute tick republishes only when an alias moved", async (t) => {
   assert.equal(fetches, afterCleanup);
 });
 
+test("the ten-minute tick republishes when only a model's routes change", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const h = harness({ token: "live-token" });
+  const originalFetch = globalThis.fetch;
+  // Five stable fillers clear the glitch floor; only alias-routeonly's route set (and so its picker
+  // label) moves between phases, with id, root and window held constant.
+  const fillers = [
+    { id: "alias-code" },
+    { id: "alias-fast" },
+    { id: "alias-huge" },
+    { id: "alias-fish" },
+    { id: "alias-goat" },
+  ];
+  const routeOnly = (instances) => ({
+    id: "alias-routeonly",
+    root: "org/Model",
+    max_model_len: 262_144,
+    router_instances: instances,
+  });
+  let data = [
+    ...fillers,
+    routeOnly([{ metadata: { root: "org/Model", max_model_len: 262_144 } }]),
+  ];
+  globalThis.fetch = async () => new Response(JSON.stringify({ data }), { status: 200 });
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    h.restore();
+  });
+
+  const cleanup = await plugin.setup(h.ctx);
+  assert.equal(h.reloads(), 0, "startup publishes through the transform, not a reload");
+
+  // A second backend joins the route: id/root/window unchanged, routes not, so the label changes.
+  data = [
+    ...fillers,
+    routeOnly([
+      { metadata: { root: "org/Model", max_model_len: 262_144 } },
+      { metadata: { root: "org/Second", max_model_len: 262_144 } },
+    ]),
+  ];
+  t.mock.timers.tick(REFRESH_TTL_MS);
+  await until(() => h.reloads() === 1, "the tick republished the route-only change");
+  await cleanup();
+});
+
 test("trims the Authorization header on inference requests", async (t) => {
   const h = harness();
   t.after(h.restore);

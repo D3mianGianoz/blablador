@@ -96,8 +96,9 @@ export const VISION = new Set([
   ...Object.keys(ROOTLESS_VISION).filter((id) => ROOTLESS_VISION[id]),
 ]);
 
-// VISION stays exported because hosts and tests pin its id set; supportsVision is the runtime
-// check and is strictly stronger: it also covers new aliases on a vision root.
+// VISION stays exported because hosts and tests pin its id set; supportsVision reads it only for
+// rootless ids. Rooted models defer to their current root/routes, so a repointed alias cannot inherit
+// image input from a backend it no longer runs on (new aliases on a known vision root still get it).
 function hasRouteProfile(model) {
   return Array.isArray(model.routes) && model.routes.length > 0;
 }
@@ -112,7 +113,7 @@ export function supportsVision(model) {
     if (model.root != null && !allRoutesRecorded(model.routes)) return false;
     return model.routes.every((route) => ROOTS[route.root]?.vision === true);
   }
-  return VISION.has(model.id) || ROOTS[model.root]?.vision === true;
+  return ROOTS[model.root]?.vision === true;
 }
 
 // True when every route (or a rootless id) has a recorded true-or-false vision decision.
