@@ -76,14 +76,16 @@ if (models) {
 
   const disagreeing = models.filter(
     (model) =>
-      Array.isArray(model.routes) &&
-      (!model.routes.some((route) => route.root === model.root) ||
-        model.routes.some((route) => route.contextWindow !== model.contextWindow)),
+      model.topLevelContextWindow !== undefined ||
+      (Array.isArray(model.routes) && !model.routes.some((route) => route.root === model.root)),
   );
   if (disagreeing.length) {
     console.log(
       `NOTE  route profile disagrees with top-level root/window: ${disagreeing
-        .map((model) => `${model.id} (${model.routes.map((route) => route.contextWindow).join("/")})`)
+        .map((model) => {
+          const windows = model.routes?.map((route) => route.contextWindow).join("/") ?? model.contextWindow;
+          return `${model.id} (${model.topLevelContextWindow !== undefined ? `top ${model.topLevelContextWindow} / ` : ""}${windows})`;
+        })
         .join(", ")}`,
     );
   }

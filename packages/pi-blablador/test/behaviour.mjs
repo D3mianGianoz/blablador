@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { BASE_URL, fetchLiveModels } from "blablador-core";
-import { buildModels } from "../blablador.ts";
+import { STORED_CATALOG_VERSION, buildModels } from "../blablador.ts";
 import { FAST, run } from "./pi-spawn.mjs";
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -102,7 +102,12 @@ const tests = {
 			const agentDir = mkdtempSync(join(tmpdir(), "blablador-agent-"));
 			writeFileSync(
 				join(agentDir, "models-store.json"),
-				JSON.stringify({ blablador: { models: [{ ...probe, provider: "blablador", baseUrl: BASE_URL }] } }),
+				JSON.stringify({
+					blablador: {
+						catalogVersion: STORED_CATALOG_VERSION,
+						models: [{ ...probe, provider: "blablador", baseUrl: BASE_URL }],
+					},
+				}),
 			);
 			const restored = await run({
 				prompt: "Reply with exactly: OK",

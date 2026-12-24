@@ -231,7 +231,7 @@ test("registers the integration, provider, models, and hooks", async (t) => {
   assert.equal(huge.limit.context, 1_048_576);
   assert.equal(huge.limit.output, MAX_OUTPUT);
 
-  assert.equal(record.models.get("alias-fast").name, "gpt-oss-120b (131k)");
+  assert.equal(record.models.get("alias-fast").name, "openai/gpt-oss-120b (131k)");
   assert.deepEqual([...record.models.get("alias-code").capabilities.input], ["text", "image"]);
   assert.deepEqual([...record.models.get("alias-fast").capabilities.input], ["text"]);
   assert.equal(record.models.get("alias-eve").variants.length, 7, "EVE takes every word since the repoint");
@@ -454,7 +454,7 @@ test("uses the live catalog when discovery succeeds", async (t) => {
   assert.equal(record.models.get("alias-huge").limit.context, 1_048_576);
   assert.equal(
     record.models.get("alias-eve").name,
-    "EVE-Instruct (131k)",
+    "eve-esa/EVE-Instruct (131k)",
   );
 });
 
@@ -542,7 +542,7 @@ test("the ten-minute tick republishes only when an alias moved", async (t) => {
   assert.equal(h.reloads(), 1);
   assert.equal(
     h.providers.get("blablador").models.get("alias-mistral-large").name,
-    "Mistral-4-Large (131k)",
+    "mistralai/Mistral-4-Large (131k)",
   );
 
   // An unchanged answer must not churn the provider every ten minutes.

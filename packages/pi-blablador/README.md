@@ -137,8 +137,9 @@ backends nobody has probed.
 Where the list comes from matters for one-shot runs. A network refresh (during an interactive
 session, when pi allows it) persists the live answer in pi's model store; every later process
 restores it before resolving `--model`, so `pi -p` and `--list-models` see live-only aliases with
-their real effort maps. Only a cold start with no store uses the bundled list — that list is also the
-only catalog that exists before the first network refresh. On a cold `pi -p --model` or
+their real effort maps. The stored catalog carries a schema version, so an older store is ignored
+after an upgrade until the next live refresh. Only a cold start with no usable store uses the
+bundled list — that list is also the only catalog that exists before the first network refresh. On a cold `pi -p --model` or
 `--list-models`, a live-only alias is not in the bundled list: pi may fabricate a model with the
 first fallback's effort map instead of the alias's actual map. Refresh interactively first to
 persist the live catalog.

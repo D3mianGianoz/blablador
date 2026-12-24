@@ -18,6 +18,7 @@ import {
 	type AssistantMessageEventStream,
 	type Api,
 	type Model,
+	type ModelsStoreEntry,
 	type SimpleStreamOptions,
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
@@ -49,6 +50,10 @@ import {
 } from "blablador-core";
 
 export { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT } from "blablador-core";
+
+// Bump when persisted row labels or catalog rules change; old stores fall back to the bundled list.
+export const STORED_CATALOG_VERSION = 1;
+type StoredCatalog = ModelsStoreEntry & { catalogVersion?: number };
 
 // Reuse a fetched catalog for a while: pi refreshes models on extension registration, on /model
 // selector open and on credential changes, and each refresh would otherwise hit /v1/models again.
@@ -342,8 +347,9 @@ export default function blablador(pi: ExtensionAPI): void {
 			// Restore the last online catalog before the network decision. One-shot runs (pi -p,
 			// --list-models) resolve --model before any network refresh, so without this they see
 			// only the bundled list; the entry is our own published config list.
-			if (context.stored?.models.length) {
-				models = context.stored.models as unknown as ProviderModelConfig[];
+			const stored = context.stored as StoredCatalog | undefined;
+			if (stored?.catalogVersion === STORED_CATALOG_VERSION && stored.models.length) {
+				models = stored.models as unknown as ProviderModelConfig[];
 			}
 			if (fetchedAt && Date.now() - fetchedAt < REFRESH_TTL_MS && !context.force) return models;
 			if (!context.allowNetwork || context.signal.aborted) return models;
@@ -362,7 +368,9 @@ export default function blablador(pi: ExtensionAPI): void {
 				// in-memory `update`, so without `persist` a one-shot run can never see the live
 				// catalog. The store's runtime shape wants provider/baseUrl on each row.
 				const persisted = models.map((model) => ({ ...model, provider: "blablador", baseUrl: BASE_URL }));
-				await context.publish({ persist: { models: persisted as unknown as AnyModel[] } });
+				await context.publish({
+					persist: { catalogVersion: STORED_CATALOG_VERSION, models: persisted } as unknown as ModelsStoreEntry,
+				});
 			} catch (error) {
 				if (!context.signal.aborted) {
 					console.error(`blablador: keeping ${models.length} cached models, /v1/models failed:`, error);

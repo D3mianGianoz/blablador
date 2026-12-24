@@ -27,6 +27,8 @@ export interface CatalogModel {
   readonly contextWindow: number;
   /** Distinct deployment routes when the alias spans more than one (or diverges from `root`). */
   readonly routes?: readonly CatalogRoute[];
+  /** Raw top-level max_model_len when it differs from the effective route window. */
+  readonly topLevelContextWindow?: number;
 }
 
 /** One backend route in a gateway model entry's `router_instances`. */

@@ -47,6 +47,7 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   `alias-code`) and keeps only `deepseek-v4.1-flash-at-hzdr`.
 
 ### Fixed
+- **pi ignores a pre-version persisted catalog:** stored rows now carry a schema version, so old labels and the removed prose rows do not linger after upgrade; fallback rows are used until the next live refresh.
 - **Mistral aliases no longer collapse their tool-call ids.** The openai-compatible driver rewrites
   tool-call ids to nine alphanumerics for any model id containing a Mistral brand word, so every
   `chatcmpl-tool-*` id became the same string and the next request failed with HTTP 400 "Duplicate

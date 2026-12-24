@@ -122,7 +122,7 @@ export const FALLBACK_MODELS = [
     { root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16", contextWindow: 940_000 },
     { root: "nvidia/Qwen3.8-Flash-Next-NVFP4", contextWindow: 262_144 },
   ] },
-  { id: "alias-code", root: "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B", contextWindow: 262_144, routes: [
+  { id: "alias-code", root: "Qwen/Qwen4-35B-A3B-FP8", contextWindow: 262_144, routes: [
     { root: "Qwen/Qwen4-35B-A3B-FP8", contextWindow: 262_144 },
     { root: "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B", contextWindow: 262_144 },
   ] },
@@ -256,12 +256,17 @@ function cleanRootLabel(root) {
 function modelName(model) {
   const descriptive = descriptiveLabel(model.id);
   if (descriptive) return descriptive;
+  const routes = routeList(model);
   const names = [];
-  for (const route of routeList(model)) {
+  for (const route of routes) {
     const name = cleanRootLabel(route.root);
     if (name && !names.includes(name)) names.push(name);
   }
-  if (names.length === 1) return names[0];
+  if (names.length === 1) {
+    const onlyRoot = routes.length === 1 ? routes[0].root : null;
+    if (typeof onlyRoot === "string" && !onlyRoot.startsWith("/") && onlyRoot.includes("/")) return onlyRoot;
+    return names[0];
+  }
   if (names.length > 1) {
     return cleanRootLabel(model.root) ?? [...names].sort((a, b) => b.length - a.length)[0];
   }
@@ -424,11 +429,17 @@ function mergeChatEntries(data) {
     const fallbackWindow = known?.contextWindow ?? ROOTS[root]?.contextWindow ?? DEFAULT_CONTEXT;
     const profile =
       liveRoutes.length > 0 ? liveRoutes : [{ root, contextWindow: liveWindow ?? fallbackWindow }];
-    const model = { id, root, contextWindow: Math.min(...profile.map((route) => route.contextWindow)) };
-    if (liveRoutes.length > 1 || (liveRoutes.length === 1 && (liveRoutes[0].root !== root || liveWindow === undefined))) {
+    const contextWindow = Math.min(...profile.map((route) => route.contextWindow));
+    const model = { id, root, contextWindow };
+    if (liveWindow !== undefined && liveWindow !== contextWindow) model.topLevelContextWindow = liveWindow;
+    if (
+      liveRoutes.length > 1 ||
+      (liveRoutes.length === 1 &&
+        (liveRoutes[0].root !== root || liveWindow === undefined || liveWindow !== contextWindow))
+    ) {
       model.routes = liveRoutes;
     }
-    entries.push({ model, dedupeKey: routeSetKey(liveRoutes.length > 0 ? liveRoutes : profile, id) });
+    entries.push({ model, dedupeKey: routeSetKey(profile, id) });
   }
   return entries;
 }
