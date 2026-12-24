@@ -251,11 +251,16 @@ function rootLabel(root) {
   return parts[parts.length - 1] ?? null;
 }
 
-// Quantisation/precision suffixes live in the route summary, not in the model name.
+// Quantisation/precision suffixes live in the route summary, not in the model name. Token scanning
+// avoids the backtracking regex CodeQL flags on repeated suffix-shaped input.
+const QUANT_SUFFIX_TOKENS = new Set(["AWQ", "W4A16", "NVFP4", "FP8", "FP4", "INT4", "PREVIEW"]);
 function cleanRootLabel(root) {
   const label = rootLabel(root);
   if (!label) return null;
-  const cleaned = label.replace(/(?:-(?:AWQ(?:-W4A16)?|W4A16|NVFP4|FP8|FP4|INT4|Preview))+$/i, "");
+  const parts = label.split("-");
+  let end = parts.length;
+  while (end > 1 && QUANT_SUFFIX_TOKENS.has(parts[end - 1].toUpperCase())) end--;
+  const cleaned = parts.slice(0, end).join("-");
   return cleaned || label;
 }
 
