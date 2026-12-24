@@ -98,25 +98,28 @@ export const VISION = new Set([
 
 // VISION stays exported because hosts and tests pin its id set; supportsVision is the runtime
 // check and is strictly stronger: it also covers new aliases on a vision root.
+function hasRouteProfile(model) {
+  return Array.isArray(model.routes) && model.routes.length > 0;
+}
+
 function allRoutesRecorded(routes) {
   return routes.every((route) => route.root != null && typeof ROOTS[route.root]?.vision === "boolean");
 }
 
 export function supportsVision(model) {
-  if (Array.isArray(model.routes) && model.routes.length > 0) {
-    if (allRoutesRecorded(model.routes)) {
-      return model.routes.every((route) => ROOTS[route.root]?.vision === true);
-    }
-    return VISION.has(model.id);
+  if (model.root == null && VISION.has(model.id)) return true;
+  if (hasRouteProfile(model)) {
+    if (model.root != null && !allRoutesRecorded(model.routes)) return false;
+    return model.routes.every((route) => ROOTS[route.root]?.vision === true);
   }
   return VISION.has(model.id) || ROOTS[model.root]?.vision === true;
 }
 
 // True when every route (or a rootless id) has a recorded true-or-false vision decision.
 export function visionRecorded(model) {
-  if (Array.isArray(model.routes) && model.routes.length > 0) {
+  if (hasRouteProfile(model)) {
     if (allRoutesRecorded(model.routes)) return true;
-    return VISION.has(model.id) || (model.root == null && Object.hasOwn(ROOTLESS_VISION, model.id));
+    return model.root == null && Object.hasOwn(ROOTLESS_VISION, model.id);
   }
   return model.root == null
     ? Object.hasOwn(ROOTLESS_VISION, model.id)
@@ -242,7 +245,7 @@ export function diffCatalog(seed, live) {
 
 // Distinct deployment roots behind an alias; the top-level root names only one backend.
 function routeList(model) {
-  return Array.isArray(model.routes) && model.routes.length > 0
+  return hasRouteProfile(model)
     ? model.routes
     : [{ root: model.root ?? null, contextWindow: model.contextWindow }];
 }
@@ -262,8 +265,7 @@ function cleanRootLabel(root) {
   const parts = label.split("-");
   let end = parts.length;
   while (end > 1 && QUANT_SUFFIX_TOKENS.has(parts[end - 1].toUpperCase())) end--;
-  const cleaned = parts.slice(0, end).join("-");
-  return cleaned || label;
+  return parts.slice(0, end).join("-");
 }
 
 // Shared cleaned root basename; mismatch falls back to top-level root, then longest name.
@@ -353,6 +355,9 @@ function compareModels(a, b) {
   );
 }
 
+// Keep fallback rows in the same model-name order the live merge uses.
+FALLBACK_MODELS.sort(compareModels);
+
 /**
  * Output cap that leaves the prompt room inside the window: a live entry whose window shrank below
  * the gateway ceiling must not get an output limit equal to the whole window (prompt + max_tokens
@@ -407,23 +412,20 @@ function routerRoutes(entry, topRoot, reportedWindow) {
   const explicitByRoot = new Map();
   for (const { root, max } of raw) {
     const contextWindow = positiveWindow(max);
-    if (typeof root === "string" && root.length > 0 && contextWindow && !explicitByRoot.has(root)) {
-      explicitByRoot.set(root, contextWindow);
-    }
+    if (typeof root !== "string" || root.length === 0 || !contextWindow) continue;
+    const current = explicitByRoot.get(root);
+    if (current === undefined || contextWindow < current) explicitByRoot.set(root, contextWindow);
   }
   const routes = [];
   const seen = new Set();
-  for (const { root, max } of raw) {
-    if (typeof root !== "string" || root.length === 0) continue;
+  for (const { root } of raw) {
+    if (typeof root !== "string" || root.length === 0 || seen.has(root)) continue;
+    seen.add(root);
     const contextWindow =
-      positiveWindow(max) ??
       explicitByRoot.get(root) ??
       (root === topRoot ? reportedWindow : undefined) ??
       ROOTS[root]?.contextWindow ??
       DEFAULT_CONTEXT;
-    const key = `${root}\u0000${contextWindow}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
     routes.push({ root, contextWindow });
   }
   return routes;
@@ -431,8 +433,8 @@ function routerRoutes(entry, topRoot, reportedWindow) {
 
 // Normalized route set key; endpoint IDs and replica counts do not split identical profiles.
 function routeSetKey(routes, id) {
-  const descriptors = routes.map((route) => `${route.root ?? ""}\u0000${route.contextWindow}`).sort();
-  if (descriptors.length === 0 || descriptors.some((descriptor) => descriptor.startsWith("\u0000"))) return `id:${id}`;
+  if (routes.length === 0 || routes.some((route) => route.root == null)) return `id:${id}`;
+  const descriptors = routes.map((route) => JSON.stringify([route.root, route.contextWindow])).sort();
   return `route:${descriptors.join("|")}`;
 }
 
@@ -444,7 +446,7 @@ function mergeChatEntries(data) {
     const id = entry.id;
     if (!id || seen.has(id)) continue;
     if (!(id.startsWith("alias-") || EXTRA_CHAT.has(id))) continue;
-    // An explicit EXTRA_CHAT entry is verified chat; the name heuristic must not override it.
+    // Explicit EXTRA_CHAT entries are verified chat; the name heuristic could match "image" prose.
     if (!EXTRA_CHAT.has(id) && NOT_CHAT.test(id.toLowerCase())) continue;
     seen.add(id);
     const known = KNOWN.get(id);
@@ -458,12 +460,11 @@ function mergeChatEntries(data) {
     const contextWindow = Math.min(...profile.map((route) => route.contextWindow));
     const model = { id, root, contextWindow };
     if (liveWindow !== undefined && liveWindow !== contextWindow) model.topLevelContextWindow = liveWindow;
-    if (
-      liveRoutes.length > 1 ||
-      (liveRoutes.length === 1 &&
-        (liveRoutes[0].root !== root || liveWindow === undefined || liveWindow !== contextWindow))
-    ) {
-      model.routes = liveRoutes;
+    if (liveRoutes.length > 0) {
+      const [first] = liveRoutes;
+      const differs =
+        liveRoutes.length > 1 || first.root !== root || liveWindow === undefined || liveWindow !== contextWindow;
+      if (differs) model.routes = liveRoutes;
     }
     entries.push({ model, dedupeKey: routeSetKey(profile, id) });
   }

@@ -10,6 +10,7 @@
 import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, EXTRA_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank, diffCatalog, FALLBACK_MODELS, visionRecorded, webSearch, displayName } from "../index.js";
 
 const token = (process.env[TOKEN_ENV] ?? "").trim();
+const PICKER_TITLE_BUDGET = 42;
 
 let failed = 0;
 function check(name, ok, detail = "") {
@@ -50,9 +51,9 @@ if (models) {
   const windows = models.filter((m) => m.contextWindow > 0);
   check("every model reports a window", windows.length === models.length, `ok=${windows.length}/${models.length}`);
 
-  const longLabels = models.filter((m) => displayName(m).length > 42);
+  const longLabels = models.filter((m) => displayName(m).length > PICKER_TITLE_BUDGET);
   check(
-    "picker labels fit the 42-column title budget",
+    `picker labels fit the ${PICKER_TITLE_BUDGET}-column title budget`,
     longLabels.length === 0,
     `over=${longLabels.map((m) => `${m.id}:${displayName(m).length}`).join(",")}`,
   );
@@ -86,8 +87,9 @@ if (models) {
     console.log(
       `NOTE  route profile disagrees with top-level root/window: ${disagreeing
         .map((model) => {
-          const windows = model.routes?.map((route) => route.contextWindow).join("/") ?? model.contextWindow;
-          return `${model.id} (${model.topLevelContextWindow !== undefined ? `top ${model.topLevelContextWindow} / ` : ""}${windows})`;
+          const routes = (model.routes ?? []).map((route) => `${route.root ?? "?"} @ ${route.contextWindow}`).join(", ");
+          const top = model.topLevelContextWindow !== undefined ? `top ${model.root ?? "?"} @ ${model.topLevelContextWindow} / ` : "";
+          return `${model.id} (${top}${routes || model.contextWindow})`;
         })
         .join(", ")}`,
     );

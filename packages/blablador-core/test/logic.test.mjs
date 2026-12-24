@@ -428,8 +428,8 @@ test("route profiles require vision on every route", () => {
     contextWindow: 131_072,
     routes: [{ root: "made-up/Root", contextWindow: 131_072 }],
   };
-  assert.equal(supportsVision(knownAlias), true);
-  assert.equal(visionRecorded(knownAlias), true);
+  assert.equal(supportsVision(knownAlias), false);
+  assert.equal(visionRecorded(knownAlias), false);
 });
 
 test("outputCap keeps the output limit under the window with prompt room", () => {
@@ -624,6 +624,18 @@ test("mergeLiveModels prefers reported windows over ROOTS and defaults for spars
   ]);
   assert.equal(replicaWindow.contextWindow, 262_144);
   assert.deepEqual(replicaWindow.routes, [{ root: "org/NewModel", contextWindow: 262_144 }]);
+  const [conflicting] = mergeLiveModels([
+    {
+      id: "alias-conflict",
+      root: "org/NewModel",
+      router_instances: [
+        { metadata: { root: "org/NewModel", max_model_len: 262_144 } },
+        { metadata: { root: "org/NewModel", max_model_len: 131_072 } },
+      ],
+    },
+  ]);
+  assert.equal(conflicting.contextWindow, 131_072);
+  assert.deepEqual(conflicting.routes, [{ root: "org/NewModel", contextWindow: 131_072 }]);
 });
 
 test("mergeLiveModels records a single-route top-level window mismatch", () => {
