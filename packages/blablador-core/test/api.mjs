@@ -67,6 +67,17 @@ if (models) {
   if (drift.added.length) notes.push(`${drift.added.length} live id(s) not in the seed: ${drift.added.join(", ")}`);
   if (notes.length) console.log(`NOTE  catalog drift: ${notes.join("; ")}`);
 
+  // A mixed route profile is fine, but the top-level root/window reports only one backend; flag it
+  // so a repointed or newly mixed alias cannot silently advertise the wrong ceiling.
+  const mixed = models.filter((model) => Array.isArray(model.routes) && model.routes.length > 1);
+  if (mixed.length) {
+    console.log(
+      `NOTE  mixed route profiles (top-level root/window reports one backend): ${mixed
+        .map((model) => `${model.id} (${model.routes.map((route) => route.contextWindow).join("/")})`)
+        .join(", ")}`,
+    );
+  }
+
   // A live chat deployment with no recorded vision decision needs a red-PNG probe; absence is
   // "untested", not "text-only".
   const untestedVision = models.filter((model) => !visionRecorded(model));

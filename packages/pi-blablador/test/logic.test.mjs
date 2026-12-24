@@ -110,19 +110,18 @@ test("two aliases on one deployment stay distinguishable", () => {
 		{ id: "alias-a", root: "X/Y", contextWindow: 131_072 },
 		{ id: "alias-b", root: "X/Y", contextWindow: 131_072 },
 	]);
-	// The name is the root alone: pi's selector appends " (name)" only when the name adds words
-	// the id lacks (getDistinctModelName), so an id inside the name doubled it in the row.
+	// Pi's name is the cleaned model + route window; id stays the leading token.
 	assert.deepEqual(
 		twins.map((model) => model.name),
-		["X/Y", "X/Y"],
+		["Y (131k)", "Y (131k)"],
 	);
 	// Rows stay distinguishable because pi leads with the id; a live catalog cannot hold both
-	// twins at all: the merge keeps one alias per deployment.
+	// twins at all when they share the same backend route set.
 	// shortcut: the row format is hand-built, pi's exports map hides getDistinctModelName; swap
 	// in the real helper when pi exports it.
 	assert.deepEqual(
 		twins.map((model) => `${model.id} (${model.name})`),
-		["alias-a (X/Y)", "alias-b (X/Y)"],
+		["alias-a (Y (131k))", "alias-b (Y (131k))"],
 	);
 });
 
@@ -265,6 +264,16 @@ test("the gateway never sees the developer role", () => {
 	for (const model of buildModels(FALLBACK_MODELS)) {
 		assert.equal(model.compat?.supportsDeveloperRole, false, `${model.id}: developer role allowed`);
 	}
+});
+
+test("the offline catalog uses route-profile labels and effective windows", () => {
+	const byId = new Map(buildModels(FALLBACK_MODELS).map((model) => [model.id, model]));
+	assert.equal(byId.get("alias-large").name, "Qwen3.8-Flash-Next (AWQ 940k + NVFP4 262k)");
+	assert.equal(byId.get("alias-large").contextWindow, 262_144);
+	assert.equal(byId.get("alias-code").name, "Qwen4-35B-A3B (FP8 262k + base 262k)");
+	assert.equal(byId.get("alias-code").contextWindow, 262_144);
+	assert.equal(byId.get("alias-eve").name, "EVE-Instruct (eve-esa 131k + serving 131k)");
+	assert.equal(byId.get("alias-fast").name, "gpt-oss-120b (131k)");
 });
 
 test("the offline catalog is usable on its own", () => {

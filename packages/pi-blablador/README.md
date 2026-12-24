@@ -106,27 +106,27 @@ requires --enable-auto-tool-choice"), so the tool is the only path.
 
 Measured, not guessed: ask the gateway for more output than it allows and the 400 states its real
 ceiling. That gives 1,048,576 for the 1M deployments, 262,144 for the Qwen 3.8, Apertus and
-Mistral families, and 131,072 for `alias-fast` and `alias-eve`. The live report wins if it differs;
-known roots fill missing windows and an unknown root defaults to 131,072. Output is capped at 16k tokens so
-reasoning cannot consume the whole answer budget.
+Mistral families, and 131,072 for `alias-fast` and `alias-eve`. A route profile spanning different
+windows advertises the smaller one, so a long prompt is not sent to a smaller backend. The live
+report wins if it differs; known roots fill missing windows and an unknown root defaults to
+131,072. Output is capped at 16k tokens so reasoning cannot consume the whole answer budget.
 
 ## Which models appear
 
-`alias-*` ids, one per deployment (the named-rate row, then the shortest id), plus the three
-verified unaliased ids: `deepseek-v4.1-flash-at-hzdr` and, since 2026-12-15, two descriptive
-prose rows (the AWQ 940k build and the non-FP8 Qwen4-35B), shown as their deployment root. Descriptive ids are otherwise not
-tracked: JSC swaps them without notice, so the `Swift-Qwen3.8-27b` row left the catalog on
-2026-12-14 (its `alias-qwen38-quick` followed on 2026-12-18), and a reworded prose row drops
-out of the picker on its own.
+Each picker row is a route profile derived from the gateway's `router_instances`: aliases sharing
+the exact backend route set collapse to one canonical row (the named-rate alias, then the shortest
+id), and non-canonical aliases are not listed. The row leads with the canonical alias, followed by
+the cleaned model name and route segment. Descriptions such as `Model (AWQ 940k + NVFP4 262k)` name
+each distinct route with its window; a profile spanning different windows advertises the smaller
+one. `deepseek-v4.1-flash-at-hzdr` is the only verified unaliased chat id in `EXTRA_CHAT`; the two
+old descriptive prose rows were dropped because their routes duplicate named aliases.
 Only four chat aliases are documented stable; experimental aliases can disappear without notice.
-The six-row offline floor contains those four, `alias-eve`, and `deepseek-v4.1-flash-at-hzdr`;
-other aliases require live discovery. Rows
-read `alias (deployment)`, alias first, so what you type leads the row:
-`alias-large (Qwen3.8-Flash-Next-AWQ-W4A16)`. The rest of the catalog is either a descriptive
-deployment name ("Kimi K3.1 Pro - strongest all-rounder: reasoning, code, images, 1M context"), an
-OpenAI-name shim for the *embedding* endpoint (`gpt-3.5-turbo`, `text-davinci-003`), or a model that
-cannot call tools (`trustllm-*`). Embeddings, rerankers, image/video/voice and the anonymizer are not
-chat models and never appear.
+The six-row offline floor contains those four, `alias-eve`, and `deepseek-v4.1-flash-at-hzdr`; it
+carries the known route profiles so cold-start labels and limits match live discovery. The rest of
+the catalog is either a descriptive deployment name ("Kimi K3.1 Pro - strongest all-rounder:
+reasoning, code, images, 1M context"), an OpenAI-name shim for the *embedding* endpoint
+(`gpt-3.5-turbo`, `text-davinci-003`), or a model that cannot call tools (`trustllm-*`).
+Embeddings, rerankers, image/video/voice and the anonymizer are not chat models and never appear.
 
 The filter is an allowlist (`alias-*` plus those ids), not a blocklist: most non-alias entries the
 API returns are noise — duplicate descriptive deployment names, 3 tool-broken `trustllm`, 3
@@ -172,7 +172,7 @@ shared rules (family patterns, effort vocabularies, live merge, token trimming) 
 depends on; its own live contract test (`npm run test:live` there) is the check that runs straight
 against `/v1/models`. CI runs the offline suites on every push, and a weekly job runs the live ones
 when the token secret is set. Before a release, `npm run test:all` runs both halves. Last full live
-run: 14/14.
+run: 16/16.
 
 | | |
 |---|---|

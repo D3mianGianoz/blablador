@@ -62,11 +62,14 @@ the credential with `/connect` re-runs discovery without a restart.
 
 ## Use
 
-Select **Blablador** in the model picker. Rows read `<deployment> (<alias>)` so the aliases of one
-model sort together: `alias-large` and `alias-qwen3.8-flash-next` both serve
-`Qwen3.8-Flash-Next-AWQ-W4A16` and show up side by side. Models that reason expose variants such
-as `low`, `medium`, `high`, and `xhigh`. Picking no variant leaves the field unset, so the backend
-default applies.
+Select **Blablador** in the model picker. Rows are route profiles, sorted by model name and shown as
+`<model> (<route variants>) [<alias>]`: the route segment lists each distinct backend with a short
+descriptor and compact window, and the canonical alias stays visible for typing. Aliases sharing
+the exact backend route set collapse to one row, chosen named-rate first then shortest id;
+non-canonical aliases are not listed. A route profile that spans different windows advertises the
+smallest one, so long prompts are not sent to a smaller backend. Models that reason expose every
+variant: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`. Picking no variant leaves
+the field unset, so the backend default applies.
 
 The output cap is 16,384 tokens, including reasoning tokens.
 
@@ -132,11 +135,13 @@ These numbers were measured against the gateway, not copied from the guide.
 | Context | Models |
 | --- | --- |
 | **1,048,576** | `alias-huge`, `deepseek-v4.1-flash-at-hzdr` |
-| **262,144** | `alias-code`, `alias-large` |
+| **262,144** | `alias-code`, `alias-large` (mixed AWQ 940k + NVFP4 262k; advertises the smaller window) |
 | **131,072** | `alias-fast`, `alias-eve` |
 
-These are the offline floor; experimental aliases are live-only. Live windows take precedence;
-known roots fill missing windows and an unknown root defaults to 131,072.
+These are the offline floor; experimental aliases are live-only. Live route profiles take
+precedence; known roots fill missing windows and an unknown root defaults to 131,072. The offline
+floor carries the known route profiles for its six rows so cold-start labels and limits match the
+first live discovery.
 
 ## Reasoning levels
 
