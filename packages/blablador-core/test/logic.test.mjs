@@ -59,6 +59,10 @@ test("fallback catalog is unique, chat-only, and big enough for the glitch guard
     "alias-code", "alias-eve", "alias-fast", "alias-huge", "alias-large",
     "deepseek-v4.1-flash-at-hzdr",
   ].sort());
+  assert.deepEqual(
+    FALLBACK_MODELS.map((model) => model.id),
+    ["deepseek-v4.1-flash-at-hzdr", "alias-eve", "alias-huge", "alias-fast", "alias-large", "alias-code"],
+  );
   // Every route root agrees with ROOTS, and a multi-route row advertises the minimum route window.
   for (const row of FALLBACK_MODELS) {
     const routes = row.routes ?? [{ root: row.root, contextWindow: row.contextWindow }];
@@ -297,18 +301,31 @@ test("displayName keeps same-basename roots distinct for single-route profiles",
   assert.equal(displayName(a), "org-a/Model (262k)");
   assert.equal(displayName(b), "org-b/Model (262k)");
   assert.notEqual(displayName(a), displayName(b));
+  const fp8 = { id: "alias-fp8", root: "/p/a/Model-FP8", contextWindow: 262_144 };
+  const nvfp4 = { id: "alias-nvfp4", root: "/p/b/Model-NVFP4", contextWindow: 262_144 };
+  assert.equal(displayName(fp8), "Model (FP8 262k)");
+  assert.equal(displayName(nvfp4), "Model (NVFP4 262k)");
+  assert.notEqual(displayName(fp8), displayName(nvfp4));
+  assert.equal(
+    displayName({ id: "alias-a2", root: "/p/a/Model", contextWindow: 262_144 }),
+    "Model (a 262k)",
+  );
+  assert.equal(
+    displayName({ id: "alias-b2", root: "/p/b/Model", contextWindow: 262_144 }),
+    "Model (b 262k)",
+  );
 });
 
 test("displayName strips quant/precision/preview suffixes from root basenames", () => {
   const model = { id: "alias-kimi-k3-1m", root: "/p/scratch/chpsadm/strube1/models/Kimi-K3-NVFP4", contextWindow: 262_144 };
-  assert.equal(displayName(model), "Kimi-K3 (262k)");
+  assert.equal(displayName(model), "Kimi-K3 (NVFP4 262k)");
   assert.equal(
     displayName({ id: "alias-mistral5-flash", root: "NemoChonk-Flash-422B-A24B-Preview", contextWindow: 1_048_576 }),
-    "NemoChonk-Flash-422B-A24B (1M)",
+    "NemoChonk-Flash-422B-A24B (Preview 1M)",
   );
   assert.equal(
     displayName({ id: "alias-glm-5.3-flash", root: "/p/scratch/chpsadm/strube1/models/GLM-5.3-Flash-AWQ-W4A16", contextWindow: 1_048_576 }),
-    "GLM-5.3-Flash (1M)",
+    "GLM-5.3-Flash (AWQ 1M)",
   );
 });
 
@@ -368,8 +385,35 @@ test("displayName keeps only the model name out of a descriptive id", () => {
     root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16",
     contextWindow: 940_000,
   };
-  assert.equal(displayName(model), "Qwen-3.8-Flash-Next-125B-AWQ-W4A16 (940k)");
+  assert.equal(displayName(model), "Qwen-3.8-Flash-Next-125B-AWQ-W4A16 (Qwen3.8-Flash-Next-AWQ-W4A16 940k)");
   assert.equal(displayName({ id: "My model on a server", root: null, contextWindow: 131_072 }), "My model on a server (131k)");
+});
+
+test("route profiles require vision on every route", () => {
+  const qwen = "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16";
+  const eva = "/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving";
+  const mixed = {
+    id: "alias-mixed",
+    root: qwen,
+    contextWindow: 131_072,
+    routes: [
+      { root: qwen, contextWindow: 131_072 },
+      { root: eva, contextWindow: 131_072 },
+    ],
+  };
+  assert.equal(supportsVision(mixed), false);
+  assert.equal(visionRecorded(mixed), true);
+  const unprobed = {
+    id: "alias-unprobed",
+    root: qwen,
+    contextWindow: 131_072,
+    routes: [
+      { root: qwen, contextWindow: 131_072 },
+      { root: "made-up/Root", contextWindow: 131_072 },
+    ],
+  };
+  assert.equal(supportsVision(unprobed), false);
+  assert.equal(visionRecorded(unprobed), false);
 });
 
 test("outputCap keeps the output limit under the window with prompt room", () => {
@@ -515,6 +559,55 @@ test("mergeLiveModels reads backend-only router windows", () => {
   ]);
   assert.equal(model.contextWindow, 99_999);
   assert.deepEqual(model.routes, [{ root: "org/Backend", contextWindow: 99_999 }]);
+});
+
+test("mergeLiveModels keeps nested backend routes when a parent root exists", () => {
+  const awq = { root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16", max_model_len: 940_000 };
+  const nvfp4 = { root: "nvidia/Qwen3.8-Flash-Next-NVFP4", max_model_len: 262_144 };
+  const [model] = mergeLiveModels([
+    {
+      id: "alias-large",
+      root: awq.root,
+      max_model_len: awq.max_model_len,
+      router_instances: [
+        {
+          metadata: {
+            ...awq,
+            backend_instances: [{ client_id: "c1", metadata: nvfp4 }],
+          },
+        },
+      ],
+    },
+  ]);
+  assert.equal(model.contextWindow, 262_144);
+  assert.deepEqual(model.routes, [
+    { root: awq.root, contextWindow: 940_000 },
+    { root: nvfp4.root, contextWindow: 262_144 },
+  ]);
+});
+
+test("mergeLiveModels prefers reported windows over ROOTS and defaults for sparse metadata", () => {
+  const [topReported] = mergeLiveModels([
+    {
+      id: "alias-sparse",
+      root: "org/NewModel",
+      max_model_len: 65_536,
+      router_instances: [{ metadata: { root: "org/NewModel" } }],
+    },
+  ]);
+  assert.equal(topReported.contextWindow, 65_536);
+  const [replicaWindow] = mergeLiveModels([
+    {
+      id: "alias-replica",
+      root: "org/NewModel",
+      router_instances: [
+        { metadata: { root: "org/NewModel", max_model_len: 262_144 } },
+        { metadata: { root: "org/NewModel" } },
+      ],
+    },
+  ]);
+  assert.equal(replicaWindow.contextWindow, 262_144);
+  assert.deepEqual(replicaWindow.routes, [{ root: "org/NewModel", contextWindow: 262_144 }]);
 });
 
 test("mergeLiveModels records a single-route top-level window mismatch", () => {

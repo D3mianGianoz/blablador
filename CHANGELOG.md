@@ -36,7 +36,7 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   aliases are not selectable. Labels are `Model (routes)` in both hosts, sorted by model name:
   model names come from cleaned root basenames (quant/precision/preview suffixes move to the route
   summary), and the summary lists each distinct root with a short descriptor and compact window,
-  e.g. `Qwen3.8-Flash-Next (AWQ 940k+NVFP4 262k)`. OpenCode's picker title is 52 columns including
+  e.g. `Qwen3.8-Flash-Next (AWQ 940k+NVFP4 262k)`; single-route rows include a descriptor when it distinguishes roots. Vision follows every route in a profile (all routes must be recorded vision true). OpenCode's picker title is 52 columns including
   the provider suffix, so it omits the alias (the model id stays the canonical alias; pi prints the
   id separately at the start of each row). Mixed-window profiles advertise the minimum route window
   (`alias-large` becomes 262k; the `alias-qwen3.8-flash-next-940k` route stays 940k). The router

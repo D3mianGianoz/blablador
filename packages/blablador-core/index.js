@@ -99,11 +99,17 @@ export const VISION = new Set([
 // VISION stays exported because hosts and tests pin its id set; supportsVision is the runtime
 // check and is strictly stronger: it also covers new aliases on a vision root.
 export function supportsVision(model) {
+  if (Array.isArray(model.routes) && model.routes.length > 0) {
+    return model.routes.every((route) => route.root != null && ROOTS[route.root]?.vision === true);
+  }
   return VISION.has(model.id) || ROOTS[model.root]?.vision === true;
 }
 
-// True when this deployment (or rootless id) has a recorded true-or-false vision decision.
+// True when every route (or a rootless id) has a recorded true-or-false vision decision.
 export function visionRecorded(model) {
+  if (Array.isArray(model.routes) && model.routes.length > 0) {
+    return model.routes.every((route) => route.root != null && typeof ROOTS[route.root]?.vision === "boolean");
+  }
   return model.root == null
     ? Object.hasOwn(ROOTLESS_VISION, model.id)
     : typeof ROOTS[model.root]?.vision === "boolean";
@@ -116,8 +122,8 @@ export const FALLBACK_MODELS = [
     { root: "eve-esa/EVE-Instruct", contextWindow: 131_072 },
     { root: "/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving", contextWindow: 131_072 },
   ] },
-  { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 },
   { id: "alias-huge", root: "/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL", contextWindow: 1_048_576 },
+  { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 },
   { id: "alias-large", root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16", contextWindow: 262_144, routes: [
     { root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16", contextWindow: 940_000 },
     { root: "nvidia/Qwen3.8-Flash-Next-NVFP4", contextWindow: 262_144 },
@@ -283,7 +289,7 @@ function formatWindow(n) {
   return String(n);
 }
 
-// Short suffix relative to model name; equal absolute roots become base, namespaces use theirs.
+// Short suffix relative to model name; equal absolute roots use parent or base, namespaces theirs.
 function routeDescriptor(route, name) {
   const raw = rootLabel(route.root);
   if (!raw) return null;
@@ -291,7 +297,11 @@ function routeDescriptor(route, name) {
     if (typeof route.root === "string" && !route.root.startsWith("/") && route.root.includes("/")) {
       return route.root.split("/")[0];
     }
-    return route.root?.startsWith("/") ? "base" : null;
+    if (typeof route.root === "string" && route.root.startsWith("/")) {
+      const parent = route.root.split("/").filter(Boolean).at(-2);
+      return parent && !["models", "src"].includes(parent.toLowerCase()) ? parent : "base";
+    }
+    return null;
   }
   if (raw.startsWith(`${name}-`)) {
     const suffix = raw.slice(name.length + 1);
@@ -302,8 +312,17 @@ function routeDescriptor(route, name) {
 
 function routeSummary(model) {
   const routes = routeList(model);
-  if (routes.length === 1) return formatWindow(routes[0].contextWindow);
   const name = modelName(model);
+  if (routes.length === 1) {
+    const route = routes[0];
+    const raw = rootLabel(route.root);
+    const descriptor = routeDescriptor(route, name);
+    const duplicate = descriptor === raw && raw != null && (name === raw || name.endsWith(`/${raw}`));
+    const label = descriptor && descriptor !== "base" && !duplicate
+      ? `${descriptor} ${formatWindow(route.contextWindow)}`
+      : formatWindow(route.contextWindow);
+    return label;
+  }
   return routes
     .map((route) => {
       const descriptor = routeDescriptor(route, name);
@@ -377,28 +396,37 @@ export function mergeLiveModels(data) {
 }
 
 // Distinct deployment roots + windows from router_instances; replicas collapse to one route.
-function routerRoutes(entry) {
-  const routes = [];
-  const seen = new Set();
-  const add = (root, max) => {
-    if (typeof root !== "string" || root.length === 0) return;
-    const contextWindow = positiveWindow(max) ?? ROOTS[root]?.contextWindow ?? DEFAULT_CONTEXT;
-    const key = `${root}\u0000${contextWindow}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    routes.push({ root, contextWindow });
-  };
+function routerRoutes(entry, topRoot, reportedWindow) {
+  const raw = [];
   for (const instance of Array.isArray(entry.router_instances) ? entry.router_instances : []) {
     const meta = instance?.metadata ?? {};
-    const metaRoot = typeof meta.root === "string" && meta.root.length > 0 ? meta.root : undefined;
-    if (metaRoot) {
-      add(metaRoot, meta.max_model_len);
-      continue;
-    }
+    if (typeof meta.root === "string" && meta.root.length > 0) raw.push({ root: meta.root, max: meta.max_model_len });
     for (const backend of Array.isArray(meta.backend_instances) ? meta.backend_instances : []) {
       const bm = backend?.metadata ?? {};
-      add(bm.root, bm.max_model_len);
+      raw.push({ root: bm.root, max: bm.max_model_len });
     }
+  }
+  const explicitByRoot = new Map();
+  for (const { root, max } of raw) {
+    const contextWindow = positiveWindow(max);
+    if (typeof root === "string" && root.length > 0 && contextWindow && !explicitByRoot.has(root)) {
+      explicitByRoot.set(root, contextWindow);
+    }
+  }
+  const routes = [];
+  const seen = new Set();
+  for (const { root, max } of raw) {
+    if (typeof root !== "string" || root.length === 0) continue;
+    const contextWindow =
+      positiveWindow(max) ??
+      explicitByRoot.get(root) ??
+      (root === topRoot ? reportedWindow : undefined) ??
+      ROOTS[root]?.contextWindow ??
+      DEFAULT_CONTEXT;
+    const key = `${root}\u0000${contextWindow}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    routes.push({ root, contextWindow });
   }
   return routes;
 }
@@ -425,7 +453,7 @@ function mergeChatEntries(data) {
     const liveRoot = typeof entry.root === "string" && entry.root.length > 0 ? entry.root : undefined;
     const liveWindow = positiveWindow(entry.max_model_len) ?? positiveWindow(entry.max_input_tokens);
     const root = liveRoot ?? known?.root ?? null;
-    const liveRoutes = routerRoutes(entry);
+    const liveRoutes = routerRoutes(entry, root, liveWindow);
     const fallbackWindow = known?.contextWindow ?? ROOTS[root]?.contextWindow ?? DEFAULT_CONTEXT;
     const profile =
       liveRoutes.length > 0 ? liveRoutes : [{ root, contextWindow: liveWindow ?? fallbackWindow }];

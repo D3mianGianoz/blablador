@@ -77,7 +77,10 @@ if (models) {
   const disagreeing = models.filter(
     (model) =>
       model.topLevelContextWindow !== undefined ||
-      (Array.isArray(model.routes) && !model.routes.some((route) => route.root === model.root)),
+      (Array.isArray(model.routes) &&
+        !model.routes.some(
+          (route) => route.root === model.root && route.contextWindow === model.contextWindow,
+        )),
   );
   if (disagreeing.length) {
     console.log(

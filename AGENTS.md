@@ -197,7 +197,8 @@ These are facts about the gateway, not about the packages:
   (`Model (routes)`) in both hosts, sorted by model name. OpenCode's model picker title is 52
   columns including the provider suffix, so it omits the canonical alias; pi prints the alias id
   separately. `FALLBACK_MODELS` carries the known floor route profiles; mixed route windows
-  advertise the minimum. Do not move that rule into a host adapter.
+  advertise the minimum, and vision requires every route to be recorded vision true. Do not move
+  that rule into a host adapter.
 - Host test suites deliberately do NOT re-test core's rules. If you feel the urge to duplicate
   an assertion into a host, that means the rule belongs in core — write it there.
 - Keep comments to the one line that says *why* the code cannot show it. The existing comments
