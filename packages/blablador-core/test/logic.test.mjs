@@ -290,11 +290,11 @@ test("displayName leads with the cleaned model name and route window", () => {
   const fast = { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 };
   const code = { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 };
   const huge = { id: "alias-huge", root: null, contextWindow: 1_048_576 };
-  assert.equal(displayName(fast), "GPT OSS 120b (131k)");
+  assert.equal(displayName(fast), "GPT-OSS-120B (131k)");
   assert.equal(displayName(code), "Qwen/Qwen3.8-27B-FP8 (262k)");
   assert.equal(displayName(huge), "alias-huge (1M)");
   const cell = { id: "alias-cellgemma", root: "/p/scratch/chpsadm/strube1/models/cellgemma-e4b", contextWindow: 16_384 };
-  assert.equal(displayName(cell), "CellGemma E4B (16k)");
+  assert.equal(displayName(cell), "CellGemma-E4B (16k)");
 });
 
 test("displayName keeps same-basename roots distinct for single-route profiles", () => {
@@ -335,7 +335,7 @@ test("displayName uses the alias as the model name when the root is the alias", 
   const model = { id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 };
   assert.equal(displayName(model), "alias-mistral-large (262k)");
   const deepseek = { id: "deepseek-v4.1-flash-at-hzdr", root: null, contextWindow: 1_048_576 };
-  assert.equal(displayName(deepseek), "DeepSeek V4.1 Flash At HZDR (1M)");
+  assert.equal(displayName(deepseek), "DeepSeek-V4.1-Flash-At-HZDR (1M)");
 });
 
 test("displayName formats mixed route profiles with short root descriptors", () => {
@@ -1112,8 +1112,8 @@ test("the 2026-12-14 gateway payload merges to one entry per deployment", () => 
     {"id":"alias-mistral-large","root":"alias-mistral-large","contextWindow":262144},
     {"id":"alias-apertus","root":"/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B","contextWindow":262144},
     {"id":"alias-cellgemma","root":"/p/scratch/chpsadm/strube1/models/cellgemma-e4b","contextWindow":16384},
-    {"id":"deepseek-v4.1-flash-at-hzdr","root":null,"contextWindow":1048576},
     {"id":"alias-deepseek-v41-flash-booster","root":"/p/scratch/chpsadm/strube1/models/DeepSeek-V4.1-Flash-1214","contextWindow":1048576},
+    {"id":"deepseek-v4.1-flash-at-hzdr","root":null,"contextWindow":1048576},
     {"id":"alias-ergo","root":"/p/scratch/chpsadm/strube1/models/Ergo","contextWindow":524288},
     {...FALLBACK_MODELS.find((model) => model.id === "alias-eve")},
     {"id":"alias-glm-5.3-flash","root":"/p/scratch/chpsadm/strube1/models/GLM-5.3-Flash-AWQ-W4A16","contextWindow":1048576},

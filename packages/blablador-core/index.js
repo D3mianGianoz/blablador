@@ -266,15 +266,15 @@ function cleanRootLabel(root) {
   return parts.slice(0, end).join("-");
 }
 
-// Rows whose root or id is a raw registry string read as a path, not a name; OpenCode-style prose
-// instead (2026-12-25 picker review). Keys are the string cleanModelName would return raw.
+// Rows whose root or id is a raw registry string read as a path, not a name; vendor-cased
+// hyphenated names instead (2026-12-25 picker review). Keys are the string cleanModelName returns raw.
 const PROSE_NAMES = {
-  "openai/gpt-oss-120b": "GPT OSS 120b",
-  "cellgemma-e4b": "CellGemma E4B",
-  "deepseek-v4.1-flash-at-hzdr": "DeepSeek V4.1 Flash At HZDR",
+  "openai/gpt-oss-120b": "GPT-OSS-120B",
+  "cellgemma-e4b": "CellGemma-E4B",
+  "deepseek-v4.1-flash-at-hzdr": "DeepSeek-V4.1-Flash-At-HZDR",
 };
 
-// Prose names trade hyphens and case for spaces; compare that way so route summaries stay short.
+// Vendor casing differs from the raw basename only by case; compare that way so route summaries stay short.
 function sameLabel(a, b) {
   const norm = (s) => s.toLowerCase().replace(/[-\s]+/g, "");
   return norm(a) === norm(b);
