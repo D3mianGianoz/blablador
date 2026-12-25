@@ -142,11 +142,15 @@ function streamSimpleRewordAuth(
 	return rewordAuthEvents(streamOpenAICompletions(model as Model<"openai-completions">, context, options));
 }
 
+// Fixed Blablador services, not the open web; only web search sets openWorldHint.
+const GATEWAY_READ_ONLY = { readOnlyHint: true, openWorldHint: false };
+
 // Blablador ships an anonymous SearXNG instance, so a search tool needs no extra key. The search
 // logic is shared with opencode-blablador through blablador-core; this is the pi-side registration.
 const webSearchTool = defineTool({
 	name: "blablador_web_search",
 	label: "Web search",
+	annotations: { readOnlyHint: true, openWorldHint: true },
 	description:
 		"Search the web via Blablador's SearXNG instance. Returns titles, URLs, and snippets. Use it for current information the model does not already know.",
 	parameters: Type.Object({
@@ -173,6 +177,7 @@ const webSearchTool = defineTool({
 const countTokensTool = defineTool({
 	name: "count_tokens",
 	label: "Count tokens",
+	annotations: GATEWAY_READ_ONLY,
 	description:
 		"Count how many tokens a text uses against a Blablador model's context window. Use it to check a large input fits before processing it. By default it checks against the model's output cap; pass reserve (in tokens) to check against a specific output/thinking budget instead. Returns the token count and the model's max context length.",
 	parameters: Type.Object({
@@ -212,6 +217,7 @@ const countTokensTool = defineTool({
 const rerankTool = defineTool({
 	name: "rerank",
 	label: "Rerank documents",
+	annotations: GATEWAY_READ_ONLY,
 	description:
 		`Rank a list of candidate passages or snippets by relevance to a query, using Blablador's reranker model (default ${DEFAULT_RERANK_MODEL}). Use it when you already have the candidates (for example from web search results) and need them ordered by relevance. Returns the documents re-ordered best-first, each with a relevance score.`,
 	parameters: Type.Object({
@@ -252,6 +258,7 @@ const rerankTool = defineTool({
 const ocrTool = defineTool({
 	name: "ocr",
 	label: "OCR image",
+	annotations: GATEWAY_READ_ONLY,
 	description:
 		`Extract text from an image as Markdown using Blablador's OCR model (${DEFAULT_OCR_MODEL}). Use it for scanned pages, screenshots, handwriting or photographed documents. Pass a local image file path (PNG, JPEG, WebP or GIF) or a data:image/... URL. For PDFs, render pages to images first.`,
 	parameters: Type.Object({

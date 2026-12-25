@@ -47,6 +47,9 @@ const MISTRAL_NEUTRAL_PREFIX = "alias-blablador-";
 const HARMONY_TOOL_HINT =
   "When you call a tool, address it as `functions.<tool_name>` and pass JSON arguments.";
 
+// These tools only read and return text, so an interrupted Code Mode call is safe to rerun.
+const IDEMPOTENT_TOOL_OPTIONS = { codemode: { idempotent: true } };
+
 function neutralModelId(id: string): string | undefined {
   if (!MISTRAL_HISTORY_REWRITE.test(id)) return undefined;
   // alias-mistral-large still yields alias-blablador-large, the neutral id persisted by older
@@ -228,6 +231,7 @@ export default Plugin.define({
     await ctx.tool.transform((editor) => {
       editor.add({
         name: "count_tokens",
+        options: IDEMPOTENT_TOOL_OPTIONS,
         description:
           "Count how many tokens a text uses against a Blablador model's context window. Use it to check a large input fits before processing it. By default it checks against the model's output cap; pass reserve (in tokens) to check against a specific output/thinking budget instead. Returns the token count and the model's max context length.",
         input: {
@@ -277,6 +281,7 @@ export default Plugin.define({
       // model, so expose it as a tool instead of making callers switch the session model.
       editor.add({
         name: "ocr",
+        options: IDEMPOTENT_TOOL_OPTIONS,
         description:
           `Extract text from an image as Markdown using Blablador's OCR model (${DEFAULT_OCR_MODEL}). Use it for scanned pages, screenshots, handwriting or photographed documents. Pass a local image file path (PNG, JPEG, WebP or GIF) or a data:image/... URL. For PDFs, render pages to images first.`,
         input: {
@@ -340,6 +345,7 @@ export default Plugin.define({
       // blablador-core). Rerankers are not chat models, so the session model is no default here.
       editor.add({
         name: "rerank",
+        options: IDEMPOTENT_TOOL_OPTIONS,
         description:
           `Rank candidate passages or snippets by relevance to a query, using the gateway's reranker (default ${DEFAULT_RERANK_MODEL}). Use it when you already have candidate texts — web search results, file excerpts — and need them ordered by relevance before reading or quoting them. Returns the documents re-ordered best-first, each with a relevance score. No extra key needed.`,
         input: {

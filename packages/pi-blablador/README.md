@@ -91,6 +91,16 @@ the text/Markdown it finds. Pass a local PNG, JPEG, WebP or GIF file path (up to
 the chat catalog: the gateway rejects OpenCode's tool payload with HTTP 400 ("auto tool choice
 requires --enable-auto-tool-choice"), so the tool is the only path.
 
+## Read-only tool annotations
+
+Every tool declares `readOnlyHint: true`; only `blablador_web_search` also sets `openWorldHint`,
+because it is the one tool that reaches the open web. pi exposes these annotations through
+`getAllTools` but does not act on an extension tool's annotations itself: it reads annotations on the
+MCP path only for tools that come from an MCP server. MCP bridges and permission extensions can read
+them via `getAllTools` and act on them. pi does not prompt on extension tools, and project trust
+gates loading project-local resources rather than individual calls, so this is metadata for
+consumers, not a change in what pi asks you.
+
 ## Gateway facts from the JSC guide
 
 - A reply with empty `content` and `finish_reason: "length"` means the reasoning budget ran out, not
