@@ -11,12 +11,10 @@
 [![core](https://img.shields.io/npm/v/blablador-core?label=core)](https://www.npmjs.com/package/blablador-core)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Blablador (Helmholtz / JSC) for coding agents: the live model catalog, measured context windows,
-and the reasoning levels each backend actually accepts.
-
 [Blablador](https://blablador.fz-juelich.de) is a research LLM service run by JSC (Forschungszentrum
 Jülich) for Helmholtz: a rotating set of open models behind an OpenAI-compatible API. These packages
-register it with your coding agent.
+register it with your coding agents, with the live model catalog, measured context windows, and
+the full reasoning-level ladder.
 
 ## Install
 
@@ -41,19 +39,22 @@ and the measured context and reasoning tables:
 ## Check it works
 
 - **OpenCode:** once a key is set, **Blablador** appears in the model picker.
-- **Pi:** `pi auth check --provider blablador` prints `ready`; `pi --list-models blablador` lists the models (the bundled fallback on a cold start).
+- **Pi:** `pi --list-models blablador` lists the models (the bundled fallback on a cold start);
+  a 401 on a small `pi -p` request means the key is missing or expired.
 
 ## What you get
 
 - **A live catalog.** The `alias-*` models JSC serves change without notice, so the
   adapters refresh `/v1/models` and keep a bundled fallback for cold starts.
-- **Context windows that are real.** 1,048,576 / 262,144 / 131,072 tokens, measured against
-  the gateway, instead of a blanket 98k cap.
-- **Reasoning levels that don't 400.** Each family offers only the `reasoning_effort` words its
-  backend accepts.
-- **The output ceiling the gateway enforces** (16,384 tokens), so reasoning can't eat the whole answer.
-- **Tools beyond chat**, registered by both adapters: `count_tokens` to check a prompt fits, `rerank`
-  to rank passages, and `ocr` to read text from an image.
+- **Context windows that are real.** The fallback floor spans 131,072 up to 1,048,576 tokens,
+  measured against the gateway, instead of a blanket 98k cap.
+- **Reasoning levels that don't 400.** Every model offers the full ladder (off/none plus
+  minimal..max); JSC unified the effort vocabularies on 2026-12-22.
+- **The output ceiling the gateway enforces** (16,384 tokens), shrunk per model so prompt plus
+  output always fits the window.
+- **Tools beyond chat**, registered by both adapters: web search through Blablador's anonymous
+  SearXNG instance (a Pi tool; an opt-in OpenCode websearch provider), `count_tokens` to check a
+  prompt fits, `rerank` to rank passages, and `ocr` to read text from an image.
 
 ## One repo, both adapters
 
@@ -70,7 +71,7 @@ Install the host packages above; published hosts resolve `blablador-core` from t
 
 ### Build your own adapter
 
-`blablador-core` is host-agnostic: family patterns, per-family `reasoning_effort` vocabularies, the
+`blablador-core` is host-agnostic: family patterns, the shared `reasoning_effort` map, the
 live `/v1/models` merge, token trimming, output caps. It is plain ESM with zero dependencies. If you
 want Blablador in a coding tool or agent not covered here, build that adapter on top of it instead of
 re-deriving the catalog by hand. Contributions and new adapters are welcome; start with
@@ -89,9 +90,11 @@ Catalog rules change in `blablador-core` only; see [AGENTS.md](AGENTS.md).
 
 ## Releasing
 
-`npm publish -w blablador-core` first, then the hosts that want the change: consumers resolve the
-core from the registry, so it must be there before a host that depends on it is installed. Each
-package ships its own README, license, and `prepublishOnly` gate.
+Releases ship themselves: push a `blablador-core@X`-style tag on `main` and `publish.yml`
+publishes core first, then the hosts that want the change; versions already on the registry are
+skipped. Version bumps move the core version and both host pins in the same commit; see
+[AGENTS.md](AGENTS.md) for the rules. Each package ships its own README, license, and
+`prepublishOnly` gate.
 
 ## Community
 

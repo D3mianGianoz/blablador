@@ -1,7 +1,7 @@
 {
   "name": "opencode-blablador",
   "version": "0.4.0",
-  "description": "Blablador (Helmholtz / JSC) provider plugin for OpenCode: measured context windows, live catalog, and reasoning effort mapping",
+  "description": "Blablador provider for OpenCode with live model discovery, measured context windows, and reasoning variants",
   "type": "module",
   "license": "MIT",
   "keywords": [
@@ -16,6 +16,10 @@
     "type": "git",
     "url": "git+https://github.com/D3mianGianoz/blablador.git",
     "directory": "packages/opencode-blablador"
+  },
+  "homepage": "https://github.com/D3mianGianoz/blablador/tree/main/packages/opencode-blablador#readme",
+  "bugs": {
+    "url": "https://github.com/D3mianGianoz/blablador/issues"
   },
   "files": [
     "dist",

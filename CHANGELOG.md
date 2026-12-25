@@ -2,7 +2,7 @@
 
 Notable changes to the blablador packages. The monorepo releases in lockstep: a bump moves
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
-Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
+Earlier releases (0.1.0 – 0.1.4) are on npm; see git history for details.
 
 ## 0.4.0
 
@@ -29,8 +29,8 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 - **Catalog sync against the live `/v1/models`** (measured 2026-12-22): `alias-large` moves to the
   AWQ 940k Flash-Next root (the NVFP4 root no longer serves anything), `alias-eve` moves back to
   `eve-esa/EVE-Instruct` (the 12-18 serving root no longer serves), and the two dead roots leave
-  `ROOTS`. The unaliased ids (`deepseek-v4.1-flash-at-hzdr`, the prose rows) are still served and
-  stay in the floor and `EXTRA_CHAT`.
+  `ROOTS`. The unaliased ids (`deepseek-v4.1-flash-at-hzdr`, the prose rows) are still served:
+  the deepseek id stays in the floor and `EXTRA_CHAT`, the prose rows in `EXTRA_CHAT` only.
 
 ### Fixed
 - **Mistral aliases no longer collapse their tool-call ids.** The openai-compatible driver rewrites

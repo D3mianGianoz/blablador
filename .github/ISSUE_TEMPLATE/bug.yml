@@ -51,7 +51,7 @@ body:
     attributes:
       label: Versions
       description: Package version, host version (pi or OpenCode), OS.
-      placeholder: blablador-core 0.2.2, opencode 2.4.4, macOS 15.2
+      placeholder: blablador-core 0.4.0, opencode 2.5.1, macOS 15.2
     validations:
       required: true
 

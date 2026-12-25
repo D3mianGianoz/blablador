@@ -1,7 +1,7 @@
 {
   "name": "blablador-core",
   "version": "0.4.0",
-  "description": "Shared Blablador (Helmholtz / JSC) catalog contract: fallback catalog, family/effort maps, live /v1/models merge, token normalization",
+  "description": "Shared Blablador (Helmholtz / JSC) catalog contract for coding-agent adapters",
   "type": "module",
   "license": "MIT",
   "keywords": [
@@ -37,5 +37,8 @@
     "url": "git+https://github.com/D3mianGianoz/blablador.git",
     "directory": "packages/blablador-core"
   },
-  "homepage": "https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core#readme"
+  "homepage": "https://github.com/D3mianGianoz/blablador/tree/main/packages/blablador-core#readme",
+  "bugs": {
+    "url": "https://github.com/D3mianGianoz/blablador/issues"
+  }
 }
