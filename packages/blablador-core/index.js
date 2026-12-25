@@ -11,6 +11,8 @@
 
 export const BASE_URL = "https://api.blablador.fz-juelich.de/v1";
 export const TOKEN_ENV = "BLABLADOR_API_TOKEN";
+/** Where Blablador API keys are made; BLABLADOR_TOKEN_GENERATOR overrides it for tests or a private copy. */
+export const TOKEN_GENERATOR = "https://token.blablador.fz-juelich.de";
 /** Context used for a discovered alias that reports no window and is not in the table below. */
 export const DEFAULT_CONTEXT = 131_072;
 /** Blablador's real gateway ceiling. Larger requests return HTTP 400. */
@@ -481,4 +483,195 @@ export async function ocr(image, token, signal) {
   const content = body?.choices?.[0]?.message?.content;
   if (typeof content !== "string") throw new Error("POST /v1/chat/completions returned an unexpected payload");
   return content;
+}
+
+// Key handoff with the Blablador Token Generator (RFC 8628 style device flow): start a request,
+// approve it in the browser, poll for the key. Pure parsers and small I/O wrappers; polling
+// loop, timeouts and credential storage stay in the hosts.
+
+/** The token generator base URL for this call; read at call time so tests can point at a fake one. */
+export function tokenGenerator() {
+  const env = typeof process !== "undefined" ? process.env.BLABLADOR_TOKEN_GENERATOR : undefined;
+  const base = typeof env === "string" ? env.trim().replace(/\/+$/, "") : "";
+  return base || TOKEN_GENERATOR;
+}
+
+/** Today's UTC date as YYYY-MM-DD (the generator description's date). */
+export function today() {
+  return dateFromUnix(Math.floor(Date.now() / 1000));
+}
+
+export function dateFromUnix(seconds) {
+  return new Date(seconds * 1000).toISOString().slice(0, 10);
+}
+
+/** The description a new key gets: "API key for <name>, made <date>". */
+export function tokenDescription(name, date) {
+  return `API key for ${name}, made ${date}`;
+}
+
+// RFC 3986 unreserved characters only; encodeURIComponent leaves !'()* unencoded, which upstream
+// encodes too (the prefilled form tests expect parentheses as %28/%29).
+function urlEncode(text) {
+  return encodeURIComponent(text).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+/** The generator's prefilled form for a new key. */
+export function newTokenUrl(name, description, days) {
+  return `${tokenGenerator()}/tokens/new?name=${urlEncode(name)}&description=${urlEncode(description)}&days=${days}`;
+}
+
+/** The body that starts a key request. */
+export function startKeyRequestBody(name, date, days, returnUrl) {
+  const body = { name, description: tokenDescription(name, date), days };
+  if (returnUrl != null) body.return_url = returnUrl;
+  return JSON.stringify(body);
+}
+
+/** The body of a poll. */
+export function pollKeyRequestBody(requestId) {
+  return JSON.stringify({ request_id: requestId });
+}
+
+/** A user code as XXXX-XXXX: upper case, the dash put back where it belongs. */
+export function formatUserCode(code) {
+  const clean = String(code ?? "")
+    .replace(/[^0-9A-Za-z]/g, "")
+    .toUpperCase();
+  return clean.length === 8 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : clean;
+}
+
+function trimmedText(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/**
+ * Reads a start answer. Null on any non-2xx (404/405 from an older generator, 5xx, 401), malformed
+ * JSON or missing fields, so the host falls back to the prefilled form.
+ */
+export function parseKeyRequestStart(status, body) {
+  if (!(status >= 200 && status < 300)) return null;
+  let value;
+  try {
+    value = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const requestId = trimmedText(value.request_id);
+  const rawCode = trimmedText(value.user_code);
+  const approveUrl = trimmedText(value.approve_url);
+  if (!requestId || !rawCode || !/^https?:\/\//.test(approveUrl)) return null;
+  const expiresIn = Number.isInteger(value.expires_in) && value.expires_in >= 0 ? value.expires_in : 600;
+  const interval = Number.isInteger(value.interval) && value.interval >= 0 ? Math.min(60, Math.max(1, value.interval)) : 2;
+  return { requestId, userCode: formatUserCode(rawCode), approveUrl, expiresIn, interval };
+}
+
+/** Reads a poll answer; anything retryable is "failed", never an exception. */
+export function parseKeyRequestPoll(status, body) {
+  if (status === 429) return { status: "slow_down" };
+  if (status !== 200) return { status: "failed", message: `HTTP ${status}` };
+  let value;
+  try {
+    value = JSON.parse(body);
+  } catch {
+    return { status: "failed", message: "not JSON" };
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { status: "failed", message: "not a JSON object" };
+  const state = trimmedText(value.status);
+  if (state === "pending") return { status: "pending" };
+  if (state === "denied") return { status: "denied" };
+  if (state === "expired") return { status: "expired" };
+  if (state === "approved") {
+    const token = trimmedText(value.token);
+    if (!token) return { status: "failed", message: "approved without a key" };
+    return { status: "approved", token, name: trimmedText(value.name), expiresAt: trimmedText(value.expires_at) };
+  }
+  return { status: "failed", message: `unknown status ${JSON.stringify(state)}` };
+}
+
+/** Seconds to wait after a poll: the interval, doubled (up to 60s) after a 429 and kept as the new pace. */
+export function nextInterval(interval, poll) {
+  const current = Number.isFinite(interval) ? Math.max(1, Math.floor(interval)) : 1;
+  return poll?.status === "slow_down" ? Math.min(60, current * 2) : current;
+}
+
+export function isFinal(poll) {
+  return poll?.status === "approved" || poll?.status === "denied" || poll?.status === "expired";
+}
+
+export function finalMessage(poll) {
+  if (poll?.status === "denied") return "The request was denied in the browser.";
+  if (poll?.status === "expired") return "The request expired before it was approved.";
+  return undefined;
+}
+
+/** "pool-252-52.vpn.example.de" -> "pool-252-52"; the name before the first dot. */
+export function shortHost(host) {
+  return String(host ?? "").trim().split(".")[0].trim();
+}
+
+/** A device-specific key name, e.g. "pi on lab-mac"; the hostname is passed in by the host. */
+export function keyName(app, host) {
+  const device = shortHost(host);
+  return device ? `${app} on ${device}` : app;
+}
+
+function requestSignal(signal, timeoutMs) {
+  if (!timeoutMs) return signal;
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+/**
+ * Starts a key request. Returns null on any non-2xx, malformed answer or transport error so the
+ * host falls back to the prefilled form. The host supplies `timeoutMs` (its per-request policy).
+ */
+export async function startKeyRequest(name, { date = today(), days = 365, returnUrl, signal, timeoutMs } = {}) {
+  try {
+    const response = await fetch(`${tokenGenerator()}/api/v1/key-requests`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: startKeyRequestBody(name, date, days, returnUrl),
+      signal: requestSignal(signal, timeoutMs),
+    });
+    return parseKeyRequestStart(response.status, await response.text());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One poll. Transport errors, non-200 answers and malformed bodies become Failed so the waiting
+ * loop retries at the next interval. The host supplies `timeoutMs` (its per-request policy).
+ */
+export async function pollKeyRequest(requestId, { signal, timeoutMs } = {}) {
+  try {
+    const response = await fetch(`${tokenGenerator()}/api/v1/key-requests/poll`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: pollKeyRequestBody(requestId),
+      signal: requestSignal(signal, timeoutMs),
+    });
+    return parseKeyRequestPoll(response.status, await response.text());
+  } catch (error) {
+    return { status: "failed", message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/**
+ * Checks a new key against /v1/models before saving. Returns the outcome; the hosts still decide
+ * whether to save anyway and how to tell the user.
+ */
+export async function verifyKey(key, { signal, timeoutMs } = {}) {
+  try {
+    await fetchLiveModels(key, requestSignal(signal, timeoutMs));
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      aborted: signal?.aborted === true,
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
 }

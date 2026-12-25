@@ -32,13 +32,14 @@ test("registers Blablador search without colliding with another web_search tool"
 	const tools = new Map([[existingSearch.name, existingSearch]]);
 	let provider;
 	blablador({
-		registerProvider: (name) => { provider = name; },
+		registerProvider: (value) => { provider = value; },
 		registerTool: (tool) => {
 			assert.ok(!tools.has(tool.name), `Tool "${tool.name}" conflicts with another extension`);
 			tools.set(tool.name, tool);
 		},
 	});
-	assert.equal(provider, "blablador");
+	assert.equal(provider.id, "blablador");
+	assert.equal(provider.name, "Blablador");
 	assert.equal(tools.get("web_search"), existingSearch);
 	const search = tools.get("blablador_web_search");
 	assert.ok(search);
@@ -157,14 +158,18 @@ test("the off level the old mistral5 vocabulary hid is offered now", () => {
 // The store contract: refreshModels restores context.stored and publishes the live list, because
 // pi's one-shot runs resolve --model before any network refresh. Fake contexts, no network.
 function registeredProvider() {
-	let config;
+	let provider;
 	blablador({
-		registerProvider: (_name, value) => {
-			config = value;
+		registerProvider: (value) => {
+			provider = value;
 		},
 		registerTool: () => {},
 	});
-	return config;
+	return provider;
+}
+
+function storedModels(catalog) {
+	return buildModels(catalog).map((model) => ({ ...model, provider: "blablador", baseUrl: "https://api.blablador.fz-juelich.de/v1" }));
 }
 
 const LIVE_ROWS = [
@@ -201,61 +206,233 @@ function withGateway(rows, token, body) {
 
 test("restores the persisted catalog before any network call", async () => {
 	const provider = registeredProvider();
-	const stored = buildModels([{ id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 }]);
-	const got = await provider.refreshModels(refreshContext({ stored: { models: stored } }));
+	const stored = storedModels([{ id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 }]);
+	const published = [];
+	await provider.refreshModels(
+		refreshContext({
+			stored: { models: stored },
+			publish: async (publication) => {
+				published.push(publication);
+				publication.update?.();
+				return true;
+			},
+		}),
+	);
 	assert.deepEqual(
-		got.map((model) => model.id),
+		provider.getModels().map((model) => model.id),
 		["alias-mistral-large"],
 		"a stored catalog must replace the bundled one even offline",
 	);
+	assert.equal(published.filter((entry) => entry.persist).length, 0, "restore does not persist");
 });
 
 test("publishes the live catalog for the next process", async () => {
 	const provider = registeredProvider();
 	await withGateway(LIVE_ROWS, "test-token", async () => {
 		const published = [];
-		const got = await provider.refreshModels(
+		await provider.refreshModels(
 			refreshContext({
 				allowNetwork: true,
 				force: true,
 				publish: async (publication) => {
 					published.push(publication);
+					publication.update?.();
 					return true;
 				},
 			}),
 		);
+		const got = provider.getModels();
 		assert.ok(got.some((model) => model.id === "alias-new"), "the fetched list replaces the bundled one");
 		assert.equal(published.length, 1, "one live fetch publishes once");
 		assert.deepEqual(
 			published[0].persist.models.map((model) => model.id),
 			got.map((model) => model.id),
 		);
+		assert.ok(got.every((model) => model.provider === "blablador" && model.baseUrl.endsWith("/v1")));
 	});
 });
 
 test("keeps the persisted catalog when the live answer is a glitch", async () => {
 	const provider = registeredProvider();
-	const stored = buildModels([{ id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 }]);
+	const stored = storedModels([{ id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 }]);
 	await withGateway([{ id: "alias-code", max_model_len: 131_072 }], "test-token", async () => {
 		const published = [];
-		const got = await provider.refreshModels(
+		await provider.refreshModels(
 			refreshContext({
 				stored: { models: stored },
 				allowNetwork: true,
 				force: true,
 				publish: async (publication) => {
 					published.push(publication);
+					publication.update?.();
 					return true;
 				},
 			}),
 		);
 		assert.deepEqual(
-			got.map((model) => model.id),
+			provider.getModels().map((model) => model.id),
 			["alias-mistral-large"],
 			"a shrunken answer must keep the restored list",
 		);
-		assert.equal(published.length, 0, "a glitch must not overwrite the store");
+		assert.equal(published.filter((entry) => entry.persist).length, 0, "a glitch must not overwrite the store");
 	});
+});
+
+test("native pi auth resolves the stored or env key and runs the handoff on login", async (t) => {
+	const provider = registeredProvider();
+	assert.equal(typeof provider.auth.apiKey.login, "function");
+	const envOnly = await provider.auth.apiKey.resolve({
+		ctx: { env: async (name) => (name === "BLABLADOR_API_TOKEN" ? "  env-key  " : undefined) },
+		credential: undefined,
+		signal: new AbortController().signal,
+	});
+	assert.equal(envOnly.auth.apiKey, "env-key");
+	const stored = await provider.auth.apiKey.resolve({
+		ctx: { env: async () => "env-key" },
+		credential: { type: "api_key", key: " stored-key " },
+		signal: new AbortController().signal,
+	});
+	assert.equal(stored.auth.apiKey, "stored-key");
+	assert.equal(stored.source, "stored credential");
+
+	const originalFetch = globalThis.fetch;
+	t.after(() => {
+		globalThis.fetch = originalFetch;
+	});
+	const notifications = [];
+	const waitingInteraction = () => ({
+		signal: new AbortController().signal,
+		notify: (event) => notifications.push(event),
+		prompt: (prompt) =>
+			new Promise((_resolve, reject) => {
+				prompt.signal?.addEventListener("abort", () => reject(new Error("Login cancelled")), { once: true });
+			}),
+	});
+	const healthyModels = () =>
+		JSON.stringify({
+			data: Array.from({ length: MIN_CATALOG }, (_, i) => ({ id: `alias-test-${i}`, max_model_len: 131_072 })),
+		});
+
+	// A 405 means the generator is older or unreachable: notify the prefilled form and ask for a key.
+	globalThis.fetch = async () => new Response("Method Not Allowed", { status: 405 });
+	notifications.length = 0;
+	const pasted = await provider.auth.apiKey.login({
+		signal: new AbortController().signal,
+		notify: (event) => notifications.push(event),
+		prompt: async () => "  pasted-key  ",
+	});
+	assert.deepEqual(pasted, { type: "api_key", key: "pasted-key" });
+	assert.equal(notifications[0].type, "auth_url");
+	const prefilled = new URL(notifications[0].url);
+	assert.equal(prefilled.pathname, "/tokens/new");
+	assert.match(prefilled.searchParams.get("name"), /^pi on /);
+	assert.equal(prefilled.searchParams.get("days"), "365");
+	assert.match(notifications[0].instructions, /paste/i);
+	assert.ok(notifications.some((event) => event.type === "info" && /not confirmed/.test(event.message)));
+
+	// The device flow reports the device code and returns the approved key.
+	let polls = 0;
+	globalThis.fetch = async (url, init) => {
+		if (String(url).endsWith("/api/v1/key-requests")) {
+			const body = JSON.parse(init.body);
+			assert.match(body.name, /^pi on /);
+			assert.equal(body.days, 365);
+			return new Response(
+				JSON.stringify({
+					request_id: "r-1",
+					user_code: "WDJB-MJHT",
+					approve_url: "https://token.example/approve",
+					expires_in: 60,
+					interval: 1,
+				}),
+				{ status: 201 },
+			);
+		}
+		if (String(url).endsWith("/v1/models")) return new Response(healthyModels(), { status: 200 });
+		polls += 1;
+		return new Response(JSON.stringify({ status: "approved", token: "approved-key", name: "n", expires_at: "" }), {
+			status: 200,
+		});
+	};
+	notifications.length = 0;
+	const handed = await provider.auth.apiKey.login(waitingInteraction());
+	assert.deepEqual(handed, { type: "api_key", key: "approved-key" });
+	assert.equal(polls, 1);
+	assert.equal(notifications[0].type, "device_code");
+	assert.equal(notifications[0].userCode, "WDJB-MJHT");
+	assert.equal(notifications[0].verificationUri, "https://token.example/approve");
+
+	// Typing a key while the poll is waiting wins at once and stops the poll.
+	let typedPolls = 0;
+	globalThis.fetch = async (url, init) => {
+		if (String(url).endsWith("/api/v1/key-requests")) {
+			return new Response(
+				JSON.stringify({
+					request_id: "r-typed",
+					user_code: "WDJB-MJHT",
+					approve_url: "https://token.example/approve",
+					expires_in: 600,
+					interval: 60,
+				}),
+				{ status: 201 },
+			);
+		}
+		if (String(url).endsWith("/v1/models")) return new Response(healthyModels(), { status: 200 });
+		typedPolls += 1;
+		return new Response('{"status":"pending"}', { status: 200 });
+	};
+	notifications.length = 0;
+	const typed = await provider.auth.apiKey.login({
+		signal: new AbortController().signal,
+		notify: (event) => notifications.push(event),
+		prompt: async () => {
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			return "  typed-key  ";
+		},
+	});
+	assert.deepEqual(typed, { type: "api_key", key: "typed-key" });
+	assert.equal(typedPolls, 0, "the paste wins before the 60s poll wait");
+
+	// Cancelling while the start request is in flight must not fall back to the paste prompt.
+	const controller = new AbortController();
+	globalThis.fetch = (_url, init) =>
+		new Promise((_resolve, reject) => {
+			init.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+			setTimeout(() => controller.abort(), 0);
+		});
+	notifications.length = 0;
+	await assert.rejects(
+		provider.auth.apiKey.login({
+			signal: controller.signal,
+			notify: (event) => notifications.push(event),
+			prompt: async () => {
+				throw new Error("prompt must not run after cancel");
+			},
+		}),
+		/Login cancelled/,
+	);
+	assert.equal(notifications.length, 0, "no auth_url or prompt after cancel");
+
+	// An expired request fails with the final message instead of polling forever.
+	let expiredPolls = 0;
+	globalThis.fetch = async (url) => {
+		if (String(url).endsWith("/api/v1/key-requests")) {
+			return new Response(
+				JSON.stringify({
+					request_id: "r-2",
+					user_code: "WDJB-MJHT",
+					approve_url: "https://token.example/approve",
+					expires_in: 60,
+					interval: 1,
+				}),
+				{ status: 201 },
+			);
+		}
+		expiredPolls += 1;
+		return new Response('{"status":"expired"}', { status: 200 });
+	};
+	await assert.rejects(provider.auth.apiKey.login(waitingInteraction()), /expired before it was approved/);
+	assert.equal(expiredPolls, 1, "stops after the final answer");
 });
 
 test("the gateway never sees the developer role", () => {

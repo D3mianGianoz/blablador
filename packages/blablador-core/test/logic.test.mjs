@@ -22,17 +22,36 @@ import {
   SEARCH_URL,
   TOKEN_ENV,
   VISION,
+  TOKEN_GENERATOR,
+  dateFromUnix,
   displayName,
   familyOf,
   fetchLiveModels,
+  finalMessage,
+  formatUserCode,
   imageDataUrl,
+  isFinal,
+  keyName,
   mergeLiveModels,
+  newTokenUrl,
+  nextInterval,
   ocr,
   outputCap,
+  parseKeyRequestPoll,
+  parseKeyRequestStart,
+  pollKeyRequest,
+  pollKeyRequestBody,
   rateBucket,
   rerank,
   resolveToken,
+  shortHost,
+  startKeyRequest,
+  startKeyRequestBody,
   supportsVision,
+  tokenDescription,
+  tokenGenerator,
+  today,
+  verifyKey,
   visionRecorded,
   diffCatalog,
   tokenize,
@@ -47,6 +66,9 @@ test("the runtime exports match the declared .d.ts surface", async () => {
     "EXTRA_CHAT", "VISION", "ROOTS", "FALLBACK_MODELS", "EFFORT", "familyOf", "rateBucket", "supportsVision", "visionRecorded", "diffCatalog", "displayName",
     "outputCap", "resolveToken", "mergeLiveModels", "fetchLiveModels", "SEARCH_URL", "webSearch", "tokenize",
     "DEFAULT_RERANK_MODEL", "rerank", "DEFAULT_OCR_MODEL", "MAX_OCR_IMAGE_BYTES", "imageDataUrl", "ocr",
+    "TOKEN_GENERATOR", "tokenGenerator", "today", "dateFromUnix", "tokenDescription", "newTokenUrl",
+    "startKeyRequestBody", "pollKeyRequestBody", "formatUserCode", "parseKeyRequestStart", "parseKeyRequestPoll",
+    "nextInterval", "isFinal", "finalMessage", "shortHost", "keyName", "startKeyRequest", "pollKeyRequest", "verifyKey",
   ];
   for (const name of declared) {
     assert.ok(name in core, `${name} is declared in index.d.ts but missing from index.js`);
@@ -804,4 +826,198 @@ test("the 2026-12-14 gateway payload merges to one entry per deployment", () => 
   assert.equal(payload.length, 79);
   assert.equal(expected.length, 24);
   assert.equal(JSON.stringify(mergeLiveModels(payload)), JSON.stringify(expected));
+});
+
+test("token generator URL, dates and prefilled form follow upstream", (t) => {
+  const previous = process.env.BLABLADOR_TOKEN_GENERATOR;
+  t.after(() => {
+    if (previous === undefined) delete process.env.BLABLADOR_TOKEN_GENERATOR;
+    else process.env.BLABLADOR_TOKEN_GENERATOR = previous;
+  });
+  delete process.env.BLABLADOR_TOKEN_GENERATOR;
+  assert.equal(TOKEN_GENERATOR, "https://token.blablador.fz-juelich.de");
+  assert.equal(tokenGenerator(), TOKEN_GENERATOR);
+  assert.equal(dateFromUnix(0), "1970-01-01");
+  assert.equal(dateFromUnix(1_796_083_200), "2026-12-01");
+  assert.equal(dateFromUnix(951_782_400), "2000-02-29");
+  assert.match(today(), /^\d{4}-\d{2}-\d{2}$/);
+  const name = "Blablador desktop (Linux)";
+  const description = tokenDescription(name, "2026-12-01");
+  assert.equal(description, "API key for Blablador desktop (Linux), made 2026-12-01");
+  assert.equal(
+    newTokenUrl(name, description, 365),
+    "https://token.blablador.fz-juelich.de/tokens/new?name=Blablador%20desktop%20%28Linux%29" +
+      "&description=API%20key%20for%20Blablador%20desktop%20%28Linux%29%2C%20made%202026-12-01&days=365",
+  );
+  // The env override is read at call time and applies to both the handoff endpoints and the form.
+  process.env.BLABLADOR_TOKEN_GENERATOR = "  http://127.0.0.1:9999///  ";
+  assert.equal(tokenGenerator(), "http://127.0.0.1:9999");
+  assert.match(newTokenUrl(name, description, 365), /^http:\/\/127\.0\.0\.1:9999\/tokens\/new\?/);
+  process.env.BLABLADOR_TOKEN_GENERATOR = "   ";
+  assert.equal(tokenGenerator(), TOKEN_GENERATOR);
+});
+
+test("key request bodies and user codes match upstream", () => {
+  const body = JSON.parse(startKeyRequestBody("Blablador for Android (Pixel 8)", "2026-12-01", 365, "blablador://key"));
+  assert.deepEqual(body, {
+    name: "Blablador for Android (Pixel 8)",
+    description: "API key for Blablador for Android (Pixel 8), made 2026-12-01",
+    days: 365,
+    return_url: "blablador://key",
+  });
+  const withoutReturn = JSON.parse(startKeyRequestBody("x", "2026-12-01", 365));
+  assert.equal("return_url" in withoutReturn, false);
+  assert.equal(pollKeyRequestBody("abc"), '{"request_id":"abc"}');
+  assert.equal(formatUserCode("WDJB-MJHT"), "WDJB-MJHT");
+  assert.equal(formatUserCode("wdjbmjht"), "WDJB-MJHT");
+  assert.equal(formatUserCode("ABC"), "ABC");
+  assert.equal(formatUserCode("wdjb mjht"), "WDJB-MJHT");
+  assert.equal(shortHost("pool-252-52.vpn.kfa-juelich.de\n"), "pool-252-52");
+  assert.equal(shortHost("raspberrypi"), "raspberrypi");
+  assert.equal(keyName("pi", "lab-mac.example.org"), "pi on lab-mac");
+  assert.equal(keyName("OpenCode", "  "), "OpenCode");
+});
+
+test("start parser accepts a live answer and falls back on every other answer", () => {
+  const live = JSON.stringify({
+    request_id: "r-123",
+    user_code: "wdjbmjht",
+    approve_url: "https://token.blablador.fz-juelich.de/key-requests/WDJB-MJHT",
+    expires_in: 600,
+    interval: 2,
+  });
+  assert.deepEqual(parseKeyRequestStart(201, live), {
+    requestId: "r-123",
+    userCode: "WDJB-MJHT",
+    approveUrl: "https://token.blablador.fz-juelich.de/key-requests/WDJB-MJHT",
+    expiresIn: 600,
+    interval: 2,
+  });
+  // Defaults and clamping.
+  const defaults = parseKeyRequestStart(
+    200,
+    JSON.stringify({ request_id: "r", user_code: "A", approve_url: "http://x/approve", interval: 999 }),
+  );
+  assert.equal(defaults?.expiresIn, 600);
+  assert.equal(defaults?.interval, 60);
+  assert.equal(parseKeyRequestStart(201, JSON.stringify({ request_id: "r", user_code: "A", approve_url: "http://x", interval: 0 }))?.interval, 1);
+  assert.equal(parseKeyRequestStart(404, "Not Found"), null);
+  assert.equal(parseKeyRequestStart(405, ""), null);
+  assert.equal(parseKeyRequestStart(500, "{}"), null);
+  assert.equal(parseKeyRequestStart(201, "{}"), null);
+  assert.equal(parseKeyRequestStart(201, JSON.stringify({ request_id: "r", user_code: "A", approve_url: "javascript:x" })), null);
+  assert.equal(parseKeyRequestStart(201, "<html>"), null);
+  assert.equal(parseKeyRequestStart(201, ""), null);
+  assert.equal(parseKeyRequestStart(201, "null"), null);
+});
+
+test("poll parser covers statuses, 429 and malformed answers", () => {
+  assert.deepEqual(parseKeyRequestPoll(200, '{"status":"pending"}'), { status: "pending" });
+  assert.deepEqual(parseKeyRequestPoll(200, '{"status":"denied"}'), { status: "denied" });
+  assert.deepEqual(parseKeyRequestPoll(200, '{"status":"expired"}'), { status: "expired" });
+  assert.deepEqual(parseKeyRequestPoll(429, ""), { status: "slow_down" });
+  assert.deepEqual(
+    parseKeyRequestPoll(200, '{"status":"approved","token":"blablador-abc","name":"n","expires_at":"2027-12-01T00:00:00+00:00"}'),
+    { status: "approved", token: "blablador-abc", name: "n", expiresAt: "2027-12-01T00:00:00+00:00" },
+  );
+  assert.equal(parseKeyRequestPoll(200, '{"status":"approved"}').status, "failed");
+  assert.equal(parseKeyRequestPoll(502, "").status, "failed");
+  assert.equal(parseKeyRequestPoll(200, "<html>").status, "failed");
+  assert.deepEqual(parseKeyRequestPoll(200, "null"), { status: "failed", message: "not a JSON object" });
+  assert.equal(parseKeyRequestPoll(200, '{"status":"weird"}').status, "failed");
+  assert.equal(nextInterval(2, { status: "pending" }), 2);
+  assert.equal(nextInterval(2, { status: "slow_down" }), 4);
+  assert.equal(nextInterval(40, { status: "slow_down" }), 60);
+  assert.equal(nextInterval(0, { status: "failed", message: "x" }), 1);
+  assert.equal(isFinal({ status: "pending" }), false);
+  assert.equal(isFinal({ status: "slow_down" }), false);
+  assert.equal(isFinal({ status: "failed", message: "x" }), false);
+  assert.equal(isFinal({ status: "denied" }), true);
+  assert.equal(isFinal({ status: "expired" }), true);
+  assert.equal(isFinal({ status: "approved", token: "k", name: "", expiresAt: "" }), true);
+  assert.match(finalMessage({ status: "denied" }), /denied/);
+  assert.match(finalMessage({ status: "expired" }), /expired/);
+  assert.equal(finalMessage({ status: "pending" }), undefined);
+});
+
+test("handoff I/O posts to the generator and maps failures like upstream", async (t) => {
+  const previous = process.env.BLABLADOR_TOKEN_GENERATOR;
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+    if (previous === undefined) delete process.env.BLABLADOR_TOKEN_GENERATOR;
+    else process.env.BLABLADOR_TOKEN_GENERATOR = previous;
+  });
+  process.env.BLABLADOR_TOKEN_GENERATOR = "http://127.0.0.1:9/";
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    if (String(url).endsWith("/api/v1/key-requests")) {
+      return new Response(
+        JSON.stringify({
+          request_id: "r-1",
+          user_code: "wdjbmjht",
+          approve_url: "https://example.test/approve",
+          expires_in: 60,
+          interval: 1,
+        }),
+        { status: 201 },
+      );
+    }
+    return new Response('{"status":"pending"}', { status: 200 });
+  };
+  const started = await startKeyRequest("pi on test", { date: "2026-12-01", days: 30, signal: new AbortController().signal });
+  assert.equal(started?.requestId, "r-1");
+  assert.equal(calls[0].url, "http://127.0.0.1:9/api/v1/key-requests");
+  assert.equal(calls[0].init.method, "POST");
+  assert.deepEqual(JSON.parse(calls[0].init.body), {
+    name: "pi on test",
+    description: "API key for pi on test, made 2026-12-01",
+    days: 30,
+  });
+  assert.deepEqual(await pollKeyRequest("r-1"), { status: "pending" });
+  assert.equal(calls[1].url, "http://127.0.0.1:9/api/v1/key-requests/poll");
+  assert.deepEqual(JSON.parse(calls[1].init.body), { request_id: "r-1" });
+
+  globalThis.fetch = async () => new Response("nope", { status: 405 });
+  assert.equal(await startKeyRequest("pi on test"), null);
+  globalThis.fetch = async () => {
+    throw new Error("offline");
+  };
+  assert.equal(await startKeyRequest("pi on test"), null);
+  assert.deepEqual(await pollKeyRequest("r-1"), { status: "failed", message: "offline" });
+  globalThis.fetch = async () => new Response("nope", { status: 500 });
+  assert.deepEqual(await pollKeyRequest("r-1"), { status: "failed", message: "HTTP 500" });
+});
+
+test("verifyKey checks the key against /v1/models and reports failures", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  let seen;
+  globalThis.fetch = async (url, init) => {
+    seen = { url: String(url), auth: init.headers.authorization };
+    return new Response(
+      JSON.stringify({ data: Array.from({ length: MIN_CATALOG }, (_, i) => ({ id: `alias-verify-${i}` })) }),
+      { status: 200 },
+    );
+  };
+  assert.deepEqual(await verifyKey("  key  ", { timeoutMs: 15_000 }), { ok: true });
+  assert.equal(seen.url, `${BASE_URL}/models`);
+  assert.equal(seen.auth, "Bearer key");
+
+  globalThis.fetch = async () => new Response("nope", { status: 401 });
+  const failed = await verifyKey("key", { timeoutMs: 15_000 });
+  assert.deepEqual(failed, { ok: false, aborted: false, message: "GET /v1/models failed with HTTP 401" });
+
+  const controller = new AbortController();
+  controller.abort();
+  globalThis.fetch = async (_url, init) => {
+    if (init.signal?.aborted) throw new Error("aborted");
+    return new Response("{}");
+  };
+  const aborted = await verifyKey("key", { signal: controller.signal, timeoutMs: 15_000 });
+  assert.equal(aborted.ok, false);
+  assert.equal(aborted.aborted, true);
 });
