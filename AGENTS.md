@@ -14,7 +14,7 @@ working guide for anyone changing this repo, human or AI. New to the project? St
 ## blablador-core: what it is
 
 `packages/blablador-core/index.js` is everything both hosts agree on about the Blablador gateway:
-the fallback catalog, family patterns, per-family `reasoning_effort` vocabularies, the live
+the fallback catalog, family patterns, the shared `reasoning_effort` map, the live
 `/v1/models` merge, token trimming, output caps. Pure functions and frozen data. I/O is limited to
 the gateway calls the hosts make, `fetchLiveModels`, `webSearch`, `tokenize`, `rerank` and `ocr`; list
 each new one here, and each throws on anything unhealthy. The SearXNG search (`webSearch`,

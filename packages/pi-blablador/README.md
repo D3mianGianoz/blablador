@@ -30,8 +30,10 @@ the key, and it is stored in `~/.pi/agent/auth.json`, where it takes precedence 
 environment variable. The provider id stays lowercase: `blablador` is what `--model blablador/…`
 and the settings resolve against; `Blablador` is only the label. **Tokens expire after at most
 365 days**, so a sudden 401 is usually an expired key; old Helmholtz Codebase tokens still work
-until October 2027. `pi auth check --provider blablador` prints `ready` when a key is resolvable,
-the fastest way to tell a missing token from a throttled one.
+until October 2027. Check the key with a tiny request, `pi -p "hi" --model blablador/alias-fast`:
+401 means a missing or expired key, 429 a throttle. `pi --list-models blablador` confirms the
+provider loaded but never touches the key; pi's standalone `auth` commands run before extensions
+load and cannot see an extension-registered provider.
 
 ## Tools
 

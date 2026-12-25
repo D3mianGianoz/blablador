@@ -39,7 +39,8 @@ and the measured context and reasoning tables:
 ## Check it works
 
 - **OpenCode:** once a key is set, **Blablador** appears in the model picker.
-- **Pi:** `pi auth check --provider blablador` prints `ready`; `pi --list-models blablador` lists the models (the bundled fallback on a cold start).
+- **Pi:** `pi --list-models blablador` lists the models (the bundled fallback on a cold start);
+  a 401 on a small `pi -p` request means the key is missing or expired.
 
 ## What you get
 
