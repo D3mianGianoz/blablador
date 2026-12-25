@@ -4,6 +4,43 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
+## 0.4.1
+
+### Changed
+- **Picker rows are route profiles, not raw aliases.** Both hosts show one canonical row per
+  distinct `router_instances` route set, picked named-rate first then shortest id; non-canonical
+  aliases are not selectable. Labels are `Model (routes)` in both hosts, sorted by model name:
+  model names come from cleaned root basenames (quant/precision/preview suffixes move to the route
+  summary), and the summary lists each distinct root with a short descriptor and compact window,
+  e.g. `Qwen3.8-Flash-Next (AWQ 940k+NVFP4 262k)`; single-route rows include a descriptor when it
+  distinguishes roots. Picker names keep the deployment root basename as deployed (vendor-cased,
+  hyphenated); the three rows whose root or id is a raw registry string take vendor-cased names
+  from one lookup: `GPT-OSS-120B`, `CellGemma-E4B`, `DeepSeek-V4.1-Flash-At-HZDR`. Vision follows
+  every route in a profile (all routes must be recorded vision true). OpenCode's picker title is 52
+  columns including the provider suffix, so it omits the alias (the model id stays the canonical
+  alias; pi prints the id separately at the start of each row). Mixed-window profiles advertise the
+  minimum route window (`alias-large` becomes 262k; the `alias-qwen3.8-flash-next-940k` route stays
+  940k). The router probe found no context-window-aware routing, so a >262k prompt on a mixed
+  profile can land on the 262k backend. `FALLBACK_MODELS` carries the known floor route profiles so
+  cold-start labels and windows match live, and the live suite emits a NOTE for mixed route
+  profiles.
+- **Catalog sync against the live `/v1/models`** (measured 2026-12-22, router metadata re-measured
+  2026-12-24): `alias-eve` routes over `eve-esa/EVE-Instruct` and the serving root, `alias-large`
+  and `alias-qwen3.8-flash-next` span AWQ 940k plus NVFP4 262k, the Qwen4 family spans FP8 and
+  base routes at 262k, and `alias-huge` resolves to `MiMo-V2.6-Pro-RL` at 1M. `ROOTS` carries the
+  confirmed route roots.
+- `EXTRA_CHAT` drops both Qwen descriptive prose rows (their routes duplicate `alias-large` and
+  `alias-code`) and keeps only `deepseek-v4.1-flash-at-hzdr`.
+
+### Fixed
+- **pi ignores a pre-version persisted catalog:** stored rows now carry a schema version, so old
+  labels and the removed prose rows do not linger after upgrade; fallback rows are used until the
+  next live refresh.
+- **Rootless router metadata no longer fabricates a route.** Openai-style backend metadata
+  (`max_input_tokens`, no `root` or `max_model_len`) became a null-root route at `DEFAULT_CONTEXT`,
+  which showed `(131k)` and dropped vision on `deepseek-v4.1-flash-at-hzdr`; a backend is now a
+  route only with a root or a vLLM `max_model_len`.
+
 ## 0.4.0
 
 ### Added
@@ -26,28 +63,13 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 - The per-family vocabulary tables in both READMEs are removed; the measured history stays in
   AGENTS.md. `FAMILY` keeps its patterns for the OpenCode Harmony hint (`oss`), the retired
   `20 - EVE` guard and the live-diff family diagnostic.
-- **Catalog sync against the live `/v1/models`** (measured 2026-12-22, router metadata re-measured
-  2026-12-24): `alias-eve` routes over `eve-esa/EVE-Instruct` and the serving root,
-  `alias-large` and `alias-qwen3.8-flash-next` span AWQ 940k plus NVFP4 262k, the Qwen4 family
-  spans FP8 and base routes at 262k, and `alias-huge` resolves to `MiMo-V2.6-Pro-RL` at 1M.
-  `ROOTS` carries the confirmed route roots.
-- **Picker rows are route profiles, not raw aliases.** Both hosts show one canonical row per
-  distinct `router_instances` route set, picked named-rate first then shortest id; non-canonical
-  aliases are not selectable. Labels are `Model (routes)` in both hosts, sorted by model name:
-  model names come from cleaned root basenames (quant/precision/preview suffixes move to the route
-  summary), and the summary lists each distinct root with a short descriptor and compact window,
-  e.g. `Qwen3.8-Flash-Next (AWQ 940k+NVFP4 262k)`; single-route rows include a descriptor when it distinguishes roots. Vision follows every route in a profile (all routes must be recorded vision true). OpenCode's picker title is 52 columns including
-  the provider suffix, so it omits the alias (the model id stays the canonical alias; pi prints the
-  id separately at the start of each row). Mixed-window profiles advertise the minimum route window
-  (`alias-large` becomes 262k; the `alias-qwen3.8-flash-next-940k` route stays 940k). The router
-  probe found no context-window-aware routing, so a >262k prompt on a mixed profile can land on the
-  262k backend. `FALLBACK_MODELS` carries the known floor route profiles so cold-start labels and
-  windows match live, and the live suite emits a NOTE for mixed route profiles.
-- `EXTRA_CHAT` drops both Qwen descriptive prose rows (their routes duplicate `alias-large` and
-  `alias-code`) and keeps only `deepseek-v4.1-flash-at-hzdr`.
+- **Catalog sync against the live `/v1/models`** (measured 2026-12-22): `alias-large` moves to the
+  AWQ 940k Flash-Next root (the NVFP4 root no longer serves anything), `alias-eve` moves back to
+  `eve-esa/EVE-Instruct` (the 12-18 serving root no longer serves), and the two dead roots leave
+  `ROOTS`. The unaliased ids (`deepseek-v4.1-flash-at-hzdr`, the prose rows) are still served and
+  stay in the floor and `EXTRA_CHAT`.
 
 ### Fixed
-- **pi ignores a pre-version persisted catalog:** stored rows now carry a schema version, so old labels and the removed prose rows do not linger after upgrade; fallback rows are used until the next live refresh.
 - **Mistral aliases no longer collapse their tool-call ids.** The openai-compatible driver rewrites
   tool-call ids to nine alphanumerics for any model id containing a Mistral brand word, so every
   `chatcmpl-tool-*` id became the same string and the next request failed with HTTP 400 "Duplicate
