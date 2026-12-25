@@ -1,10 +1,10 @@
 /**
  * OpenCode adapter over blablador-core.
  *
- * The catalog, family/effort maps, live merge, token normalization and output cap all live in the
- * shared core so pi-blablador and this plugin cannot drift. This file re-exports that surface and
- * adds the OpenCode-specific pieces: turning a model's effort map into `variants`, and the image
- * models OpenCode exposes outside the session picker.
+ * The catalog, family/effort maps, live merge, token normalization, output cap and the image-model
+ * list all live in the shared core so pi-blablador and this plugin cannot drift. This file
+ * re-exports that surface and adds the only OpenCode-specific piece: turning a model's effort map
+ * into `variants`.
  */
 
 export {
@@ -13,6 +13,7 @@ export {
   DEFAULT_RERANK_MODEL,
   EFFORT,
   FALLBACK_MODELS,
+  IMAGE_MODELS,
   MAX_OCR_IMAGE_BYTES,
   MAX_OUTPUT,
   MIN_CATALOG,
@@ -44,16 +45,6 @@ export interface ModelVariant {
   readonly id: Level;
   readonly reasoningEffort: string;
 }
-
-/**
- * Non-chat image models OpenCode exposes through its image-model API, not the session picker.
- * shortcut: static list, because /v1/models carries no capability metadata and NOT_CHAT filters
- * these ids out of discovery; reconcile against a live images probe when an alias appears or drops.
- */
-export const IMAGE_MODELS = [
-  { id: "alias-flux2", name: "FLUX.2-dev (alias-flux2)" },
-  { id: "alias-image", name: "Qwen-Image-2.1 (alias-image)" },
-] as const;
 
 /**
  * OpenCode variants for a model. IDs are the user-facing levels; settings carry the value the

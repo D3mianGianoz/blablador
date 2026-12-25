@@ -15,6 +15,7 @@ test("dist re-exports the shared core surface", () => {
     "DEFAULT_OCR_MODEL",
     "EFFORT",
     "FALLBACK_MODELS",
+    "IMAGE_MODELS",
     "MAX_OCR_IMAGE_BYTES",
     "MAX_OUTPUT",
     "MIN_CATALOG",
@@ -32,7 +33,7 @@ test("dist re-exports the shared core surface", () => {
   }
 });
 
-test("dist exports the OpenCode-only image model catalog", () => {
+test("dist re-exports the image model catalog", () => {
   assert.deepEqual(IMAGE_MODELS.map((model) => model.id), ["alias-flux2", "alias-image"]);
 });
 

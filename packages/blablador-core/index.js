@@ -482,3 +482,51 @@ export async function ocr(image, token, signal) {
   if (typeof content !== "string") throw new Error("POST /v1/chat/completions returned an unexpected payload");
   return content;
 }
+
+// The image-generation aliases: image endpoints, not chat models. NOT_CHAT keeps them out of both
+// pickers' chat catalog; each host registers them as image models instead.
+// shortcut: static list, because /v1/models carries no capability metadata and NOT_CHAT filters
+// these ids out of discovery; reconcile against a live images probe when an alias appears or drops.
+export const IMAGE_MODELS = [
+  { id: "alias-flux2", name: "FLUX.2-dev (alias-flux2)" },
+  { id: "alias-image", name: "Qwen-Image-2.1 (alias-image)" },
+];
+export const DEFAULT_IMAGE_MODEL = "alias-flux2";
+
+// OpenAI Images shape (measured 2026-12-25): POST /v1/images/generations takes JSON {model, prompt};
+// POST /v1/images/edits takes multipart with ONE reference image in the standard `image` field (a
+// second reference 400s: "Only a single image is supported by this model"). Both answer
+// {data:[{b64_json}]}; passing an `image` reference routes the call to edits.
+export async function generateImage(prompt, token, model = DEFAULT_IMAGE_MODEL, image, signal) {
+  const headers = { authorization: `Bearer ${(token ?? "").trim()}` };
+  let url = `${BASE_URL}/images/generations`;
+  let init;
+  if (image === undefined) {
+    // response_format keeps the answer as bytes; OpenAI's default (url) hands back a hosted link.
+    init = {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ model, prompt, response_format: "b64_json" }),
+      signal,
+    };
+  } else {
+    const match = /^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i.exec(image);
+    if (!match) throw new Error("generateImage reference must be a data:image/... URL");
+    url = `${BASE_URL}/images/edits`;
+    const form = new FormData();
+    form.append("model", model);
+    form.append("prompt", prompt);
+    form.append("image", new Blob([Buffer.from(match[2], "base64")], { type: match[1] }), "image");
+    init = { method: "POST", headers, body: form, signal };
+  }
+  const response = await fetch(url, init);
+  if (!response.ok) throw new Error(`POST ${url} failed with HTTP ${response.status}`);
+  const body = await response.json();
+  const data = body?.data?.[0]?.b64_json;
+  if (typeof data !== "string" || data === "") throw new Error(`POST ${url} returned an unexpected payload`);
+  // The edits answer carries no format, so the bytes decide the label; a mislabeled block is a
+  // dropped image downstream. imageDataUrl is the one sniffer this file already has.
+  const asDataUrl = imageDataUrl(Buffer.from(data, "base64"));
+  if (asDataUrl === undefined) throw new Error(`POST ${url} returned an unexpected payload`);
+  return { data, mimeType: asDataUrl.slice("data:".length, asDataUrl.indexOf(";")) };
+}
