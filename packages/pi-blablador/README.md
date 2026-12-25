@@ -35,7 +35,8 @@ is what `--model blablador/…` and the settings resolve against, `Blablador` is
 `pi auth check --provider blablador` prints `ready` when a key is resolvable and `not_ready` when not,
 which is the fastest way to tell a missing token from a throttled one.
 
-Needs Pi 1.4.0 or newer — the only version this was tested against.
+Needs Pi 0.99.0 or newer — extension image models arrived in that release, and `peerDependencies`
+now enforces it as the floor.
 
 ## Web search
 
@@ -91,6 +92,15 @@ the text/Markdown it finds. Pass a local PNG, JPEG, WebP or GIF file path (up to
 the chat catalog: the gateway rejects OpenCode's tool payload with HTTP 400 ("auto tool choice
 requires --enable-auto-tool-choice"), so the tool is the only path.
 
+## Image generation
+
+`generate_image` generates an image from a prompt with Blablador's image models: `alias-flux2`
+(FLUX.2-dev, the default) or `alias-image` (Qwen-Image-2.1). Pass one reference image — a local
+PNG, JPEG, WebP or GIF file path or a `data:image/...` URL — to edit it instead; the gateway takes a
+single reference and answers HTTP 400 for more. The image models are not chat models: they sit
+outside the session picker and are reached through this tool (or `models.generateImages()` with
+codemode on). Extension image-model registration needs pi >= 0.99.0.
+
 ## Gateway facts from the JSC guide
 
 - A reply with empty `content` and `finish_reason: "length"` means the reasoning budget ran out, not
@@ -126,7 +136,8 @@ read `alias (deployment)`, alias first, so what you type leads the row:
 deployment name ("Kimi K3.1 Pro - strongest all-rounder: reasoning, code, images, 1M context"), an
 OpenAI-name shim for the *embedding* endpoint (`gpt-3.5-turbo`, `text-davinci-003`), or a model that
 cannot call tools (`trustllm-*`). Embeddings, rerankers, image/video/voice and the anonymizer are not
-chat models and never appear.
+chat models and never appear in the picker; the two image generators are registered as image models
+for `generate_image` instead (see Image generation).
 
 The filter is an allowlist (`alias-*` plus those ids), not a blocklist: most non-alias entries the
 API returns are noise — duplicate descriptive deployment names, 3 tool-broken `trustllm`, 3

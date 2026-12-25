@@ -17,7 +17,9 @@ import {
 	type AssistantMessage,
 	type AssistantMessageEventStream,
 	type Api,
+	type ImageApi,
 	type Model,
+	type ProviderImages,
 	type SimpleStreamOptions,
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
@@ -28,15 +30,18 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
 	BASE_URL,
+	DEFAULT_IMAGE_MODEL,
 	DEFAULT_OCR_MODEL,
 	DEFAULT_RERANK_MODEL,
 	EFFORT,
 	FALLBACK_MODELS,
+	IMAGE_MODELS,
 	MAX_OCR_IMAGE_BYTES,
 	TOKEN_ENV,
 	displayName,
 	familyOf,
 	fetchLiveModels,
+	generateImage,
 	imageDataUrl,
 	ocr,
 	outputCap,
@@ -97,6 +102,66 @@ function chatModel(model: CatalogModel): ProviderModelConfig {
 export function buildModels(catalog: readonly CatalogModel[]): ProviderModelConfig[] {
 	return catalog.map(chatModel);
 }
+
+// The image-generation aliases, as pi image models. NOT_CHAT keeps them out of the chat catalog and
+// /v1/models discovery, so they are registered here explicitly instead. The api string keys the
+// `images` implementation below; ImageApi accepts any string, so a host-local name is fine.
+const IMAGE_API = "blablador-images";
+
+function imageModelConfig(model: { id: string; name: string }): ProviderModelConfig {
+	return {
+		type: "image",
+		id: model.id,
+		name: model.name,
+		api: IMAGE_API,
+		// The gateway edits endpoint takes one reference image, so the model declares image input.
+		input: ["text", "image"],
+		output: ["image"],
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+	};
+}
+
+const imageModels: ProviderModelConfig[] = IMAGE_MODELS.map(imageModelConfig);
+
+// refreshModels returns the list that REPLACES the provider catalog, so a refresh that returned only
+// chat rows would drop the image models on every refresh. The image rows are static (core's
+// IMAGE_MODELS), so they are re-appended canonically here: restored image rows are filtered out
+// first, which keeps them present exactly once whatever the store or the live catalog holds.
+function withImageModels(list: ProviderModelConfig[]): ProviderModelConfig[] {
+	return [...list.filter((model) => model.type !== "image"), ...imageModels];
+}
+
+// The image API implementation pi calls for codemode generateImages() and ctx.modelRegistry
+// .generateImages(). The runtime resolves auth and hands the key in options.apiKey; the env var is a
+// fallback for callers that bypass it. A reference image in the input routes the call to edits.
+const blabladorImages: Partial<Record<ImageApi, ProviderImages>> = {
+	[IMAGE_API]: {
+		async generateImages(model, context, options) {
+			const texts: string[] = [];
+			let reference: { data: string; mimeType: string } | undefined;
+			for (const block of context.input) {
+				if (block.type === "text") texts.push(block.text);
+				else if (block.type === "image" && !reference) reference = { data: block.data, mimeType: block.mimeType };
+			}
+			const token = (options?.apiKey ?? process.env[TOKEN_ENV] ?? "").trim();
+			const image = await generateImage(
+				texts.join("\n").trim(),
+				token,
+				model.id,
+				reference ? `data:${reference.mimeType};base64,${reference.data}` : undefined,
+				options?.signal,
+			);
+			return {
+				api: IMAGE_API,
+				provider: "blablador",
+				model: model.id,
+				output: [{ type: "image", data: image.data, mimeType: image.mimeType }],
+				stopReason: "stop",
+				timestamp: Date.now(),
+			};
+		},
+	},
+};
 
 // The only 401 this gateway produces is a rejected PAT; name the key and the fix instead of the raw body.
 const BLABLADOR_AUTH_ERROR =
@@ -314,6 +379,76 @@ const ocrTool = defineTool({
 	},
 });
 
+// generate_image: pi has no built-in image tool and codemode is off by default, so the image models
+// are reached through this tool. Returns the image as an image content block, the same shape the
+// built-in read tool uses for images.
+const generateImageTool = defineTool({
+	name: "generate_image",
+	label: "Generate image",
+	description:
+		`Generate an image from a text prompt with Blablador's image model (default ${DEFAULT_IMAGE_MODEL}). Optionally pass one reference image — a local file path or a data:image/... URL — to edit it; the gateway accepts a single reference only. Returns the generated image.`,
+	parameters: Type.Object({
+		prompt: Type.String({ description: "What to generate, or how to edit the reference image" }),
+		image: Type.Optional(
+			Type.String({ description: "Path to a local image file, or a data:image/... URL (edits this image)" }),
+		),
+		model: Type.Optional(Type.String({ description: `Image model to use (default: ${DEFAULT_IMAGE_MODEL})` })),
+	}),
+	async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+		const token = (await ctx.modelRegistry.getApiKeyForProvider("blablador").catch(() => undefined))?.trim();
+		if (!token)
+			return { content: [{ type: "text", text: "No Blablador API token configured (set BLABLADOR_API_TOKEN)." }], details: {} };
+		// Same reference handling as ocr: a data URL passes through, a path is read and sniffed.
+		let dataUrl: string | undefined;
+		let source = "prompt";
+		if (params.image !== undefined) {
+			if (/^data:image\//i.test(params.image)) {
+				dataUrl = params.image;
+				source = "data-url";
+			} else if (params.image.startsWith("data:")) {
+				return { content: [{ type: "text", text: "Image edit failed: image must be a local image file or a data:image/... URL." }], details: {} };
+			} else {
+				const path = resolve(params.image);
+				try {
+					const info = await stat(path);
+					if (!info.isFile())
+						return { content: [{ type: "text", text: `Image edit failed: not a file: ${params.image}` }], details: {} };
+					if (info.size > MAX_OCR_IMAGE_BYTES)
+						return {
+							content: [{ type: "text", text: `Image edit failed: image is larger than ${MAX_OCR_IMAGE_BYTES / 1024 / 1024} MiB.` }],
+							details: {},
+						};
+					dataUrl = imageDataUrl(await readFile(path));
+					source = path;
+				} catch (error) {
+					return {
+						content: [{ type: "text", text: `Image edit failed: ${error instanceof Error ? error.message : String(error)}` }],
+						details: {},
+					};
+				}
+				if (!dataUrl)
+					return {
+						content: [{ type: "text", text: "Image edit failed: unsupported image format (use PNG, JPEG, WebP or GIF)." }],
+						details: {},
+					};
+			}
+		}
+		try {
+			const model = params.model ?? DEFAULT_IMAGE_MODEL;
+			const image = await generateImage(params.prompt, token, model, dataUrl, ctx.signal);
+			return {
+				content: [{ type: "image", data: image.data, mimeType: image.mimeType }],
+				details: { model, source },
+			};
+		} catch (error) {
+			return {
+				content: [{ type: "text", text: `Image generation failed: ${error instanceof Error ? error.message : String(error)}` }],
+				details: {},
+			};
+		}
+	},
+});
+
 export default function blablador(pi: ExtensionAPI): void {
 	// pi interpolates "$BLABLADOR_API_TOKEN" into the Authorization header verbatim, so a key
 	// pasted with surrounding whitespace 401s every request. The extension shares the CLI process,
@@ -322,7 +457,7 @@ export default function blablador(pi: ExtensionAPI): void {
 	if (rawEnvToken) process.env[TOKEN_ENV] = rawEnvToken.trim();
 
 	let fetchedAt = 0;
-	let models = buildModels(FALLBACK_MODELS);
+	let models = withImageModels(buildModels(FALLBACK_MODELS));
 
 	// Registered by name with the legacy ProviderConfig form, not a complete `Provider`. The guide
 	// prefers the object form for integrations that own more than static endpoint and model metadata,
@@ -337,13 +472,15 @@ export default function blablador(pi: ExtensionAPI): void {
 		apiKey: `$${TOKEN_ENV}`,
 		api: "openai-completions",
 		streamSimple: streamSimpleRewordAuth,
+		images: blabladorImages,
 		models,
 		async refreshModels(context) {
 			// Restore the last online catalog before the network decision. One-shot runs (pi -p,
 			// --list-models) resolve --model before any network refresh, so without this they see
-			// only the bundled list; the entry is our own published config list.
+			// only the bundled list; the entry is our own published config list. The image rows are
+			// re-appended canonically so a store from before image support still gains them.
 			if (context.stored?.models.length) {
-				models = context.stored.models as unknown as ProviderModelConfig[];
+				models = withImageModels(context.stored.models as unknown as ProviderModelConfig[]);
 			}
 			if (fetchedAt && Date.now() - fetchedAt < REFRESH_TTL_MS && !context.force) return models;
 			if (!context.allowNetwork || context.signal.aborted) return models;
@@ -356,7 +493,7 @@ export default function blablador(pi: ExtensionAPI): void {
 			try {
 				// Node fetch has no default timeout: bound discovery so a silent gateway cannot hang the refresh.
 				const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
-				models = buildModels(await fetchLiveModels(token, AbortSignal.any([context.signal, timeout])));
+				models = withImageModels(buildModels(await fetchLiveModels(token, AbortSignal.any([context.signal, timeout]))));
 				fetchedAt = Date.now();
 				// Persist for the next process: the legacy registration wrapper only publishes an
 				// in-memory `update`, so without `persist` a one-shot run can never see the live
@@ -377,4 +514,5 @@ export default function blablador(pi: ExtensionAPI): void {
 	pi.registerTool(countTokensTool);
 	pi.registerTool(rerankTool);
 	pi.registerTool(ocrTool);
+	pi.registerTool(generateImageTool);
 }

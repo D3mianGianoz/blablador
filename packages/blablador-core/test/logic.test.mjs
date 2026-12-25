@@ -9,11 +9,13 @@ import * as core from "../index.js";
 import {
   BASE_URL,
   DEFAULT_CONTEXT,
+  DEFAULT_IMAGE_MODEL,
   DEFAULT_OCR_MODEL,
   DEFAULT_RERANK_MODEL,
   EFFORT,
   EXTRA_CHAT,
   FALLBACK_MODELS,
+  IMAGE_MODELS,
   MAX_OCR_IMAGE_BYTES,
   MAX_OUTPUT,
   MIN_CATALOG,
@@ -25,6 +27,7 @@ import {
   displayName,
   familyOf,
   fetchLiveModels,
+  generateImage,
   imageDataUrl,
   mergeLiveModels,
   ocr,
@@ -47,6 +50,7 @@ test("the runtime exports match the declared .d.ts surface", async () => {
     "EXTRA_CHAT", "VISION", "ROOTS", "FALLBACK_MODELS", "EFFORT", "familyOf", "rateBucket", "supportsVision", "visionRecorded", "diffCatalog", "displayName",
     "outputCap", "resolveToken", "mergeLiveModels", "fetchLiveModels", "SEARCH_URL", "webSearch", "tokenize",
     "DEFAULT_RERANK_MODEL", "rerank", "DEFAULT_OCR_MODEL", "MAX_OCR_IMAGE_BYTES", "imageDataUrl", "ocr",
+    "IMAGE_MODELS", "DEFAULT_IMAGE_MODEL", "generateImage",
   ];
   for (const name of declared) {
     assert.ok(name in core, `${name} is declared in index.d.ts but missing from index.js`);
@@ -688,6 +692,95 @@ test("ocr rejects unhealthy or malformed answers", async (t) => {
 
   globalThis.fetch = async () => new Response(JSON.stringify({ choices: [] }), { status: 200 });
   await assert.rejects(ocr("data:image/png;base64,AAAA", "tok"), /unexpected payload/);
+});
+
+// A real 1x1 PNG, base64: the generated-bytes sniffer needs actual image magic, not "AAAA".
+const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+test("generateImage posts JSON to /v1/images/generations without a reference", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+
+  let seen;
+  globalThis.fetch = async (url, init) => {
+    seen = { url: String(url), init };
+    // output_format says jpeg while the bytes are a PNG: the label must follow the bytes.
+    return new Response(JSON.stringify({ data: [{ b64_json: PNG_B64 }], output_format: "jpeg" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  const result = await generateImage("a red fox in the snow", "  tok  ");
+
+  assert.equal(seen.url, `${BASE_URL}/images/generations`);
+  assert.equal(seen.init.method, "POST");
+  assert.equal(seen.init.headers.authorization, "Bearer tok");
+  assert.deepEqual(JSON.parse(seen.init.body), {
+    model: DEFAULT_IMAGE_MODEL,
+    prompt: "a red fox in the snow",
+    response_format: "b64_json",
+  });
+  assert.deepEqual(result, { data: PNG_B64, mimeType: "image/png" });
+});
+
+test("generateImage posts multipart edits with one reference", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+
+  let seen;
+  globalThis.fetch = async (url, init) => {
+    seen = { url: String(url), init };
+    return new Response(JSON.stringify({ data: [{ b64_json: PNG_B64 }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  const result = await generateImage("make it a watercolor", "tok", "alias-image", `data:image/png;base64,${PNG_B64}`);
+
+  assert.equal(seen.url, `${BASE_URL}/images/edits`);
+  assert.equal(seen.init.method, "POST");
+  assert.equal(seen.init.headers.authorization, "Bearer tok");
+  const form = seen.init.body;
+  assert.ok(form instanceof FormData);
+  assert.equal(form.get("model"), "alias-image");
+  assert.equal(form.get("prompt"), "make it a watercolor");
+  const upload = form.get("image");
+  assert.ok(upload instanceof Blob);
+  assert.equal(upload.type, "image/png");
+  assert.deepEqual(result, { data: PNG_B64, mimeType: "image/png" });
+});
+
+test("generateImage rejects bad references and unhealthy answers", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+
+  await assert.rejects(generateImage("p", "tok", undefined, "data:application/pdf;base64,AAAA"), /data:image/);
+
+  globalThis.fetch = async () => new Response("nope", { status: 400 });
+  await assert.rejects(generateImage("p", "tok"), /HTTP 400/);
+
+  globalThis.fetch = async () => new Response(JSON.stringify({}), { status: 200 });
+  await assert.rejects(generateImage("p", "tok"), /unexpected payload/);
+
+  // 200 with bytes that are not an image: the sniffer must not invent a label.
+  globalThis.fetch = async () => new Response(JSON.stringify({ data: [{ b64_json: "aGk=" }] }), { status: 200 });
+  await assert.rejects(generateImage("p", "tok"), /unexpected payload/);
+});
+
+test("the image-generation aliases are not chat models", () => {
+  // A gateway rename that drops "flux" or "image" from the alias would leak these into the picker.
+  assert.ok(NOT_CHAT.test("alias-flux2"));
+  assert.ok(NOT_CHAT.test("alias-image"));
+  assert.deepEqual(IMAGE_MODELS.map((model) => model.id), ["alias-flux2", "alias-image"]);
+  assert.equal(DEFAULT_IMAGE_MODEL, "alias-flux2");
 });
 
 // Top-level merge fields from the saved 2026-12-14 /v1/models answer; expected is the deduped

@@ -1,9 +1,10 @@
 /**
  * OpenCode adapter over blablador-core.
  *
- * The catalog, family/effort maps, live merge, token normalization and output cap all live in the
- * shared core so pi-blablador and this plugin cannot drift. This file re-exports that surface and
- * adds the only OpenCode-specific piece: turning a model's effort map into `variants`.
+ * The catalog, family/effort maps, live merge, token normalization, output cap and the image-model
+ * list all live in the shared core so pi-blablador and this plugin cannot drift. This file
+ * re-exports that surface and adds the only OpenCode-specific piece: turning a model's effort map
+ * into `variants`.
  */
 
 export {
@@ -12,6 +13,7 @@ export {
   DEFAULT_RERANK_MODEL,
   EFFORT,
   FALLBACK_MODELS,
+  IMAGE_MODELS,
   MAX_OCR_IMAGE_BYTES,
   MAX_OUTPUT,
   MIN_CATALOG,

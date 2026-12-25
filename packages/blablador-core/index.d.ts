@@ -127,3 +127,20 @@ export declare const MAX_OCR_IMAGE_BYTES: number;
 export declare function imageDataUrl(bytes: Uint8Array): string | undefined;
 /** Extract text from an image data URL with Blablador OCR; returns Markdown/text. */
 export declare function ocr(image: string, token: string, signal?: AbortSignal): Promise<string>;
+/** The image-generation aliases (FLUX.2-dev, Qwen-Image-2.1): image endpoints, not chat models. */
+export declare const IMAGE_MODELS: readonly { readonly id: string; readonly name: string }[];
+/** The gateway's default image-generation alias. */
+export declare const DEFAULT_IMAGE_MODEL: string;
+/** A generated image: base64 bytes plus their MIME type. */
+export interface GeneratedImage {
+  readonly data: string;
+  readonly mimeType: string;
+}
+/** Generate an image from a prompt, or edit one data-URL reference image. */
+export declare function generateImage(
+  prompt: string,
+  token: string,
+  model?: string,
+  image?: string,
+  signal?: AbortSignal,
+): Promise<GeneratedImage>;
