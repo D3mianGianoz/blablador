@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import blablador, { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT, buildModels, rewordAuthEvents } from "../blablador.ts";
+import blablador, { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT, STORED_CATALOG_VERSION, buildModels, rewordAuthEvents } from "../blablador.ts";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 
 test("registration normalizes a whitespace-padded env token", () => {
@@ -110,19 +110,18 @@ test("two aliases on one deployment stay distinguishable", () => {
 		{ id: "alias-a", root: "X/Y", contextWindow: 131_072 },
 		{ id: "alias-b", root: "X/Y", contextWindow: 131_072 },
 	]);
-	// The name is the root alone: pi's selector appends " (name)" only when the name adds words
-	// the id lacks (getDistinctModelName), so an id inside the name doubled it in the row.
+	// Pi's name is the cleaned model + route window; id stays the leading token.
 	assert.deepEqual(
 		twins.map((model) => model.name),
-		["X/Y", "X/Y"],
+		["X/Y (131k)", "X/Y (131k)"],
 	);
 	// Rows stay distinguishable because pi leads with the id; a live catalog cannot hold both
-	// twins at all: the merge keeps one alias per deployment.
+	// twins at all when they share the same backend route set.
 	// shortcut: the row format is hand-built, pi's exports map hides getDistinctModelName; swap
 	// in the real helper when pi exports it.
 	assert.deepEqual(
 		twins.map((model) => `${model.id} (${model.name})`),
-		["alias-a (X/Y)", "alias-b (X/Y)"],
+		["alias-a (X/Y (131k))", "alias-b (X/Y (131k))"],
 	);
 });
 
@@ -202,11 +201,24 @@ function withGateway(rows, token, body) {
 test("restores the persisted catalog before any network call", async () => {
 	const provider = registeredProvider();
 	const stored = buildModels([{ id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 }]);
-	const got = await provider.refreshModels(refreshContext({ stored: { models: stored } }));
+	const got = await provider.refreshModels(
+		refreshContext({ stored: { catalogVersion: STORED_CATALOG_VERSION, models: stored } }),
+	);
 	assert.deepEqual(
 		got.map((model) => model.id),
 		["alias-mistral-large"],
 		"a stored catalog must replace the bundled one even offline",
+	);
+});
+
+test("ignores a pre-version persisted catalog", async () => {
+	const provider = registeredProvider();
+	const stored = buildModels([{ id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 }]);
+	const got = await provider.refreshModels(refreshContext({ stored: { models: stored } }));
+	assert.deepEqual(
+		got.map((model) => model.id),
+		buildModels(FALLBACK_MODELS).map((model) => model.id),
+		"an old unversioned store must not leak stale labels or rows",
 	);
 });
 
@@ -226,6 +238,7 @@ test("publishes the live catalog for the next process", async () => {
 		);
 		assert.ok(got.some((model) => model.id === "alias-new"), "the fetched list replaces the bundled one");
 		assert.equal(published.length, 1, "one live fetch publishes once");
+		assert.equal(published[0].persist.catalogVersion, STORED_CATALOG_VERSION);
 		assert.deepEqual(
 			published[0].persist.models.map((model) => model.id),
 			got.map((model) => model.id),
@@ -240,7 +253,7 @@ test("keeps the persisted catalog when the live answer is a glitch", async () =>
 		const published = [];
 		const got = await provider.refreshModels(
 			refreshContext({
-				stored: { models: stored },
+				stored: { catalogVersion: STORED_CATALOG_VERSION, models: stored },
 				allowNetwork: true,
 				force: true,
 				publish: async (publication) => {

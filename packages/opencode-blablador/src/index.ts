@@ -86,7 +86,10 @@ export const REFRESH_TTL_MS = 10 * 60 * 1000;
 /** Order-insensitive identity of a catalog: what a republish would actually change. */
 function catalogSignature(models: readonly CatalogModel[]): string {
   return models
-    .map((model) => `${model.id}|${model.root ?? ""}|${model.contextWindow}`)
+    .map((model) => {
+      const routes = (model.routes ?? []).map((route) => `${route.root ?? ""}:${route.contextWindow}`).join(",");
+      return `${model.id}|${model.root ?? ""}|${model.contextWindow}|${routes}`;
+    })
     .sort()
     .join("\n");
 }
@@ -104,8 +107,8 @@ function modelInfo(
       modelID: Model.ID.make(neutralId),
       body: { model: model.id },
     } : {}),
-    // Root first: the aliases of one deployment (alias-large, alias-qwen3.8-flash-next) sort together.
-    name: displayName(model, true),
+    // Cleaned model + distinct route windows; rows are sorted by model name.
+    name: displayName(model),
     capabilities: {
       ...base.capabilities,
       input: supportsVision(model) ? ["text", "image"] : ["text"],

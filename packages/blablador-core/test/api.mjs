@@ -7,9 +7,10 @@
 // Skips cleanly when the token is absent so CI without a secret stays green.
 //
 //   npm run test:live
-import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, EXTRA_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank, diffCatalog, FALLBACK_MODELS, visionRecorded, webSearch } from "../index.js";
+import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, EXTRA_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank, diffCatalog, FALLBACK_MODELS, visionRecorded, webSearch, displayName } from "../index.js";
 
 const token = (process.env[TOKEN_ENV] ?? "").trim();
+const PICKER_TITLE_BUDGET = 42;
 
 let failed = 0;
 function check(name, ok, detail = "") {
@@ -50,6 +51,13 @@ if (models) {
   const windows = models.filter((m) => m.contextWindow > 0);
   check("every model reports a window", windows.length === models.length, `ok=${windows.length}/${models.length}`);
 
+  const longLabels = models.filter((m) => displayName(m).length > PICKER_TITLE_BUDGET);
+  check(
+    `picker labels fit the ${PICKER_TITLE_BUDGET}-column title budget`,
+    longLabels.length === 0,
+    `over=${longLabels.map((m) => `${m.id}:${displayName(m).length}`).join(",")}`,
+  );
+
   // A window at or under the output cap means outputCap() had to shrink that model's limit. Flag it
   // (not a failure): the bundled measured windows are trusted over the live report only when the
   // live one is missing, so a smaller live window is real and the adapter follows it.
@@ -66,6 +74,26 @@ if (models) {
   if (drift.familyGaps.length) notes.push(`no family match: ${drift.familyGaps.join(", ")}`);
   if (drift.added.length) notes.push(`${drift.added.length} live id(s) not in the seed: ${drift.added.join(", ")}`);
   if (notes.length) console.log(`NOTE  catalog drift: ${notes.join("; ")}`);
+
+  const disagreeing = models.filter(
+    (model) =>
+      model.topLevelContextWindow !== undefined ||
+      (Array.isArray(model.routes) &&
+        !model.routes.some(
+          (route) => route.root === model.root && route.contextWindow === model.contextWindow,
+        )),
+  );
+  if (disagreeing.length) {
+    console.log(
+      `NOTE  route profile disagrees with top-level root/window: ${disagreeing
+        .map((model) => {
+          const routes = (model.routes ?? []).map((route) => `${route.root ?? "?"} @ ${route.contextWindow}`).join(", ");
+          const top = model.topLevelContextWindow !== undefined ? `top ${model.root ?? "?"} @ ${model.topLevelContextWindow} / ` : "";
+          return `${model.id} (${top}${routes || model.contextWindow})`;
+        })
+        .join(", ")}`,
+    );
+  }
 
   // A live chat deployment with no recorded vision decision needs a red-PNG probe; absence is
   // "untested", not "text-only".

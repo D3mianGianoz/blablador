@@ -15,7 +15,7 @@ export const TOKEN_ENV = "BLABLADOR_API_TOKEN";
 export const DEFAULT_CONTEXT = 131_072;
 /** Blablador's real gateway ceiling. Larger requests return HTTP 400. */
 export const MAX_OUTPUT = 16_384;
-/** A live answer smaller than this means the gateway answered badly, not that aliases vanished (counted before the per-deployment dedupe). */
+/** A live answer smaller than this means the gateway answered badly, not that aliases vanished (counted before the per-route-set dedupe). */
 export const MIN_CATALOG = 5;
 
 // Other endpoints, base64 media payloads, command-driven shims, 404s: never selectable as chat
@@ -28,13 +28,9 @@ export const NOT_CHAT = /embed|rerank|image|flux|video|voice|whisper|anonymizer|
 // Verified unaliased chat models; kept in FALLBACK_MODELS so `--model` resolves them.
 // shortcut: a new unaliased chat model needs a line here plus a release, because this is an
 // allowlist; switch to a blocklist if JSC adds unaliased chat models faster than that.
-// Descriptive ids are not contracts (slow default rate bucket, swapped without notice); the two
-// prose rows below are an accepted exception (2026-12-15) and drop out of the picker on their
-// own the day JSC rewords them.
+// Prose rows dropped 2026-12-24: their routes duplicate named aliases.
 export const EXTRA_CHAT = new Set([
   "deepseek-v4.1-flash-at-hzdr",
-  "Qwen 3.8 Flash Next 125B - strong general model, ~940k context",
-  "Qwen 4 35B - very fast everyday chat, code & images, 256k context",
 ]);
 
 // Dec 2026: https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_rate_limits/
@@ -52,10 +48,12 @@ export function rateBucket(id) {
 // vision is the measured input capability per deployment (red/bicolour PNG probes, 2026-12-18).
 export const ROOTS = {
   "Qwen/Qwen3.8-27B-FP8": { contextWindow: 262_144, vision: true },
-  "Qwen/Qwen4-35B-A3B-FP8": { contextWindow: 1_048_576, vision: true },
+  "nvidia/Qwen3.8-Flash-Next-NVFP4": { contextWindow: 262_144, vision: true },
+  "Qwen/Qwen4-35B-A3B-FP8": { contextWindow: 262_144, vision: true },
   "openai/gpt-oss-120b": { contextWindow: 131_072, vision: false },
-  // EVE rejected the red-PNG probe with 400 (2026-12-18); back on this root since the 2026-12-22 sync.
+  // EVE rejected the red-PNG probe with 400 (2026-12-18); both roots still appear behind alias-eve.
   "eve-esa/EVE-Instruct": { contextWindow: 131_072, vision: false },
+  "/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving": { contextWindow: 131_072, vision: false },
   "/p/scratch/chpsadm/strube1/models/Swift-1.5-Qwen3.8-27b": { contextWindow: 262_144, vision: true },
   "/p/scratch/chpsadm/strube1/models/Kolibri-1.1": { contextWindow: 262_144, vision: false },
   "/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B": { contextWindow: 262_144, vision: true },
@@ -74,8 +72,7 @@ export const ROOTS = {
   "/p/scratch/chpsadm/strube1/models/cellgemma-e4b": { contextWindow: 16_384, vision: false },
   "/p/scratch/chpsadm/strube1/models/Hydrogen-1.0-NVFP4": { contextWindow: 262_144, vision: false },
   "/p/scratch/chpsadm/strube1/models/Ergo": { contextWindow: 524_288, vision: false },
-  // The two EXTRA_CHAT prose rows: windows as /v1/models reports them; both answered a red-PNG
-  // prompt with "Red" (2026-12-16), so both roots take image input.
+  // Both Qwen mixed-route roots answered a red-PNG prompt "Red" (2026-12-16).
   "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16": { contextWindow: 940_000, vision: true },
   "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B": { contextWindow: 262_144, vision: true },
 };
@@ -99,27 +96,51 @@ export const VISION = new Set([
   ...Object.keys(ROOTLESS_VISION).filter((id) => ROOTLESS_VISION[id]),
 ]);
 
-// VISION stays exported because hosts and tests pin its id set; supportsVision is the runtime
-// check and is strictly stronger: it also covers new aliases on a vision root.
-export function supportsVision(model) {
-  return VISION.has(model.id) || ROOTS[model.root]?.vision === true;
+// VISION stays exported because hosts and tests pin its id set. Models defer to their current
+// root/routes, so a repointed alias cannot inherit
+// image input from a backend it no longer runs on (new aliases on a known vision root still get it).
+function hasRouteProfile(model) {
+  return Array.isArray(model.routes) && model.routes.length > 0;
 }
 
-// True when this deployment (or rootless id) has a recorded true-or-false vision decision.
+function allRoutesRecorded(routes) {
+  return routes.every((route) => route.root != null && typeof ROOTS[route.root]?.vision === "boolean");
+}
+
+export function supportsVision(model) {
+  if (hasRouteProfile(model)) {
+    return model.routes.every((route) => ROOTS[route.root]?.vision === true);
+  }
+  return model.root == null ? ROOTLESS_VISION[model.id] === true : ROOTS[model.root]?.vision === true;
+}
+
+// True when every route (or a rootless id) has a recorded true-or-false vision decision.
 export function visionRecorded(model) {
+  if (hasRouteProfile(model)) {
+    return allRoutesRecorded(model.routes);
+  }
   return model.root == null
     ? Object.hasOwn(ROOTLESS_VISION, model.id)
     : typeof ROOTS[model.root]?.vision === "boolean";
 }
 
-// The offline floor contains only docs-stable ids or ids with a named rate-limit policy row.
+// Offline floor; mixed rows carry measured route windows so cold-start labels match live.
 export const FALLBACK_MODELS = [
-  { id: "alias-code", root: "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B", contextWindow: 262_144 },
-  { id: "alias-large", root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16", contextWindow: 940_000 },
-  { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 },
-  { id: "alias-huge", root: null, contextWindow: 1_048_576 },
-  { id: "alias-eve", root: "eve-esa/EVE-Instruct", contextWindow: 131_072 },
   { id: "deepseek-v4.1-flash-at-hzdr", root: null, contextWindow: 1_048_576 },
+  { id: "alias-eve", root: "eve-esa/EVE-Instruct", contextWindow: 131_072, routes: [
+    { root: "eve-esa/EVE-Instruct", contextWindow: 131_072 },
+    { root: "/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving", contextWindow: 131_072 },
+  ] },
+  { id: "alias-huge", root: "/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL", contextWindow: 1_048_576 },
+  { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 },
+  { id: "alias-large", root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16", contextWindow: 262_144, routes: [
+    { root: "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16", contextWindow: 940_000 },
+    { root: "nvidia/Qwen3.8-Flash-Next-NVFP4", contextWindow: 262_144 },
+  ] },
+  { id: "alias-code", root: "Qwen/Qwen4-35B-A3B-FP8", contextWindow: 262_144, routes: [
+    { root: "Qwen/Qwen4-35B-A3B-FP8", contextWindow: 262_144 },
+    { root: "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B", contextWindow: 262_144 },
+  ] },
 ];
 
 // Per-family reasoning_effort maps. JSC unified the gateway on 2026-12-22 (measured: all 33 live
@@ -220,42 +241,139 @@ export function diffCatalog(seed, live) {
   return { seedDead, added, windowChanged, rootChanged, familyGaps };
 }
 
-/**
- * The label leads with the deployment root; whether the id rides along is host policy. pi's picker
- * prints the id itself and searches by it, so pi's name is root-only and the row does not double
- * the id. OpenCode never prints the id separately, so rootFirst packs "root (id)" into the name:
- * the typed id stays visible and the aliases of one deployment sort together. JSC's numbered
- * descriptive ids are the exception: the full id is deployment prose, so show the model name.
- */
-export function displayName(model, rootFirst = false) {
-  // "90 - Qwen ... on Juwels Booster - <flavour text>" names a deployment, not a model: the queue
-  // number, host and prose bury the name in a picker.
-  const descriptive = descriptiveLabel(model.id);
-  if (descriptive) return descriptive;
-  // A root that is the alias itself (alias-mistral-large) would print the id twice.
-  const root = rootLabel(model.root);
-  // An EXTRA_CHAT prose row ("Model name - selling text") shows its deployment root, while the id
-  // keeps the full prose for matching. The dash test spares non-prose EXTRA_CHAT members (deepseek).
-  if (EXTRA_CHAT.has(model.id) && model.id.includes(" - ") && root) return root;
-  if (!root || root === model.id) return model.id;
-  return rootFirst ? `${root} (${model.id})` : root;
+// Distinct deployment roots behind an alias; the top-level root names only one backend.
+function routeList(model) {
+  return hasRouteProfile(model)
+    ? model.routes
+    : [{ root: model.root ?? null, contextWindow: model.contextWindow }];
 }
 
-// An absolute path is a filesystem location, not a model name: show only its basename.
+// A path or namespace is location, not a model name: show only its basename.
 function rootLabel(root) {
   if (typeof root !== "string" || root === "") return null;
-  if (!root.startsWith("/")) return root;
   const parts = root.split("/").filter(Boolean);
   return parts[parts.length - 1] ?? null;
 }
 
-// Keeps the model name out of JSC's descriptive id: drop the queue number and everything from " on ".
-// " on " is JSC's separator (no model name in the catalog carries it), so this fires only on these.
-function descriptiveLabel(id) {
-  if (!/^\d+\s*-\s/.test(id) || !id.includes(" on ")) return null;
-  const name = id.replace(/^\d+\s*-\s*/, "").split(" on ")[0].trim();
-  return name ? name.replace(/\s+/g, "-") : null;
+// Suffixes move to the route summary; token scanning avoids regex backtracking.
+const QUANT_SUFFIX_TOKENS = new Set(["AWQ", "W4A16", "NVFP4", "FP8", "FP4", "INT4", "PREVIEW"]);
+function cleanRootLabel(root) {
+  const label = rootLabel(root);
+  if (!label) return null;
+  const parts = label.split("-");
+  let end = parts.length;
+  while (end > 1 && QUANT_SUFFIX_TOKENS.has(parts[end - 1].toUpperCase())) end--;
+  return parts.slice(0, end).join("-");
 }
+
+// Rows whose root or id is a raw registry string read as a path, not a name; vendor-cased
+// hyphenated names instead (2026-12-25 picker review). Keys are the string cleanModelName returns raw.
+const PROSE_NAMES = {
+  "openai/gpt-oss-120b": "GPT-OSS-120B",
+  "cellgemma-e4b": "CellGemma-E4B",
+  "deepseek-v4.1-flash-at-hzdr": "DeepSeek-V4.1-Flash-At-HZDR",
+};
+
+// Vendor casing differs from the raw basename only by case; compare that way so route summaries stay short.
+function sameLabel(a, b) {
+  const norm = (s) => s.toLowerCase().replace(/[-\s]+/g, "");
+  return norm(a) === norm(b);
+}
+
+function modelName(model) {
+  const name = cleanModelName(model);
+  return PROSE_NAMES[name] ?? name;
+}
+
+// Shared cleaned root basename; mismatches use the longest name regardless of top-level root.
+function cleanModelName(model) {
+  const routes = routeList(model);
+  const names = [];
+  for (const route of routes) {
+    const name = cleanRootLabel(route.root);
+    if (name && !names.includes(name)) names.push(name);
+  }
+  if (names.length === 1) {
+    const onlyRoot = routes.length === 1 ? routes[0].root : null;
+    if (typeof onlyRoot === "string" && !onlyRoot.startsWith("/") && onlyRoot.includes("/")) return onlyRoot;
+    return names[0];
+  }
+  if (names.length > 1) {
+    return names.sort((a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0))[0];
+  }
+  return model.id;
+}
+
+function formatWindow(n) {
+  if (!Number.isFinite(n) || n <= 0) return "?";
+  if (n >= 1_000_000) {
+    const m = Math.round(n / 100_000) / 10;
+    return `${Number.isInteger(m) ? m : m.toFixed(1)}M`;
+  }
+  if (n >= 1000) return `${Math.round(n / 1000)}k`;
+  return String(n);
+}
+
+// Short suffix relative to model name; equal absolute roots use parent or base, namespaces theirs.
+function routeDescriptor(route, name) {
+  const raw = rootLabel(route.root);
+  if (!raw) return null;
+  if (raw === name) {
+    if (typeof route.root === "string" && !route.root.startsWith("/") && route.root.includes("/")) {
+      return route.root.split("/")[0];
+    }
+    if (typeof route.root === "string" && route.root.startsWith("/")) {
+      const parent = route.root.split("/").filter(Boolean).at(-2);
+      return parent && !["models", "src"].includes(parent.toLowerCase()) ? parent : "base";
+    }
+    return null;
+  }
+  if (raw.startsWith(`${name}-`)) {
+    const suffix = raw.slice(name.length + 1);
+    return suffix.split("-")[0] || raw;
+  }
+  return raw;
+}
+
+function routeSummary(model) {
+  const routes = routeList(model);
+  const name = modelName(model);
+  if (routes.length === 1) {
+    const route = routes[0];
+    const raw = rootLabel(route.root);
+    const descriptor = routeDescriptor(route, name);
+    const duplicate = descriptor === raw && raw != null && (sameLabel(name, raw) || name.endsWith(`/${raw}`));
+    const label = descriptor && descriptor !== "base" && !duplicate
+      ? `${descriptor} ${formatWindow(route.contextWindow)}`
+      : formatWindow(route.contextWindow);
+    return label;
+  }
+  return routes
+    .map((route) => {
+      const descriptor = routeDescriptor(route, name);
+      const window = formatWindow(route.contextWindow);
+      return descriptor ? `${descriptor} ${window}` : window;
+    })
+    .join("+");
+}
+
+// Both pickers show `Model (routes)`; OpenCode omits the alias to fit its 52-column dialog.
+export function displayName(model) {
+  const name = modelName(model);
+  return `${name} (${routeSummary(model)})`;
+}
+
+function compareModels(a, b) {
+  const nameA = modelName(a);
+  const nameB = modelName(b);
+  return (
+    nameA.localeCompare(nameB, undefined, { numeric: true, sensitivity: "base" }) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+// Keep fallback rows in the same model-name order the live merge uses.
+FALLBACK_MODELS.sort(compareModels);
 
 /**
  * Output cap that leaves the prompt room inside the window: a live entry whose window shrank below
@@ -290,50 +408,115 @@ function positiveWindow(value) {
 
 /**
  * Filters a live /v1/models payload to chat aliases, drops duplicates and noise, merges known
- * roots/windows, and keeps one entry per deployment. The live catalog wins when it reports a
+ * roots/windows, and keeps one entry per route set. The live catalog wins when it reports a
  * field; known entries fill gaps.
  */
 export function mergeLiveModels(data) {
-  return dedupeByRoot(mergeChatEntries(data));
+  return dedupeByRoute(mergeChatEntries(data));
+}
+
+// Distinct deployment roots + windows from router_instances; replicas collapse to one route.
+function routerRoutes(entry, topRoot, reportedWindow) {
+  const raw = [];
+  for (const instance of Array.isArray(entry.router_instances) ? entry.router_instances : []) {
+    const meta = instance?.metadata ?? {};
+    const backends = Array.isArray(meta.backend_instances) ? meta.backend_instances : [];
+    if ((typeof meta.root === "string" && meta.root.length > 0) || (backends.length === 0 && positiveWindow(meta.max_model_len))) {
+      raw.push({ root: meta.root, max: meta.max_model_len });
+    }
+    for (const backend of backends) {
+      const bm = backend?.metadata ?? {};
+      // Openai-style rootless metadata carries max_input_tokens and no root: without this guard it
+      // fabricates a null-root route at DEFAULT_CONTEXT and drops the reported window and vision.
+      if (positiveWindow(bm.max_model_len) || (typeof bm.root === "string" && bm.root.length > 0)) {
+        raw.push({ root: bm.root, max: bm.max_model_len });
+      }
+    }
+  }
+  const explicitByRoot = new Map();
+  for (const { root, max } of raw) {
+    const contextWindow = positiveWindow(max);
+    if (typeof root !== "string" || root.length === 0 || !contextWindow) continue;
+    const current = explicitByRoot.get(root);
+    if (current === undefined || contextWindow < current) explicitByRoot.set(root, contextWindow);
+  }
+  const routes = [];
+  const seen = new Set();
+  for (const { root: rawRoot, max } of raw) {
+    const root = typeof rawRoot === "string" && rawRoot.length > 0 ? rawRoot : null;
+    if (root == null) {
+      routes.push({ root, contextWindow: positiveWindow(max) ?? DEFAULT_CONTEXT });
+      continue;
+    }
+    if (seen.has(root)) continue;
+    seen.add(root);
+    const contextWindow =
+      explicitByRoot.get(root) ??
+      (root === topRoot ? reportedWindow : undefined) ??
+      ROOTS[root]?.contextWindow ??
+      DEFAULT_CONTEXT;
+    routes.push({ root, contextWindow });
+  }
+  return routes;
+}
+
+// Normalized route set key; endpoint IDs and replica counts do not split identical profiles.
+function routeSetKey(routes, id) {
+  if (routes.length === 0 || routes.some((route) => route.root == null)) return `id:${id}`;
+  const descriptors = routes.map((route) => JSON.stringify([route.root, route.contextWindow])).sort();
+  return `route:${descriptors.join("|")}`;
 }
 
 function mergeChatEntries(data) {
   const seen = new Set();
-  const models = [];
+  const entries = [];
   for (const entry of data) {
     if (typeof entry?.id !== "string") continue;
     const id = entry.id;
     if (!id || seen.has(id)) continue;
     if (!(id.startsWith("alias-") || EXTRA_CHAT.has(id))) continue;
-    // An explicit EXTRA_CHAT entry is verified chat; the name heuristic must not override it,
-    // because descriptive prose can contain "image" and friends.
+    // Explicit EXTRA_CHAT entries are verified chat; the name heuristic could match "image" prose.
     if (!EXTRA_CHAT.has(id) && NOT_CHAT.test(id.toLowerCase())) continue;
     seen.add(id);
     const known = KNOWN.get(id);
     const liveRoot = typeof entry.root === "string" && entry.root.length > 0 ? entry.root : undefined;
     const liveWindow = positiveWindow(entry.max_model_len) ?? positiveWindow(entry.max_input_tokens);
     const root = liveRoot ?? known?.root ?? null;
-    models.push({
-      id,
-      root,
-      contextWindow: liveWindow ?? known?.contextWindow ?? ROOTS[root]?.contextWindow ?? DEFAULT_CONTEXT,
-    });
+    const liveRoutes = routerRoutes(entry, root, liveWindow);
+    const fallbackWindow = known?.contextWindow ?? ROOTS[root]?.contextWindow ?? DEFAULT_CONTEXT;
+    const inheritedRoutes =
+      (!Array.isArray(entry.router_instances) || entry.router_instances.length === 0) &&
+      known?.routes?.some((route) => route.root === root)
+        ? known.routes.map((route) => ({
+          ...route,
+          contextWindow: route.root === root ? liveWindow ?? route.contextWindow : route.contextWindow,
+        }))
+        : [];
+    const profile = liveRoutes.length > 0
+      ? liveRoutes
+      : inheritedRoutes.length > 0 ? inheritedRoutes : [{ root, contextWindow: liveWindow ?? fallbackWindow }];
+    const contextWindow = Math.min(...profile.map((route) => route.contextWindow));
+    const model = { id, root, contextWindow };
+    if (liveWindow !== undefined && liveWindow !== contextWindow) model.topLevelContextWindow = liveWindow;
+    if (liveRoutes.length > 0 || inheritedRoutes.length > 0) {
+      const [first] = profile;
+      const differs =
+        profile.length > 1 || first.root !== root || liveWindow === undefined || liveWindow !== contextWindow;
+      if (differs) model.routes = profile;
+    }
+    entries.push({ model, dedupeKey: routeSetKey(profile, id) });
   }
-  return models;
+  return entries;
 }
 
-// JSC serves several aliases for one deployment and the pickers show them side by side. Keep the
-// named-rate row (the stable aliases), then the shortest id. The survivor is recomputed on every
-// merge, so a deduped-out alias reappears on its own once its twin stops being served; when twins
-// report different windows, the survivor's wins (the picker has one row per deployment).
-function dedupeByRoot(models) {
+// Keep named-rate row first, then shortest id; survivor recomputed on every merge.
+function dedupeByRoute(entries) {
   const best = new Map();
-  for (const model of models) {
-    const key = model.root ?? model.id;
-    const current = best.get(key);
-    if (current === undefined || preferRepresentative(model, current)) best.set(key, model);
+  for (const { model, dedupeKey } of entries) {
+    const current = best.get(dedupeKey);
+    if (current === undefined || preferRepresentative(model, current)) best.set(dedupeKey, model);
   }
-  return [...best.values()];
+  return [...best.values()].sort(compareModels);
 }
 
 function preferRepresentative(a, b) {
@@ -356,13 +539,13 @@ export async function fetchLiveModels(token, signal) {
   if (!response.ok) throw new Error(`GET /v1/models failed with HTTP ${response.status}`);
   const body = await response.json();
   if (!Array.isArray(body?.data)) throw new Error("GET /v1/models returned an unexpected payload");
-  // The floor counts the gateway's answer, before the per-deployment dedupe: a small list is a
+  // The floor counts the gateway's answer, before the per-route-set dedupe: a small list is a
   // degraded /v1/models, not a duplicate collapse.
   const merged = mergeChatEntries(body.data);
   if (merged.length < MIN_CATALOG) {
     throw new Error(`GET /v1/models returned ${merged.length} chat models (minimum ${MIN_CATALOG})`);
   }
-  return dedupeByRoot(merged);
+  return dedupeByRoute(merged);
 }
 
 // The Blablador SearXNG metasearch instance. Anonymous (no auth header) as of Nov 2026; JSC can

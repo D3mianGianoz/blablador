@@ -6,7 +6,7 @@ import test from "node:test";
 import { ai, Message } from "@opencode/ai";
 import { OpenAICompatible } from "@opencode/ai/providers/openai-compatible";
 import plugin, { MISTRAL_HISTORY_REWRITE, REFRESH_TTL_MS } from "../dist/index.js";
-import { BASE_URL, FALLBACK_MODELS, MAX_OUTPUT, MIN_CATALOG } from "../dist/catalog.js";
+import { BASE_URL, FALLBACK_MODELS, MAX_OUTPUT, MIN_CATALOG, displayName } from "../dist/catalog.js";
 
 const TOKEN_ENV = "BLABLADOR_API_TOKEN";
 
@@ -231,7 +231,7 @@ test("registers the integration, provider, models, and hooks", async (t) => {
   assert.equal(huge.limit.context, 1_048_576);
   assert.equal(huge.limit.output, MAX_OUTPUT);
 
-  assert.equal(record.models.get("alias-fast").name, "openai/gpt-oss-120b (alias-fast)");
+  assert.equal(record.models.get("alias-fast").name, "GPT-OSS-120B (131k)");
   assert.deepEqual([...record.models.get("alias-code").capabilities.input], ["text", "image"]);
   assert.deepEqual([...record.models.get("alias-fast").capabilities.input], ["text"]);
   assert.equal(record.models.get("alias-eve").variants.length, 7, "EVE takes every word since the repoint");
@@ -454,7 +454,7 @@ test("uses the live catalog when discovery succeeds", async (t) => {
   assert.equal(record.models.get("alias-huge").limit.context, 1_048_576);
   assert.equal(
     record.models.get("alias-eve").name,
-    "eve-esa/EVE-Instruct (alias-eve)",
+    displayName(FALLBACK_MODELS.find((model) => model.id === "alias-eve")),
   );
 });
 
@@ -542,7 +542,7 @@ test("the ten-minute tick republishes only when an alias moved", async (t) => {
   assert.equal(h.reloads(), 1);
   assert.equal(
     h.providers.get("blablador").models.get("alias-mistral-large").name,
-    "mistralai/Mistral-4-Large (alias-mistral-large)",
+    "mistralai/Mistral-4-Large (131k)",
   );
 
   // An unchanged answer must not churn the provider every ten minutes.
@@ -557,6 +557,51 @@ test("the ten-minute tick republishes only when an alias moved", async (t) => {
   t.mock.timers.tick(REFRESH_TTL_MS);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(fetches, afterCleanup);
+});
+
+test("the ten-minute tick republishes when only a model's routes change", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const h = harness({ token: "live-token" });
+  const originalFetch = globalThis.fetch;
+  // Five stable fillers clear the glitch floor; only alias-routeonly's route set (and so its picker
+  // label) moves between phases, with id, root and window held constant.
+  const fillers = [
+    { id: "alias-code" },
+    { id: "alias-fast" },
+    { id: "alias-huge" },
+    { id: "alias-fish" },
+    { id: "alias-goat" },
+  ];
+  const routeOnly = (instances) => ({
+    id: "alias-routeonly",
+    root: "org/Model",
+    max_model_len: 262_144,
+    router_instances: instances,
+  });
+  let data = [
+    ...fillers,
+    routeOnly([{ metadata: { root: "org/Model", max_model_len: 262_144 } }]),
+  ];
+  globalThis.fetch = async () => new Response(JSON.stringify({ data }), { status: 200 });
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    h.restore();
+  });
+
+  const cleanup = await plugin.setup(h.ctx);
+  assert.equal(h.reloads(), 0, "startup publishes through the transform, not a reload");
+
+  // A second backend joins the route: id/root/window unchanged, routes not, so the label changes.
+  data = [
+    ...fillers,
+    routeOnly([
+      { metadata: { root: "org/Model", max_model_len: 262_144 } },
+      { metadata: { root: "org/Second", max_model_len: 262_144 } },
+    ]),
+  ];
+  t.mock.timers.tick(REFRESH_TTL_MS);
+  await until(() => h.reloads() === 1, "the tick republished the route-only change");
+  await cleanup();
 });
 
 test("trims the Authorization header on inference requests", async (t) => {

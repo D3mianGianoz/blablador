@@ -107,8 +107,8 @@ These are facts about the gateway, not about the packages:
   EVE-Instruct/serving) and alias-qwen3.8-flash-next-940k take every word; the `20 - EVE` endpoint
   that rejected every word left the catalog with the unnumbered names (`/20 - eve/` → `none` stays
   as a guard). `EFFORT` maps each accepted word to itself and nulls the rest; only `generic`
-  guesses. The two EXTRA_CHAT prose rows (2026-12-16) also take every word, so `FAMILY` maps them
-  to `permissive` before the qwen lines (the Qwen4 row's root path would otherwise match
+  guesses. The two retired EXTRA_CHAT prose rows (2026-12-16) also take every word, so `FAMILY`
+  maps them to `permissive` before the qwen lines (the Qwen4 row's root path would otherwise match
   `/qwen4/`).
 - 2026-12-22 effort unification (measured, JSC announced the same day): every live chat alias
   answers 200 for all seven `reasoning_effort` words — 33 aliases × 7 words, 231/231, including the
@@ -123,16 +123,20 @@ These are facts about the gateway, not about the packages:
   `eve-esa/EVE-Instruct` to `/p/scratch/chpsadm/strube1/models/EVE-Instruct/serving`;
   alias-mistral-large, alias-qwen38-27b and alias-qwen38-quick are gone; alias-mistral5-flash
   (root `NemoChonk-Flash-422B-A24B-Preview`) and alias-qwen3.8-flash-next-940k are new.
-- 2026-12-22 catalog sync (measured against /v1/models that day): alias-large repointed to the AWQ
-  940k Flash-Next root (the NVFP4 root no longer serves anything; ROOTS row dropped, and the
-  VISION_ROOT_IDS entries for alias-large/alias-qwen3.8-flash-next moved with it); alias-eve is
-  back on eve-esa/EVE-Instruct (the 12-18 serving root no longer serves; ROOTS row dropped). The
-  unaliased ids are still served (deepseek-v4.1-flash-at-hzdr and the prose rows), so the
-  "alias-only" note in draft PR #76 did not hold as of today; that PR closes with a pointer here.
+- 2026-12-22 catalog sync, corrected by the 2026-12-24 router metadata: `/v1/models` carries
+  `router_instances`, and the top-level `root`/`max_model_len` names only one backend.
+  `alias-large` and `alias-qwen3.8-flash-next` route over AWQ 940k plus NVFP4 262k (the NVFP4 root
+  still serves); `alias-eve` routes over `eve-esa/EVE-Instruct` plus the serving root; `alias-code`
+  routes over Qwen4 FP8 and base roots at 262k; `alias-qwen3.8-flash-next-940k` pins AWQ alone;
+  `alias-huge` resolves to `MiMo-V2.6-Pro-RL` at 1M.
+  Mixed routes advertise the minimum window (262k for Qwen3.8/Qwen4). The router upstream has no
+  context-window-aware selection, and live traffic mostly hits the idle NVFP4 pods. The unaliased
+  `deepseek-v4.1-flash-at-hzdr` id is still served; the two prose rows were dropped from
+  `EXTRA_CHAT` on 2026-12-24 because their routes duplicate named aliases.
 - Vision probe: a 64x64 solid red PNG plus "dominant colour of this image?" works as a check, but
   give the reasoning budget room: `max_tokens: 16` came back empty because reasoning ate it all,
-  which looks exactly like a dropped image. Both EXTRA_CHAT prose roots answered "Red" with
-  `multimodal_tokens: {image: 64}` (2026-12-16), so both are `vision: true` in `ROOTS`.
+  which looks exactly like a dropped image. Both retired EXTRA_CHAT prose roots answered "Red"
+  with `multimodal_tokens: {image: 64}` (2026-12-16), so both are `vision: true` in `ROOTS`.
 - Vision probe 2026-12-18 (all live chat roots; `max_tokens: 2048`; red PNG plus a left-red/right-blue
   two-colour PNG): confirmed vision true for Qwen3.8-27B-FP8, Qwen3.8-Flash-Next (NVFP4 and AWQ),
   Qwen4-35B-A3B-FP8 (red probe took ~96s), MedGemma, Kimi-K3.1-Pro, GLM-5.3-Flash, Muse-Spark,
@@ -165,9 +169,9 @@ These are facts about the gateway, not about the packages:
   `--list-models` resolve `--model` before `refreshModels` runs (`main.js` creates the runtime with
   `allowModelNetwork: false`; only the interactive TUI refreshes from the network). An alias not in
   `FALLBACK_MODELS` is "not found", and pi fabricates a model by copying `providerModels[0]`
-  (alias-code, qwen), including its effort map whose `off` is `"none"`. That was the 2026-11-27 red
-  run (#29), not availability and not the edge cache. The adapter now restores `context.stored` and
-  `publish({ persist })`es its live catalog, so after one online refresh a later process (including
+  (now `deepseek-v4.1-flash-at-hzdr`; every family shares the identity effort map). That was the
+  2026-11-27 red run (#29), not availability and not the edge cache. The adapter now restores
+  `context.stored` and `publish({ persist })`es its live catalog, so after one online refresh a later process (including
   `-p`) resolves the live aliases with their real maps; a cold start still uses the static list.
 - The SearXNG instance (`search.blablador.fz-juelich.de/search`) answers `q=…&format=json`
   anonymously — no auth header — as of 2026-11-16; `categories` and `time_range` are optional
@@ -183,13 +187,18 @@ These are facts about the gateway, not about the packages:
 - New family? No `EFFORT` entry is needed: since the 2026-12-22 unification every family shares
   the identity map. Add a `FAMILY` pattern only when a brand needs distinct behaviour (the Harmony
   hint, an effort guard) or to keep it out of the `generic` label; the pairing test still guards
-  `FALLBACK_MODELS`. New unaliased chat model? `EXTRA_CHAT` + a `FALLBACK_MODELS` row
-  (it's an allowlist; the shortcut comment there says when to flip). Descriptive prose ids join
-  `EXTRA_CHAT` only, no seed row: they are not floor material, and an explicit `EXTRA_CHAT`
-  entry outranks the `NOT_CHAT` name heuristic.
-- The live merge keeps one alias per deployment (named-rate row first, then shortest id,
-  `dedupeByRoot` in core): a deduped-out alias is unresolvable in both hosts until its twin
-  drops. Do not move that rule into a host adapter.
+  `FALLBACK_MODELS` (it's an allowlist; the shortcut comment there says when to flip). `EXTRA_CHAT`
+  holds only verified unaliased chat ids with no alias twin (`deepseek-v4.1-flash-at-hzdr`); prose
+  ids whose routes duplicate aliases are not picker rows.
+- The live merge keeps one alias per route set (named-rate row first, then shortest id,
+  `dedupeByRoute` in core): the key is the full `router_instances` route set because the top-level
+  `root` names only one backend. A deduped-out alias is unresolvable in both hosts until its twin
+  drops. Picker rows are route profiles; `displayName` renders cleaned model + route summary
+  (`Model (routes)`) in both hosts, sorted by model name. OpenCode's model picker title is 52
+  columns including the provider suffix, so it omits the canonical alias; pi prints the alias id
+  separately. `FALLBACK_MODELS` carries the known floor route profiles; mixed route windows
+  advertise the minimum, and vision requires every route to be recorded vision true. Do not move
+  that rule into a host adapter.
 - Host test suites deliberately do NOT re-test core's rules. If you feel the urge to duplicate
   an assertion into a host, that means the rule belongs in core — write it there.
 - Keep comments to the one line that says *why* the code cannot show it. The existing comments

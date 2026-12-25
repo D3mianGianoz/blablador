@@ -14,11 +14,34 @@ export declare const EXTRA_CHAT: ReadonlySet<string>;
 export declare const VISION: ReadonlySet<string>;
 export declare const ROOTS: Readonly<Record<string, { readonly contextWindow: number; readonly vision?: boolean }>>;
 
+/** One deployment route behind an alias, from the gateway's `router_instances`. */
+export interface CatalogRoute {
+  readonly root: string | null;
+  readonly contextWindow: number;
+}
+
 /** One catalog row: what both hosts map into their own model shapes. */
 export interface CatalogModel {
   readonly id: string;
   readonly root: string | null;
   readonly contextWindow: number;
+  /** Distinct deployment routes when the alias spans more than one (or diverges from `root`). */
+  readonly routes?: readonly CatalogRoute[];
+  /** Raw top-level max_model_len when it differs from the effective route window. */
+  readonly topLevelContextWindow?: number;
+}
+
+/** One backend route in a gateway model entry's `router_instances`. */
+export interface RemoteRouterInstance {
+  readonly endpoint_id?: string;
+  readonly metadata?: {
+    readonly root?: string | null;
+    readonly max_model_len?: number | null;
+    readonly backend_instances?: readonly {
+      readonly client_id?: string;
+      readonly metadata?: { readonly root?: string | null; readonly max_model_len?: number | null };
+    }[];
+  };
 }
 
 /** A /v1/models entry as the gateway reports it (sparse: most fields are missing). */
@@ -27,6 +50,7 @@ export interface RemoteModel {
   readonly root?: string | null;
   readonly max_model_len?: number | null;
   readonly max_input_tokens?: number | null;
+  readonly router_instances?: readonly RemoteRouterInstance[];
 }
 
 /** User-facing reasoning level. OpenCode labels "off" as "none"; pi's own name for it is "off". */
@@ -50,10 +74,10 @@ export declare function diffCatalog(
 };
 /** Named chat policy row, or "default"; rate policy is maintained manually. */
 export declare function rateBucket(id: string): string;
-export declare function supportsVision(model: Pick<CatalogModel, "id" | "root">): boolean;
+export declare function supportsVision(model: Pick<CatalogModel, "id" | "root" | "routes">): boolean;
 /** True when this deployment (or rootless id) has a recorded true-or-false vision decision. */
-export declare function visionRecorded(model: Pick<CatalogModel, "id" | "root">): boolean;
-export declare function displayName(model: CatalogModel, rootFirst?: boolean): string;
+export declare function visionRecorded(model: Pick<CatalogModel, "id" | "root" | "routes">): boolean;
+export declare function displayName(model: CatalogModel): string;
 export declare function outputCap(contextWindow: number): number;
 
 /** pi's stored credential, OpenCode's connection credential, or undefined. */

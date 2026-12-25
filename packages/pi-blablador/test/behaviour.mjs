@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { BASE_URL, fetchLiveModels } from "blablador-core";
-import { buildModels } from "../blablador.ts";
+import { STORED_CATALOG_VERSION, buildModels } from "../blablador.ts";
 import { FAST, run } from "./pi-spawn.mjs";
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -72,7 +72,7 @@ const tests = {
 			// pi's `off` now sends reasoning_effort "none" everywhere: gpt-oss 400ed it before the
 			// 2026-12-22 unification (AGENTS.md "Measured notes"). alias-fast is in FALLBACK_MODELS, so
 			// one-shot model resolution always finds it — unlike a live-only alias, which pi fabricates
-			// from providerModels[0] and gives alias-code's map (off:"none"). That was the red run of
+			// from providerModels[0] and gives the first fallback's effort map. That was the red run of
 			// 2026-11-27, not a missing alias; the persisted-catalog group covers the store path.
 			const silent = await run({ prompt: "Reply with exactly: OK", model: FAST, args: ["--thinking", "off"] });
 			const quiet = last(silent);
@@ -89,8 +89,8 @@ const tests = {
 		note: "1 call + 1 discovery",
 		run: async () => {
 			// One-shot runs resolve --model before any network refresh, so a live-only alias is
-			// otherwise fabricated from the fallback's first row (alias-code, qwen) and inherits its
-			// effort map. Seed pi's store and prove the restored catalog is used instead.
+			// otherwise fabricated from the fallback's first row (deepseek) and inherits its effort map.
+			// Seed pi's store and prove the restored catalog is used instead.
 			const live = await fetchLiveModels(process.env.BLABLADOR_API_TOKEN?.trim(), AbortSignal.timeout(15_000)).catch(
 				() => undefined,
 			);
@@ -102,7 +102,12 @@ const tests = {
 			const agentDir = mkdtempSync(join(tmpdir(), "blablador-agent-"));
 			writeFileSync(
 				join(agentDir, "models-store.json"),
-				JSON.stringify({ blablador: { models: [{ ...probe, provider: "blablador", baseUrl: BASE_URL }] } }),
+				JSON.stringify({
+					blablador: {
+						catalogVersion: STORED_CATALOG_VERSION,
+						models: [{ ...probe, provider: "blablador", baseUrl: BASE_URL }],
+					},
+				}),
 			);
 			const restored = await run({
 				prompt: "Reply with exactly: OK",
