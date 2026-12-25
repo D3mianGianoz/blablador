@@ -29,8 +29,9 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   and `alias-qwen3.8-flash-next` span AWQ 940k plus NVFP4 262k, the Qwen4 family spans FP8 and
   base routes at 262k, and `alias-huge` resolves to `MiMo-V2.6-Pro-RL` at 1M. `ROOTS` carries the
   confirmed route roots.
-- `EXTRA_CHAT` drops both Qwen descriptive prose rows (their routes duplicate `alias-large` and
-  `alias-code`) and keeps only `deepseek-v4.1-flash-at-hzdr`.
+- The two descriptive Qwen prose ids leave the picker because their routes duplicate the named
+  aliases; pick `alias-large` (`Qwen3.8-Flash-Next`) or `alias-code` (`Qwen4-35B-A3B`) instead.
+  `EXTRA_CHAT` keeps only `deepseek-v4.1-flash-at-hzdr`.
 
 ### Fixed
 - **pi ignores a pre-version persisted catalog:** stored rows now carry a schema version, so old
