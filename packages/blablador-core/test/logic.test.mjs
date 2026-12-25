@@ -906,6 +906,8 @@ test("start parser accepts a live answer and falls back on every other answer", 
   assert.equal(parseKeyRequestStart(201, "{}"), null);
   assert.equal(parseKeyRequestStart(201, JSON.stringify({ request_id: "r", user_code: "A", approve_url: "javascript:x" })), null);
   assert.equal(parseKeyRequestStart(201, "<html>"), null);
+  assert.equal(parseKeyRequestStart(201, ""), null);
+  assert.equal(parseKeyRequestStart(201, "null"), null);
 });
 
 test("poll parser covers statuses, 429 and malformed answers", () => {
@@ -920,6 +922,7 @@ test("poll parser covers statuses, 429 and malformed answers", () => {
   assert.equal(parseKeyRequestPoll(200, '{"status":"approved"}').status, "failed");
   assert.equal(parseKeyRequestPoll(502, "").status, "failed");
   assert.equal(parseKeyRequestPoll(200, "<html>").status, "failed");
+  assert.deepEqual(parseKeyRequestPoll(200, "null"), { status: "failed", message: "not a JSON object" });
   assert.equal(parseKeyRequestPoll(200, '{"status":"weird"}').status, "failed");
   assert.equal(nextInterval(2, { status: "pending" }), 2);
   assert.equal(nextInterval(2, { status: "slow_down" }), 4);

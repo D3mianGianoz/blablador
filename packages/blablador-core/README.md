@@ -28,6 +28,7 @@ Pure catalog logic and the gateway calls both hosts share:
 | `DEFAULT_OCR_MODEL`, `MAX_OCR_IMAGE_BYTES`, `imageDataUrl`, `ocr` | gateway OCR through `/v1/chat/completions` (`alias-ocr`), plus supported-image data-URL encoding |
 | `resolveToken` | normalize a stored or env token the same way in both hosts |
 | `outputCap` | keep the output limit under the window so the prompt has room |
+| `TOKEN_GENERATOR`, `tokenGenerator`, `today`, `dateFromUnix`, `tokenDescription`, `newTokenUrl`, `startKeyRequestBody`, `pollKeyRequestBody`, `formatUserCode`, `parseKeyRequestStart`, `parseKeyRequestPoll`, `nextInterval`, `isFinal`, `finalMessage`, `shortHost`, `keyName`, `startKeyRequest`, `pollKeyRequest` | Token Generator key handoff: pure parsers/bodies/backoff/names and the two generator calls; polling UX and credential storage stay in the hosts |
 
 **Host policy stays in each adapter, on purpose.** Caches, TTLs, `allowNetwork`, `force`, last-good
 retention and fallback-on-failure differ between Pi and OpenCode and must not be unified here —

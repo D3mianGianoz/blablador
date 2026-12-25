@@ -146,6 +146,20 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
 	});
 }
 
+async function confirmKey(key: string, interaction: AuthInteraction, signal?: AbortSignal): Promise<void> {
+	try {
+		const timeout = AbortSignal.timeout(KEY_FETCH_TIMEOUT_MS);
+		await fetchLiveModels(key, signal ? AbortSignal.any([signal, timeout]) : timeout);
+	} catch (error) {
+		if (signal?.aborted) throw new Error("Login cancelled");
+		const message = error instanceof Error ? error.message : String(error);
+		interaction.notify({
+			type: "info",
+			message: `Note: the key was not confirmed (${message}); saving it anyway.`,
+		});
+	}
+}
+
 async function loginWithHandoff(interaction: AuthInteraction): Promise<ApiKeyCredential> {
 	const signal = interaction.signal;
 	if (signal?.aborted) throw new Error("Login cancelled");
@@ -161,6 +175,7 @@ async function loginWithHandoff(interaction: AuthInteraction): Promise<ApiKeyCre
 		});
 		const pasted = (await interaction.prompt({ type: "secret", message: "Paste the Blablador API key" })).trim();
 		if (!pasted) throw new Error("No API key given.");
+		await confirmKey(pasted, interaction, signal);
 		return { type: "api_key", key: pasted };
 	}
 	interaction.notify({
@@ -170,17 +185,45 @@ async function loginWithHandoff(interaction: AuthInteraction): Promise<ApiKeyCre
 		intervalSeconds: started.interval,
 		expiresInSeconds: started.expiresIn,
 	});
-	let interval = started.interval;
-	const deadline = Date.now() + (started.expiresIn + 30) * 1000;
-	while (Date.now() < deadline) {
-		await wait(interval * 1000, signal);
-		if (Date.now() > deadline) break;
-		const answer = await pollKeyRequest(started.requestId, { signal: withTimeout(signal) });
-		interval = nextInterval(interval, answer);
-		if (answer.status === "approved") return { type: "api_key", key: answer.token };
-		if (isFinal(answer)) throw new Error(finalMessage(answer) ?? "The key request ended without a key.");
+	const promptAbort = new AbortController();
+	const stopPolling = new AbortController();
+	const pollSignal = signal ? AbortSignal.any([signal, stopPolling.signal]) : stopPolling.signal;
+	const promptPromise = interaction
+		.prompt({
+			type: "secret",
+			message: "Paste a Blablador API key, or wait for approval",
+			signal: promptAbort.signal,
+		})
+		.then((key) => ({ kind: "pasted" as const, key: key.trim() }));
+	const pollPromise = (async () => {
+		let interval = started.interval;
+		const deadline = Date.now() + (started.expiresIn + 30) * 1000;
+		while (Date.now() < deadline) {
+			await wait(interval * 1000, pollSignal);
+			if (Date.now() > deadline) break;
+			const answer = await pollKeyRequest(started.requestId, { signal: withTimeout(pollSignal) });
+			interval = nextInterval(interval, answer);
+			if (answer.status === "approved") return { kind: "approved" as const, key: answer.token };
+			if (isFinal(answer)) throw new Error(finalMessage(answer) ?? "The key request ended without a key.");
+		}
+		throw new Error(finalMessage({ status: "expired" }) ?? "The key request expired before it was approved.");
+	})();
+	try {
+		const outcome = await Promise.race([promptPromise, pollPromise]);
+		promptAbort.abort();
+		stopPolling.abort();
+		void promptPromise.catch(() => {});
+		void pollPromise.catch(() => {});
+		if (outcome.kind === "pasted" && !outcome.key) throw new Error("No API key given.");
+		await confirmKey(outcome.key, interaction, signal);
+		return { type: "api_key", key: outcome.key };
+	} catch (error) {
+		promptAbort.abort();
+		stopPolling.abort();
+		void promptPromise.catch(() => {});
+		void pollPromise.catch(() => {});
+		throw error;
 	}
-	throw new Error(finalMessage({ status: "expired" }) ?? "The key request expired before it was approved.");
 }
 
 // The only 401 this gateway produces is a rejected PAT; name the key and the fix instead of the raw body.

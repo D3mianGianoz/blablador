@@ -300,20 +300,35 @@ test("native pi auth resolves the stored or env key and runs the handoff on logi
 		globalThis.fetch = originalFetch;
 	});
 	const notifications = [];
-	const interaction = () => ({
+	const waitingInteraction = () => ({
 		signal: new AbortController().signal,
 		notify: (event) => notifications.push(event),
-		prompt: async () => "  pasted-key  ",
+		prompt: (prompt) =>
+			new Promise((_resolve, reject) => {
+				prompt.signal?.addEventListener("abort", () => reject(new Error("Login cancelled")), { once: true });
+			}),
 	});
+	const healthyModels = () =>
+		JSON.stringify({
+			data: Array.from({ length: MIN_CATALOG }, (_, i) => ({ id: `alias-test-${i}`, max_model_len: 131_072 })),
+		});
 
 	// A 405 means the generator is older or unreachable: notify the prefilled form and ask for a key.
 	globalThis.fetch = async () => new Response("Method Not Allowed", { status: 405 });
 	notifications.length = 0;
-	const pasted = await provider.auth.apiKey.login(interaction());
+	const pasted = await provider.auth.apiKey.login({
+		signal: new AbortController().signal,
+		notify: (event) => notifications.push(event),
+		prompt: async () => "  pasted-key  ",
+	});
 	assert.deepEqual(pasted, { type: "api_key", key: "pasted-key" });
 	assert.equal(notifications[0].type, "auth_url");
-	assert.match(notifications[0].url, /\/tokens\/new\?name=pi%20on%20/);
+	const prefilled = new URL(notifications[0].url);
+	assert.equal(prefilled.pathname, "/tokens/new");
+	assert.match(prefilled.searchParams.get("name"), /^pi on /);
+	assert.equal(prefilled.searchParams.get("days"), "365");
 	assert.match(notifications[0].instructions, /paste/i);
+	assert.ok(notifications.some((event) => event.type === "info" && /not confirmed/.test(event.message)));
 
 	// The device flow reports the device code and returns the approved key.
 	let polls = 0;
@@ -321,10 +336,11 @@ test("native pi auth resolves the stored or env key and runs the handoff on logi
 		if (String(url).endsWith("/api/v1/key-requests")) {
 			const body = JSON.parse(init.body);
 			assert.match(body.name, /^pi on /);
+			assert.equal(body.days, 365);
 			return new Response(
 				JSON.stringify({
 					request_id: "r-1",
-					user_code: "wdjbmjht",
+					user_code: "WDJB-MJHT",
 					approve_url: "https://token.example/approve",
 					expires_in: 60,
 					interval: 1,
@@ -332,18 +348,50 @@ test("native pi auth resolves the stored or env key and runs the handoff on logi
 				{ status: 201 },
 			);
 		}
+		if (String(url).endsWith("/v1/models")) return new Response(healthyModels(), { status: 200 });
 		polls += 1;
 		return new Response(JSON.stringify({ status: "approved", token: "approved-key", name: "n", expires_at: "" }), {
 			status: 200,
 		});
 	};
 	notifications.length = 0;
-	const handed = await provider.auth.apiKey.login(interaction());
+	const handed = await provider.auth.apiKey.login(waitingInteraction());
 	assert.deepEqual(handed, { type: "api_key", key: "approved-key" });
 	assert.equal(polls, 1);
 	assert.equal(notifications[0].type, "device_code");
 	assert.equal(notifications[0].userCode, "WDJB-MJHT");
 	assert.equal(notifications[0].verificationUri, "https://token.example/approve");
+
+	// Typing a key while the poll is waiting wins at once and stops the poll.
+	let typedPolls = 0;
+	globalThis.fetch = async (url, init) => {
+		if (String(url).endsWith("/api/v1/key-requests")) {
+			return new Response(
+				JSON.stringify({
+					request_id: "r-typed",
+					user_code: "WDJB-MJHT",
+					approve_url: "https://token.example/approve",
+					expires_in: 600,
+					interval: 60,
+				}),
+				{ status: 201 },
+			);
+		}
+		if (String(url).endsWith("/v1/models")) return new Response(healthyModels(), { status: 200 });
+		typedPolls += 1;
+		return new Response('{"status":"pending"}', { status: 200 });
+	};
+	notifications.length = 0;
+	const typed = await provider.auth.apiKey.login({
+		signal: new AbortController().signal,
+		notify: (event) => notifications.push(event),
+		prompt: async () => {
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			return "  typed-key  ";
+		},
+	});
+	assert.deepEqual(typed, { type: "api_key", key: "typed-key" });
+	assert.equal(typedPolls, 0, "the paste wins before the 60s poll wait");
 
 	// Cancelling while the start request is in flight must not fall back to the paste prompt.
 	const controller = new AbortController();
@@ -383,7 +431,7 @@ test("native pi auth resolves the stored or env key and runs the handoff on logi
 		expiredPolls += 1;
 		return new Response('{"status":"expired"}', { status: 200 });
 	};
-	await assert.rejects(provider.auth.apiKey.login(interaction()), /expired before it was approved/);
+	await assert.rejects(provider.auth.apiKey.login(waitingInteraction()), /expired before it was approved/);
 	assert.equal(expiredPolls, 1, "stops after the final answer");
 });
 

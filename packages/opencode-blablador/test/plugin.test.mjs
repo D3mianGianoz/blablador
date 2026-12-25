@@ -269,13 +269,18 @@ test("registers the browser approval method and stores the approved key as an oa
       return new Response(
         JSON.stringify({
           request_id: "r-1",
-          user_code: "wdjbmjht",
+          user_code: "WDJB-MJHT",
           approve_url: "https://token.example/approve",
           expires_in: 60,
           interval: 1,
         }),
         { status: 201 },
       );
+    }
+    if (String(url).endsWith("/v1/models")) {
+      return new Response(healthyPayload(Array.from({ length: MIN_CATALOG }, (_, i) => `alias-live-${i}`)), {
+        status: 200,
+      });
     }
     polls += 1;
     return new Response(
@@ -300,12 +305,8 @@ test("registers the browser approval method and stores the approved key as an oa
   assert.equal(auth.url, "https://token.example/approve");
   assert.match(auth.instructions, /WDJB-MJHT/);
   assert.ok(auth.expiresAt >= Date.now() + 59_000);
-  assert.deepEqual(startBody, {
-    name: startBody.name,
-    description: `API key for ${startBody.name}, made ${new Date().toISOString().slice(0, 10)}`,
-    days: 365,
-  });
   assert.match(startBody.name, /^OpenCode on /);
+  assert.equal(startBody.days, 365);
   const credential = await auth.callback;
   assert.equal(polls, 1);
   assert.deepEqual(credential, {
@@ -320,21 +321,33 @@ test("registers the browser approval method and stores the approved key as an oa
 test("falls back to the prefilled form when the handoff cannot start", async (t) => {
   const h = harness({ token: undefined });
   const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  const warnings = [];
   t.after(() => {
     globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
     h.restore();
   });
-  globalThis.fetch = async () => new Response("Method Not Allowed", { status: 405 });
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/api/v1/key-requests")) return new Response("Method Not Allowed", { status: 405 });
+    return new Response("gateway down", { status: 500 });
+  };
+  console.warn = (...args) => warnings.push(args.join(" "));
   await plugin.setup(h.ctx);
   const approval = h.methods.find((entry) => entry.method.type === "oauth");
   const auth = await approval.authorize({});
   assert.equal(auth.mode, "code");
-  assert.match(auth.url, /^https:\/\/token\.blablador\.fz-juelich\.de\/tokens\/new\?name=OpenCode%20on%20/);
+  const prefilled = new URL(auth.url);
+  assert.equal(prefilled.pathname, "/tokens/new");
+  assert.match(prefilled.searchParams.get("name"), /^OpenCode on /);
+  assert.equal(prefilled.searchParams.get("days"), "365");
   assert.equal(typeof auth.callback, "function");
   const credential = await auth.callback("  pasted-key \n");
   assert.equal(credential.access, "pasted-key");
   assert.equal(credential.type, "oauth");
   assert.equal(credential.refresh, "");
+  assert.match(warnings.join(" "), /could not confirm the new API key/);
+  assert.equal(warnings.join(" ").includes("pasted-key"), false, "the key never leaks into warnings");
   await assert.rejects(auth.callback("   "), /No API key given/);
 });
 

@@ -93,9 +93,20 @@ function keyCredential(access: string, expiresAt?: string): Credential.OAuth {
   };
 }
 
+async function confirmKey(key: string): Promise<void> {
+  try {
+    await fetchLiveModels(key, AbortSignal.timeout(FETCH_TIMEOUT_MS));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`blablador: could not confirm the new API key (${message}); saving it anyway.`);
+  }
+}
+
 async function waitForApproval(started: KeyRequestStarted): Promise<Credential.OAuth> {
   let interval = started.interval;
   const deadline = Date.now() + (started.expiresIn + 30) * 1000;
+  // shortcut: the Promise integration API exposes no signal to authorize/callback, so a cancelled
+  // /connect keeps polling until the deadline; move to the effect API if OpenCode adds a cancel hook.
   while (Date.now() < deadline) {
     await sleep(interval * 1000);
     if (Date.now() > deadline) break;
@@ -103,7 +114,10 @@ async function waitForApproval(started: KeyRequestStarted): Promise<Credential.O
       signal: AbortSignal.timeout(KEY_FETCH_TIMEOUT_MS),
     });
     interval = nextInterval(interval, answer);
-    if (answer.status === "approved") return keyCredential(answer.token, answer.expiresAt);
+    if (answer.status === "approved") {
+      await confirmKey(answer.token);
+      return keyCredential(answer.token, answer.expiresAt);
+    }
     if (isFinal(answer)) throw new Error(finalMessage(answer) ?? "The key request ended without a key.");
   }
   throw new Error(finalMessage({ status: "expired" }) ?? "The key request expired before it was approved.");
@@ -124,6 +138,7 @@ async function authorizeKeyRequest(): Promise<IntegrationOAuthAuthorization> {
       callback: async (code: string) => {
         const trimmed = String(code ?? "").trim();
         if (!trimmed) throw new Error("No API key given.");
+        await confirmKey(trimmed);
         return keyCredential(trimmed);
       },
     };

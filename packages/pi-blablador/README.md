@@ -29,9 +29,11 @@ The quickest way to get one is the browser approval flow in an interactive pi se
 
 Pi asks the Token Generator for a request, shows a short code and opens the approval page. Sign in
 with JSC Login, check that the page shows the same code, and approve. Pi polls until the key arrives
-and stores it in `~/.pi/agent/auth.json`; the key is saved by itself, with no copy/paste. The request
-is named `pi on <hostname>` in the Token Generator. If the handoff is unavailable (an older
-generator or no network), pi opens the prefilled form instead and asks you to paste the created key.
+and stores it in `~/.pi/agent/auth.json`; the key is saved by itself, with no copy/paste. You can also
+paste an existing key while waiting; either path checks it against `/v1/models` before saving and
+saves anyway with a note if the check fails. The request is named `pi on <hostname>` in the Token
+Generator. If the handoff is unavailable (an older generator or no network), pi opens the prefilled
+form instead and asks you to paste the created key.
 Use `/login blablador` inside a session: the standalone `pi auth login`, `pi auth check` and
 `pi auth print-api-key` commands build their runtime before extensions load and do not see the
 extension-registered Blablador provider.

@@ -45,9 +45,10 @@ Get and store a new key from the Token Generator through OpenCode:
 ```
 
 OpenCode opens the approval page and shows a short code. Sign in with JSC Login, check that the page
-shows the same code, and approve; the plugin polls until the approved key arrives and OpenCode stores
-it in its credential store. The request is named `OpenCode on <hostname>` in the Token Generator.
-The same flow is available from a shell as `opencode auth login blablador --method approval`.
+shows the same code, and approve; the plugin polls until the approved key arrives, checks it against
+`/v1/models` and OpenCode stores it in its credential store. The request is named
+`OpenCode on <hostname>` in the Token Generator. The same flow is available from a shell as
+`opencode auth login blablador --method approval`.
 If the handoff is unavailable (an older generator or no network), the flow falls back to the
 prefilled Token Generator form and asks you to paste the created key. The existing **API key** method
 remains available for pasting a key directly.
@@ -175,6 +176,9 @@ prompt always keeps room inside the window.
 
 ## Limitations
 
+- Cancelling a browser approval before it settles does not stop the background poll; it stops when
+  the request expires (about ten minutes). OpenCode's Promise integration API gives
+  `authorize`/`callback` no cancellation signal.
 - The live catalog is refreshed every ten minutes, not on every model-picker open.
 - Vision support uses confirmed roots and id exceptions because `/v1/models` does not report modalities.
 - Blablador returns no prompt-cache accounting, so the plugin does not configure caching.

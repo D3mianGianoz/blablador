@@ -577,7 +577,7 @@ export function parseKeyRequestPoll(status, body) {
   } catch {
     return { status: "failed", message: "not JSON" };
   }
-  if (!value || typeof value !== "object" || Array.isArray(value)) return { status: "failed", message: "unknown status \"\"" };
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { status: "failed", message: "not a JSON object" };
   const state = trimmedText(value.status);
   if (state === "pending") return { status: "pending" };
   if (state === "denied") return { status: "denied" };
