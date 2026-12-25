@@ -271,6 +271,8 @@ test("recommendedSampling covers DeepSeek, gpt-oss and Kimi K2, and skips non-ch
     core.recommendedSampling({ id: "Kimi-K2-Instruct", root: null }, true),
     { temperature: 0.6, topP: null },
   );
+  assert.equal(core.recommendedSampling({ id: "alias-kimi-k25", root: "Kimi-K2.5-Instruct" }, true), null);
+  assert.equal(core.recommendedSampling({ id: "kimi-k20", root: null }, true), null);
   assert.equal(core.recommendedSampling({ id: "alias-kimi-k31-pro", root: "Kimi-K3.1-Pro" }, true), null);
   assert.equal(core.recommendedSampling({ id: "alias-qwen3-4b-embeddings", root: "Qwen/Qwen3-32B" }, true), null);
   // The non-chat guard reads the id only; a path segment in the root cannot suppress a chat row.

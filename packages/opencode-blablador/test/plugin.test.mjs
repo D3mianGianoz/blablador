@@ -444,7 +444,7 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
   // An unknown level clamps from the weakest end, mirroring pi's clamp.
   const unknown = request("alias-code", { reasoningEffort: "turbo" });
   context(unknown);
-  assert.deepEqual(unknown.options, { reasoningEffort: "none", temperature: 0.7, topP: 0.8 });
+  assert.deepEqual(unknown.options, { reasoningEffort: "none", temperature: 1, topP: 0.95 });
 
   const untouched = request("alias-code", {});
   context(untouched);
@@ -468,6 +468,10 @@ test("defaults sampling to model-card values and leaves explicit options alone",
   const qwenOff = request("alias-code", { reasoningEffort: "none" });
   context(qwenOff);
   assert.deepEqual(qwenOff.options, { reasoningEffort: "none", temperature: 0.7, topP: 0.8 });
+
+  const qwenOffWord = request("alias-code", { reasoningEffort: "off" });
+  context(qwenOffWord);
+  assert.deepEqual(qwenOffWord.options, { reasoningEffort: "none", temperature: 0.7, topP: 0.8 });
 
   const explicit = request("alias-code", { temperature: 0.3, topP: 0.5 });
   context(explicit);

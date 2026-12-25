@@ -78,9 +78,10 @@ one exception: the field is never sent to it.
 ## Sampling defaults
 
 Models whose makers publish recommended sampling parameters get them by default: temperature and
-top_p follow the model card, selected by the thinking level (`off` vs any other level). This applies
-only when you set nothing yourself; an explicit temperature or top_p always wins. Families with no
-published recommendation keep the gateway defaults.
+top_p follow the model card, selected by the thinking level. The `off` level sends
+`reasoning_effort: "none"` with the non-thinking pair; other levels use the thinking pair. This
+applies only when you set nothing yourself; an explicit temperature or top_p always wins. Families
+with no published recommendation keep the gateway defaults.
 
 ## Count tokens
 

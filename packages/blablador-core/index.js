@@ -191,13 +191,12 @@ export function familyOf(id, root = null) {
   return FAMILY.find(([pattern]) => pattern.test(haystack))?.[1] ?? "generic";
 }
 
-// Model-card sampling defaults; upstream surak/blablador-ios shared/src/lib.rs. The family match
-// rejects a dotted or numeric suffix so qwen3 only means the Qwen3 card, not Qwen3.8 or Qwen35.
+// Ported from surak/blablador-ios; cards need suffix guards that FAMILY lacks.
 export function recommendedSampling(model, thinking) {
   const id = model.id.toLowerCase();
   if (NOT_CHAT.test(id)) return null;
   const haystack = `${model.root ?? ""} ${id}`.toLowerCase();
-  const family = (name) => {
+  const matchesName = (name) => {
     let from = 0;
     for (;;) {
       const at = haystack.indexOf(name, from);
@@ -207,10 +206,10 @@ export function recommendedSampling(model, thinking) {
       from = at + 1;
     }
   };
-  if (family("qwen4")) {
+  if (matchesName("qwen4")) {
     return thinking ? { temperature: 1, topP: 0.95 } : { temperature: 0.7, topP: 0.8 };
   }
-  if (family("qwen3")) {
+  if (matchesName("qwen3")) {
     return thinking ? { temperature: 0.6, topP: 0.95 } : { temperature: 0.7, topP: 0.8 };
   }
   if (haystack.includes("deepseek-v4")) {
@@ -219,7 +218,7 @@ export function recommendedSampling(model, thinking) {
   if (haystack.includes("gpt-oss")) {
     return { temperature: 1, topP: 1 };
   }
-  if (haystack.includes("kimi-k2")) {
+  if (matchesName("kimi-k2")) {
     return { temperature: 0.6, topP: null };
   }
   return null;

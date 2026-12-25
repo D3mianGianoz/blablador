@@ -20,7 +20,6 @@ import {
 	type ApiKeyCredential,
 	type AuthInteraction,
 	type Model,
-	type ModelsStoreEntry,
 	type Provider as PiProvider,
 	type SimpleStreamOptions,
 	type StreamOptions,
@@ -66,10 +65,6 @@ import {
 
 export { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT } from "blablador-core";
 
-// Bump when persisted model rows gain or change derived fields; old stores fall back to the bundled list.
-export const STORED_CATALOG_VERSION = 2;
-type StoredCatalog = ModelsStoreEntry & { catalogVersion?: number };
-
 // Reuse a fetched catalog for a while: pi refreshes models on extension registration, on /model
 // selector open and on credential changes, and each refresh would otherwise hit /v1/models again.
 // The selector's manual refresh and `pi update` pass force:true, which bypasses this.
@@ -82,7 +77,8 @@ const KEY_LIFETIME_DAYS = 365;
 
 // pi's own level names. blablador-core spells the no-reasoning level "none" (OpenCode sends it as
 // reasoning_effort "none"); pi calls the same level "off", so the key is remapped on the way in.
-type Level = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+const SAMPLING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+type Level = (typeof SAMPLING_LEVELS)[number];
 
 function thinkingLevelMap(id: string, root: string | null): Partial<Record<Level, string | null>> | undefined {
 	const effort = EFFORT[familyOf(id, root)];
@@ -95,14 +91,16 @@ function thinkingLevelMap(id: string, root: string | null): Partial<Record<Level
 	return map;
 }
 
-const SAMPLING_LEVELS: readonly Level[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
-
 function samplingParamsByThinkingLevel(
-	model: CatalogModel,
+	model: Pick<CatalogModel, "id" | "root">,
 ): Partial<Record<Level, Record<string, unknown>>> | undefined {
+	const pairs = {
+		off: recommendedSampling(model, false),
+		thinking: recommendedSampling(model, true),
+	};
 	let byLevel: Partial<Record<Level, Record<string, unknown>>> | undefined;
 	for (const level of SAMPLING_LEVELS) {
-		const sampling = recommendedSampling(model, level !== "off");
+		const sampling = level === "off" ? pairs.off : pairs.thinking;
 		if (!sampling) continue;
 		byLevel ??= {};
 		byLevel[level] = {
@@ -111,6 +109,13 @@ function samplingParamsByThinkingLevel(
 		};
 	}
 	return byLevel;
+}
+
+// Old stored rows lack sampling fields; their display name carries the deployment root label.
+function withRestoredSampling(model: Model<Api>): Model<Api> {
+	if (model.samplingParamsByThinkingLevel !== undefined) return model;
+	const sampling = samplingParamsByThinkingLevel({ id: model.id, root: model.name });
+	return sampling ? { ...model, samplingParamsByThinkingLevel: sampling } : model;
 }
 
 function chatModel(model: CatalogModel): ProviderModelConfig {
@@ -286,9 +291,7 @@ export function rewordAuthEvents(upstream: AssistantMessageEventStream): Assista
 
 const openAICompletions = openAICompletionsApi();
 
-// pi-ai merges samplingParams into the request body after named request fields, and merges
-// per-level model defaults after model.samplingParams. Fold user model overrides, request
-// samplingParams and explicit temperature into requestParams so they beat the model defaults.
+// pi merges per-level defaults after model.samplingParams; fold user overrides so they win.
 export function withUserSampling<T extends { temperature?: number; samplingParams?: Record<string, unknown> }>(
 	model: Pick<Model<Api>, "samplingParams">,
 	options: T | undefined,
@@ -532,13 +535,12 @@ export default function blablador(pi: ExtensionAPI): void {
 			// Restore the last online catalog before the network decision. One-shot runs (pi -p,
 			// --list-models) resolve --model before any network refresh, so without this they see
 			// only the bundled list; the entry is our own published config list.
-			const storedCatalog = context.stored as StoredCatalog | undefined;
-			if (storedCatalog?.catalogVersion === STORED_CATALOG_VERSION && storedCatalog.models.length) {
-				const stored = storedCatalog.models.filter((model) => model.provider === "blablador");
+			if (context.stored?.models.length) {
+				const stored = context.stored.models.filter((model) => model.provider === "blablador");
 				if (stored.length) {
 					await context.publish({
 						update: () => {
-							models = stored as unknown as Model<Api>[];
+							models = stored.map((model) => withRestoredSampling(model as Model<Api>)) as unknown as Model<Api>[];
 						},
 					});
 				}
@@ -558,7 +560,7 @@ export default function blablador(pi: ExtensionAPI): void {
 				// Persist for the next process: without `persist` a one-shot run can never see the
 				// live catalog. The store's runtime shape wants provider/baseUrl on each row.
 				await context.publish({
-					persist: { catalogVersion: STORED_CATALOG_VERSION, models: fetched as unknown as AnyModel[] } as unknown as ModelsStoreEntry,
+					persist: { models: fetched as unknown as AnyModel[] },
 					update: () => {
 						models = fetched;
 						fetchedAt = Date.now();

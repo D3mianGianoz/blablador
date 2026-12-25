@@ -162,9 +162,11 @@ the retired `20 - EVE` guard still sends no field.
 ## Sampling defaults
 
 Models whose makers publish recommended sampling parameters get them by default: temperature and
-top_p follow the model card, selected by the thinking level (the `none` variant vs any other level,
-with no variant treated as thinking). This applies only when you set nothing yourself; an explicit
-temperature or topP always wins. Families with no published recommendation keep the gateway defaults.
+top_p follow the model card, selected by the thinking level. With no variant selected, OpenCode
+sends no reasoning field and uses the thinking pair; the `none` variant sends `reasoning_effort:
+"none"` and uses the non-thinking pair. This applies only when you set nothing yourself; an explicit
+temperature or topP always wins. Families with no published recommendation keep the gateway
+defaults. The same hook applies sampling to title-generation requests.
 
 ## Live catalog
 

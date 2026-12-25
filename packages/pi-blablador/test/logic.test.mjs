@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import blablador, { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT, STORED_CATALOG_VERSION, buildModels, rewordAuthEvents, withUserSampling } from "../blablador.ts";
+import blablador, { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT, buildModels, rewordAuthEvents, withUserSampling } from "../blablador.ts";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 
 test("registration normalizes a whitespace-padded env token", () => {
@@ -238,7 +238,7 @@ test("restores the persisted catalog before any network call", async () => {
 	const published = [];
 	await provider.refreshModels(
 		refreshContext({
-			stored: { catalogVersion: STORED_CATALOG_VERSION, models: stored },
+			stored: { models: stored },
 			publish: async (publication) => {
 				published.push(publication);
 				publication.update?.();
@@ -254,15 +254,24 @@ test("restores the persisted catalog before any network call", async () => {
 	assert.equal(published.filter((entry) => entry.persist).length, 0, "restore does not persist");
 });
 
-test("ignores a persisted catalog from an older schema", async () => {
+test("restores pre-sampling rows and adds their model-card defaults", async () => {
 	const provider = registeredProvider();
-	const stored = storedModels([{ id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 }]);
-	await provider.refreshModels(refreshContext({ stored: { models: stored } }));
-	assert.ok(
-		!provider.getModels().some((model) => model.id === "alias-mistral-large"),
-		"pre-sampling rows must fall back to the bundled catalog",
+	const rows = storedModels([
+		{ id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 },
+		{ id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 },
+	]).map(({ samplingParamsByThinkingLevel: _sampling, ...model }) => model);
+	await provider.refreshModels(
+		refreshContext({
+			stored: { models: rows },
+			publish: async (publication) => {
+				publication.update?.();
+				return true;
+			},
+		}),
 	);
-	assert.ok(provider.getModels().some((model) => model.id === "alias-code"));
+	const restored = new Map(provider.getModels().map((model) => [model.id, model]));
+	assert.ok(restored.has("alias-mistral-large"), "old stored live aliases stay available");
+	assert.deepEqual(restored.get("alias-fast").samplingParamsByThinkingLevel?.high, { temperature: 1, top_p: 1 });
 });
 
 test("publishes the live catalog for the next process", async () => {
@@ -283,7 +292,6 @@ test("publishes the live catalog for the next process", async () => {
 		const got = provider.getModels();
 		assert.ok(got.some((model) => model.id === "alias-new"), "the fetched list replaces the bundled one");
 		assert.equal(published.length, 1, "one live fetch publishes once");
-		assert.equal(published[0].persist.catalogVersion, STORED_CATALOG_VERSION);
 		assert.deepEqual(
 			published[0].persist.models.map((model) => model.id),
 			got.map((model) => model.id),
@@ -299,7 +307,7 @@ test("keeps the persisted catalog when the live answer is a glitch", async () =>
 		const published = [];
 		await provider.refreshModels(
 			refreshContext({
-				stored: { catalogVersion: STORED_CATALOG_VERSION, models: stored },
+				stored: { models: stored },
 				allowNetwork: true,
 				force: true,
 				publish: async (publication) => {

@@ -508,7 +508,8 @@ export default Plugin.define({
         }
       }
 
-      const thinking = requested === undefined || effortWord !== "none";
+      const requestedText = requested === undefined ? undefined : String(requested);
+      const thinking = requestedText === undefined || (requestedText !== "none" && requestedText !== "off");
       const sampling = recommendedSampling({ id: modelId, root: modelRoot }, thinking);
       if (sampling) {
         if (options.temperature === undefined) options.temperature = sampling.temperature;

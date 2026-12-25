@@ -116,15 +116,19 @@ These are facts about the gateway, not about the packages:
 - Recommended sampling (ported 2026-12-25 from `surak/blablador-ios` `shared/src/lib.rs`
   `recommended_sampling`): `blablador-core`'s `recommendedSampling(model, thinking)` matches the
   family in lowercased `<root> <id>`, rejects dotted/numeric generation suffixes so `qwen3` never
-  matches Qwen3.8 or Qwen35, skips non-chat ids via `NOT_CHAT` on the id only, and returns
-  `{ temperature, topP }` (null when the makers publish no recommendation; `topP` null for Kimi
-  K2). Card sources: Qwen3-32B "Best Practices" (thinking 0.6/0.95, non-thinking 0.7/0.8), Qwen4-35B-A3B
-  (thinking 1.0/0.95, non-thinking 0.7/0.8), DeepSeek-V4.1-Flash and DeepSeek-V4-Flash-0731
-  (1.0/0.95), openai/gpt-oss "Recommended Sampling Parameters" (1.0/1.0), Kimi-K2-Instruct
-  (0.6, no top_p). Current catalog coverage is `alias-code` (Qwen4), DeepSeek V4/V4.1, and
-  `alias-fast` (gpt-oss root); Qwen3.8, Kimi K3.x, MiMo, GLM and the rest keep server defaults.
-  Both hosts apply the pairs only when unset: pi via per-thinking-level model `samplingParams`,
-  OpenCode via `topP` in the sanitize hook (never raw `top_p`).
+  matches Qwen3.8 or Qwen35 and `kimi-k2` never matches Kimi K3 or later, skips non-chat ids via
+  `NOT_CHAT` on the id only, and returns `{ temperature, topP }` (null when the makers publish no
+  recommendation; `topP` null for Kimi K2). Card sources: Qwen3-32B "Best Practices" (thinking
+  0.6/0.95, non-thinking 0.7/0.8), Qwen4-35B-A3B (thinking 1.0/0.95, non-thinking 0.7/0.8),
+  DeepSeek-V4.1-Flash and DeepSeek-V4-Flash-0731 (1.0/0.95), openai/gpt-oss "Recommended Sampling
+  Parameters" (1.0/1.0), Kimi-K2-Instruct (0.6, no top_p). Current catalog coverage is `alias-code`
+  (Qwen4), DeepSeek V4/V4.1, and `alias-fast` (gpt-oss root); Qwen3.8, Kimi K3.x, MiMo, GLM and the
+  rest keep server defaults. Both hosts apply the pairs only when unset: pi via per-thinking-level
+  model `samplingParams` (folding user model/request sampling overrides ahead of them; its `off`
+  sends `reasoning_effort: "none"` and uses non-thinking sampling), OpenCode via
+  `temperature`/`topP` in the sanitize hook (never raw `top_p`; no variant sends no reasoning field
+  and uses thinking sampling, `none` uses non-thinking, and the same hook also covers title
+  generation).
 - 2026-12-22 effort unification (measured, JSC announced the same day): every live chat alias
   answers 200 for all seven `reasoning_effort` words — 33 aliases × 7 words, 231/231, including the
   ones that 400ed before (qwen high/max/minimal, oss none, mistral5 none/medium/xhigh, ergo's 500

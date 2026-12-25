@@ -12,7 +12,8 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   `shared/src/lib.rs`) with the published temperature/top_p pairs for Qwen4, Qwen3, DeepSeek V4/V4.1,
   gpt-oss and Kimi K2. Both hosts apply them only when the user set no temperature/top_p: pi sets
   per-thinking-level model `samplingParams`, OpenCode fills `temperature`/`topP` in its request
-  sanitizer. Explicit user settings always win.
+  sanitizer. Explicit user settings always win, and pre-sampling pi stored rows gain the defaults on
+  restore.
 
 ### Changed
 - All three packages move to 0.6.0 in lockstep (core plus both host pins).
