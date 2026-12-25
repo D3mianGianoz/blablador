@@ -176,9 +176,6 @@ prompt always keeps room inside the window.
 
 ## Limitations
 
-- Cancelling a browser approval before it settles does not stop the background poll; it stops when
-  the request expires (about ten minutes). OpenCode's Promise integration API gives
-  `authorize`/`callback` no cancellation signal.
 - The live catalog is refreshed every ten minutes, not on every model-picker open.
 - Vision support uses confirmed roots and id exceptions because `/v1/models` does not report modalities.
 - Blablador returns no prompt-cache accounting, so the plugin does not configure caching.

@@ -22,6 +22,9 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   refreshes the catalog through the existing credential watcher.
 
 ### Changed
+- The OpenCode plugin uses the `@opencode/plugin/effect` API with `effect` 4.1 as a peer, so
+  cancelling a pending `/connect` approval interrupts the poll loop instead of waiting for the
+  request deadline.
 - All three packages move to 0.5.0 in lockstep (core plus both host pins).
 
 ## 0.4.0

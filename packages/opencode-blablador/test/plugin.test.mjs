@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { afterEach } from "node:test";
+import { Effect, Exit, Queue, Scope, Stream } from "effect";
 import { ai, Message } from "@opencode/ai";
 import { OpenAICompatible } from "@opencode/ai/providers/openai-compatible";
 import plugin, { MISTRAL_HISTORY_REWRITE, REFRESH_TTL_MS } from "../dist/index.js";
@@ -11,36 +12,15 @@ import { BASE_URL, FALLBACK_MODELS, MAX_OUTPUT, MIN_CATALOG } from "../dist/cata
 const TOKEN_ENV = "BLABLADOR_API_TOKEN";
 
 // Minimal stand-in for ctx.event: the plugin subscribes to watch for credential switches, and
-// publish() lets a test deliver events. subscribe() ends when the signal aborts (plugin teardown).
+// publish() lets a test deliver events. subscribe() returns the Effect Stream the Effect API expects.
 function eventBus() {
-  const pending = [];
-  const waiters = [];
+  const queue = Effect.runSync(Queue.unbounded());
   return {
     publish(event) {
-      const settle = waiters.shift();
-      if (settle) settle(event);
-      else pending.push(event);
+      Queue.offerUnsafe(queue, event);
     },
-    async *subscribe(options = {}) {
-      const signal = options.signal;
-      for (;;) {
-        if (signal?.aborted) return;
-        if (pending.length > 0) {
-          yield pending.shift();
-          continue;
-        }
-        const next = await new Promise((resolve) => {
-          const settle = (value) => {
-            signal?.removeEventListener("abort", onAbort);
-            resolve(value);
-          };
-          const onAbort = () => settle(undefined);
-          waiters.push(settle);
-          signal?.addEventListener("abort", onAbort, { once: true });
-        });
-        if (next === undefined) return;
-        yield next;
-      }
+    subscribe() {
+      return Stream.fromQueue(queue);
     },
   };
 }
@@ -124,61 +104,68 @@ function harness(options = {}) {
 
   const ctx = {
     permission: {
-      assert: async (input) => {
-        permissions.push(input);
-      },
+      assert: (input) =>
+        Effect.sync(() => {
+          permissions.push(input);
+        }),
     },
     integration: {
-      transform: async (callback) => {
-        callback(integrationEditor);
-        return { dispose: async () => {} };
-      },
+      transform: (callback) =>
+        Effect.sync(() => {
+          callback(integrationEditor);
+          return { dispose: Effect.void };
+        }),
       connection: {
-        active: async () => state.connection,
-        resolve: async () => state.credential,
+        active: () => Effect.succeed(state.connection),
+        resolve: () => Effect.succeed(state.credential),
       },
     },
     provider: {
-      transform: async (callback) => {
-        providerTransforms.push(callback);
-        callback(providerEditor);
-        return { dispose: async () => {} };
-      },
-      reload: async () => {
-        reloads += 1;
-        for (const callback of providerTransforms) callback(providerEditor);
-      },
+      transform: (callback) =>
+        Effect.sync(() => {
+          providerTransforms.push(callback);
+          callback(providerEditor);
+          return { dispose: Effect.void };
+        }),
+      reload: () =>
+        Effect.sync(() => {
+          reloads += 1;
+          for (const callback of providerTransforms) callback(providerEditor);
+        }),
     },
     session: {
-      hook: async (name, callback, hookOptions) => {
-        hooks.push({ name, callback, options: hookOptions });
-        const registration = { dispose: async () => {} };
-        disposals.push(registration);
-        return registration;
-      },
-      get: async () => state.session,
+      hook: (name, callback, hookOptions) =>
+        Effect.gen(function* () {
+          hooks.push({ name, callback, options: hookOptions });
+          const registration = { dispose: async () => {} };
+          yield* Effect.addFinalizer(() => Effect.sync(() => disposals.push(registration)));
+          return { dispose: Effect.void };
+        }),
+      get: () => Effect.succeed(state.session),
     },
     websearch: {
-      transform: async (callback) => {
-        callback({
-          add: (definition) => websearchProviders.push(definition),
-          default: {
-            get: () => websearchDefault,
-            set: (selection) => {
-              websearchDefault = selection;
+      transform: (callback) =>
+        Effect.sync(() => {
+          callback({
+            add: (definition) => websearchProviders.push(definition),
+            default: {
+              get: () => websearchDefault,
+              set: (selection) => {
+                websearchDefault = selection;
+              },
             },
-          },
-        });
-        return { dispose: async () => {} };
-      },
-      reload: async () => {},
+          });
+          return { dispose: Effect.void };
+        }),
+      reload: () => Effect.void,
     },
     tool: {
-      transform: async (callback) => {
-        callback({ add: (tool) => tools.push(tool) });
-        return { dispose: async () => {} };
-      },
-      reload: async () => {},
+      transform: (callback) =>
+        Effect.sync(() => {
+          callback({ add: (tool) => tools.push(tool) });
+          return { dispose: Effect.void };
+        }),
+      reload: () => Effect.void,
     },
     event: eventBus(),
   };
@@ -203,11 +190,36 @@ function harness(options = {}) {
   };
 }
 
+function exec(definition, input, context) {
+  return Effect.runPromise(definition.execute(input, context));
+}
+
+const cleanups = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) await cleanup();
+});
+
+async function setup(h) {
+  const scope = await Effect.runPromise(Scope.make());
+  const exit = await Effect.runPromiseExit(
+    plugin.effect(h.ctx).pipe(Effect.provideService(Scope.Scope, scope)),
+  );
+  assert.equal(exit._tag, "Success", `plugin effect failed: ${String(exit.cause)}`);
+  let closed = false;
+  const cleanup = async () => {
+    if (closed) return;
+    closed = true;
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+  };
+  cleanups.push(cleanup);
+  return cleanup;
+}
+
 test("registers the integration, provider, models, and hooks", async (t) => {
   const h = harness();
   t.after(h.restore);
 
-  const cleanup = await plugin.setup(h.ctx);
+  const cleanup = await setup(h);
   assert.equal(typeof cleanup, "function");
 
   const integration = h.integrations.get("blablador");
@@ -294,20 +306,20 @@ test("registers the browser approval method and stores the approved key as an oa
     );
   };
 
-  await plugin.setup(h.ctx);
+  await setup(h);
   const approval = h.methods.find((entry) => entry.method.type === "oauth");
   assert.ok(approval, "approval oauth method registered");
   assert.equal(approval.method.id, "approval");
   assert.equal(approval.method.label, "Approve in browser");
 
-  const auth = await approval.authorize({});
+  const auth = await Effect.runPromise(approval.authorize({}));
   assert.equal(auth.mode, "auto");
   assert.equal(auth.url, "https://token.example/approve");
   assert.match(auth.instructions, /WDJB-MJHT/);
   assert.ok(auth.expiresAt >= Date.now() + 59_000);
   assert.match(startBody.name, /^OpenCode on /);
   assert.equal(startBody.days, 365);
-  const credential = await auth.callback;
+  const credential = await Effect.runPromise(auth.callback);
   assert.equal(polls, 1);
   assert.deepEqual(credential, {
     type: "oauth",
@@ -333,22 +345,22 @@ test("falls back to the prefilled form when the handoff cannot start", async (t)
     return new Response("gateway down", { status: 500 });
   };
   console.warn = (...args) => warnings.push(args.join(" "));
-  await plugin.setup(h.ctx);
+  await setup(h);
   const approval = h.methods.find((entry) => entry.method.type === "oauth");
-  const auth = await approval.authorize({});
+  const auth = await Effect.runPromise(approval.authorize({}));
   assert.equal(auth.mode, "code");
   const prefilled = new URL(auth.url);
   assert.equal(prefilled.pathname, "/tokens/new");
   assert.match(prefilled.searchParams.get("name"), /^OpenCode on /);
   assert.equal(prefilled.searchParams.get("days"), "365");
   assert.equal(typeof auth.callback, "function");
-  const credential = await auth.callback("  pasted-key \n");
+  const credential = await Effect.runPromise(auth.callback("  pasted-key \n"));
   assert.equal(credential.access, "pasted-key");
   assert.equal(credential.type, "oauth");
   assert.equal(credential.refresh, "");
   assert.match(warnings.join(" "), /could not confirm the new API key/);
   assert.equal(warnings.join(" ").includes("pasted-key"), false, "the key never leaks into warnings");
-  await assert.rejects(auth.callback("   "), /No API key given/);
+  await assert.rejects(Effect.runPromise(auth.callback("   ")), /No API key given/);
 });
 
 test("a denied approval fails the oauth callback instead of polling again", async (t) => {
@@ -375,11 +387,11 @@ test("a denied approval fails the oauth callback instead of polling again", asyn
     polls += 1;
     return new Response('{"status":"denied"}', { status: 200 });
   };
-  await plugin.setup(h.ctx);
+  await setup(h);
   const approval = h.methods.find((entry) => entry.method.type === "oauth");
-  const auth = await approval.authorize({});
+  const auth = await Effect.runPromise(approval.authorize({}));
   assert.equal(auth.mode, "auto");
-  await assert.rejects(auth.callback, /denied in the browser/);
+  await assert.rejects(Effect.runPromise(auth.callback), /denied in the browser/);
   assert.equal(polls, 1, "stops after the final answer");
 });
 
@@ -400,35 +412,35 @@ test("catalog discovery resolves an oauth access token like a key", async (t) =>
       status: 200,
     });
   };
-  await plugin.setup(h.ctx);
+  await setup(h);
   assert.equal(authorization, "Bearer oauth-access-token");
 });
 
 test("maps explicit reasoning options and strips them for non-reasoning models", async (t) => {
   const h = harness();
   t.after(h.restore);
-  await plugin.setup(h.ctx);
+  await setup(h);
 
   const context = h.hooks.find((hook) => hook.name === "context").callback;
   const request = (id, options) => ({ model: { id, providerID: "blablador" }, system: [], options });
 
   const qwen = request("alias-code", { maxTokens: 256, reasoningEffort: "high" });
-  context(qwen);
+  Effect.runSync(context(qwen));
   assert.deepEqual(qwen.options, { maxTokens: 256, reasoningEffort: "high" });
 
   // Every level is offered since the 2026-12-22 unification: oss's xhigh goes through as itself.
   const oss = request("alias-fast", { reasoning_effort: "xhigh" });
-  context(oss);
+  Effect.runSync(context(oss));
   assert.deepEqual(oss.options, { reasoningEffort: "xhigh" });
 
   // qwen's max goes through as itself too; the clamp only fires for unknown words now.
   const qwenMax = request("alias-large", { reasoning_effort: "max" });
-  context(qwenMax);
+  Effect.runSync(context(qwenMax));
   assert.deepEqual(qwenMax.options, { reasoningEffort: "max" });
 
   // alias-code is permissive since the 2026-12-18 repoint, so max goes through as itself.
   const codeMax = request("alias-code", { reasoning_effort: "max" });
-  context(codeMax);
+  Effect.runSync(context(codeMax));
   assert.deepEqual(codeMax.options, { reasoningEffort: "max" });
 
   // A family with no reasoning: the 20 - EVE endpoint rejects every effort word, so the field is
@@ -438,23 +450,23 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
     reasoningEffort: "high",
     reasoning_effort: "high",
   });
-  context(anyEve);
+  Effect.runSync(context(anyEve));
   assert.deepEqual(anyEve.options, { maxTokens: 8 });
 
   // An unknown level clamps from the weakest end, mirroring pi's clamp.
   const unknown = request("alias-code", { reasoningEffort: "turbo" });
-  context(unknown);
+  Effect.runSync(context(unknown));
   assert.deepEqual(unknown.options, { reasoningEffort: "none" });
 
   const untouched = request("alias-code", {});
-  context(untouched);
+  Effect.runSync(context(untouched));
   assert.deepEqual(untouched.options, {});
 });
 
 test("keeps the gpt-oss Harmony recipient prefixed", async (t) => {
   const h = harness();
   t.after(h.restore);
-  await plugin.setup(h.ctx);
+  await setup(h);
 
   const context = h.hooks.find((hook) => hook.name === "context").callback;
   const request = (id) => ({ model: { id, providerID: "blablador" }, system: [], options: {} });
@@ -462,16 +474,16 @@ test("keeps the gpt-oss Harmony recipient prefixed", async (t) => {
   // A gateway that requires the `functions.` prefix drops a bare Harmony recipient, so gpt-oss
   // gets one line that keeps the prefix.
   const oss = request("alias-fast");
-  context(oss);
+  Effect.runSync(context(oss));
   assert.equal(oss.system.length, 1);
   assert.match(oss.system[0].text, /functions\.<tool_name>/);
 
-  context(oss);
+  Effect.runSync(context(oss));
   assert.equal(oss.system.length, 1, "the hint is added once, not per hook run");
 
   // Other families do not speak Harmony; the server prompt stays untouched.
   const qwen = request("alias-code");
-  context(qwen);
+  Effect.runSync(context(qwen));
   assert.deepEqual(qwen.system, []);
 });
 
@@ -507,7 +519,7 @@ test("Mistral history rewrite is bypassed for every alias it would truncate", as
       data: [...FALLBACK_MODELS, ...mistralIds.map((id) => ({ id }))],
     });
   };
-  t.after(await plugin.setup(h.ctx));
+  t.after(await setup(h));
 
   const toolIds = ["call_shared_prefix_first", "call_shared_prefix_second"];
   for (const id of modelIds) {
@@ -559,7 +571,7 @@ test("Mistral history rewrite is bypassed for every alias it would truncate", as
     ["alias-blablador-5-flash", "alias-mistral5-flash"],
   ]) {
     h.state.session = { model: { providerID: "blablador", id: neutralId } };
-    await countTool.execute(
+    await exec(countTool, 
       { text: "hello" },
       { sessionID: "s1", signal: new AbortController().signal },
     );
@@ -593,7 +605,7 @@ test("uses the live catalog when discovery succeeds", async (t) => {
     );
   };
 
-  await plugin.setup(h.ctx);
+  await setup(h);
 
   assert.equal(seen.url, `${BASE_URL}/models`);
   assert.equal(seen.init.headers.authorization, "Bearer live-token");
@@ -629,7 +641,7 @@ test("a stored /connect key wins over the env var and is trimmed", async (t) => 
     });
   };
 
-  await plugin.setup(h.ctx);
+  await setup(h);
 
   // A pasted key with whitespace must not go to the wire as-is: the gateway 401s on it.
   assert.equal(authorization, "Bearer stored-token");
@@ -651,7 +663,7 @@ test("falls back to the bundled catalog when discovery fails", async (t) => {
   };
   console.warn = (...args) => warnings.push(args.join(" "));
 
-  await plugin.setup(h.ctx);
+  await setup(h);
 
   assert.equal(h.providers.get("blablador").models.size, FALLBACK_MODELS.length);
   assert.match(warnings[0], /network down/);
@@ -660,7 +672,7 @@ test("falls back to the bundled catalog when discovery fails", async (t) => {
 });
 
 test("the ten-minute tick republishes only when an alias moved", async (t) => {
-  t.mock.timers.enable({ apis: ["setInterval"] });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const h = harness({ token: "live-token" });
   const originalFetch = globalThis.fetch;
   let fetches = 0;
@@ -680,7 +692,8 @@ test("the ten-minute tick republishes only when an alias moved", async (t) => {
     h.restore();
   });
 
-  const cleanup = await plugin.setup(h.ctx);
+  const cleanup = await setup(h);
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(h.reloads(), 0, "startup publishes through the transform, not a reload");
 
   // JSC adds an alias while the TUI stays open: the tick is the only thing that notices.
@@ -713,20 +726,20 @@ test("the ten-minute tick republishes only when an alias moved", async (t) => {
 test("trims the Authorization header on inference requests", async (t) => {
   const h = harness();
   t.after(h.restore);
-  await plugin.setup(h.ctx);
+  await setup(h);
 
   const httpHook = h.hooks.find((hook) => hook.name === "http.request").callback;
 
   const padded = { request: { headers: new Headers({ authorization: "Bearer   secret-padded  " }) } };
-  httpHook(padded);
+  Effect.runSync(httpHook(padded));
   assert.equal(padded.request.headers.get("authorization"), "Bearer secret-padded");
 
   const clean = { request: { headers: new Headers({ authorization: "Bearer clean" }) } };
-  httpHook(clean);
+  Effect.runSync(httpHook(clean));
   assert.equal(clean.request.headers.get("authorization"), "Bearer clean");
 
   const foreign = { request: { headers: new Headers({ authorization: "Token abc" }) } };
-  httpHook(foreign);
+  Effect.runSync(httpHook(foreign));
   assert.equal(foreign.request.headers.get("authorization"), "Token abc");
 });
 
@@ -753,7 +766,7 @@ test("credential switch re-discovers and reloads the provider", async (t) => {
     });
   };
 
-  await plugin.setup(h.ctx);
+  await setup(h);
   assert.equal(h.providers.get("blablador").models.has("alias-just-appeared"), false);
 
   // Another integration's credential switch must not trigger a blablador reload.
@@ -789,13 +802,13 @@ test("registers the count_tokens tool and counts via /tokenize", async (t) => {
     });
   };
 
-  await plugin.setup(h.ctx);
+  await setup(h);
 
   const countTool = h.tools.find((tool) => tool.name === "count_tokens");
   assert.ok(countTool, "count_tokens tool registered");
   assert.equal(typeof countTool.execute, "function");
 
-  const result = await countTool.execute(
+  const result = await exec(countTool, 
     { text: "hello world", model: "alias-fast" },
     { sessionID: "s1", signal: new AbortController().signal },
   );
@@ -807,13 +820,13 @@ test("registers the count_tokens tool and counts via /tokenize", async (t) => {
 
   // A user reserve replaces the outputCap headroom: 5 + 120000 fits 131072, but add-on semantics
   // (5 + 120000 + outputCap(131072)) would not — proves replace, not add.
-  const replaced = await countTool.execute(
+  const replaced = await exec(countTool, 
     { text: "hello world", model: "alias-fast", reserve: 120000 },
     { sessionID: "s1", signal: new AbortController().signal },
   );
   assert.equal(replaced.metadata.fits, true);
   // And a tight reserve fails where the default headroom passes.
-  const tight = await countTool.execute(
+  const tight = await exec(countTool, 
     { text: "hello world", model: "alias-fast", reserve: 131068 },
     { sessionID: "s1", signal: new AbortController().signal },
   );
@@ -843,13 +856,13 @@ test("registers the rerank tool and ranks via /rerank", async (t) => {
     });
   };
 
-  await plugin.setup(h.ctx);
+  await setup(h);
 
   const tool = h.tools.find((t) => t.name === "rerank");
   assert.ok(tool, "rerank tool registered");
   assert.equal(typeof tool.execute, "function");
 
-  const result = await tool.execute(
+  const result = await exec(tool, 
     { query: "glue for cork", documents: ["alpha", "beta"] },
     { sessionID: "s1", signal: new AbortController().signal },
   );
@@ -897,12 +910,12 @@ test("registers the ocr tool, reads a local image, and calls chat completions", 
     });
   };
 
-  await plugin.setup(h.ctx);
+  await setup(h);
 
   const tool = h.tools.find((entry) => entry.name === "ocr");
   assert.ok(tool, "ocr tool registered");
   const context = { sessionID: "s1", agent: "a1", signal: new AbortController().signal };
-  const result = await tool.execute({ image: "page.png" }, context);
+  const result = await exec(tool, { image: "page.png" }, context);
   assert.equal(seen.url, `${BASE_URL}/chat/completions`);
   assert.equal(seen.auth, "Bearer tok");
   assert.equal(seen.body.model, "alias-ocr");
@@ -914,20 +927,20 @@ test("registers the ocr tool, reads a local image, and calls chat completions", 
   assert.deepEqual(h.permissions, [{ sessionID: "s1", agent: "a1", action: "read", resources: [png] }]);
 
   // Data URLs skip the filesystem read and permission assertion.
-  const fromUrl = await tool.execute({ image: "data:image/png;base64,AAAA" }, context);
+  const fromUrl = await exec(tool, { image: "data:image/png;base64,AAAA" }, context);
   assert.equal(fromUrl.content, "HELLO OCR 123");
   assert.equal(h.permissions.length, 1);
 
   // A PDF is rejected before any OCR request.
   writeFileSync(join(dir, "page.pdf"), "%PDF-1.7");
-  const pdf = await tool.execute({ image: "page.pdf" }, context);
+  const pdf = await exec(tool, { image: "page.pdf" }, context);
   assert.match(pdf.content, /unsupported image format/);
 });
 
 test("registers the Blablador websearch provider without claiming the default", async (t) => {
   const h = harness();
   t.after(h.restore);
-  await plugin.setup(h.ctx);
+  await setup(h);
   assert.equal(h.websearchProviders.length, 1);
   assert.equal(h.websearchProviders[0].id, "blablador");
   assert.equal(typeof h.websearchProviders[0].execute, "function");
@@ -939,7 +952,7 @@ test("keeps a websearch default the user already configured", async (t) => {
   for (const preset of ["google", false]) {
     const h = harness({ websearchDefault: preset });
     t.after(h.restore);
-    await plugin.setup(h.ctx);
+    await setup(h);
     assert.equal(h.websearchDefault(), preset);
   }
 });
@@ -964,9 +977,9 @@ test("websearch leaves out a publish date SearXNG did not report", async (t) => 
     });
   };
 
-  await plugin.setup(h.ctx);
+  await setup(h);
   const provider = h.websearchProviders.find((entry) => entry.id === "blablador");
-  const results = await provider.execute({ query: "q" }, { signal: new AbortController().signal });
+  const results = await exec(provider, { query: "q" }, { signal: new AbortController().signal });
   // OpenCode's Result schema rejects a present `published: undefined`; the key must be absent.
   assert.deepEqual(results[0], { url: "https://example.com", title: "t", content: "c", time: {} });
 });
