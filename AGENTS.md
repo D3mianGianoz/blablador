@@ -116,7 +116,8 @@ These are facts about the gateway, not about the packages:
 - Recommended sampling (ported 2026-12-25 from `surak/blablador-ios` `shared/src/lib.rs`
   `recommended_sampling`): `blablador-core`'s `recommendedSampling(model, thinking)` matches the
   family in lowercased `<root> <id>`, rejects dotted/numeric generation suffixes so `qwen3` never
-  matches Qwen3.8 or Qwen35 and `kimi-k2` never matches Kimi K3 or later, skips non-chat ids via
+  matches Qwen3.8 or Qwen35, and deliberately narrows upstream's substring match for `kimi-k2` so
+  only the Kimi-K2-Instruct generation matches (K2.x and K20 excluded), skips non-chat ids via
   `NOT_CHAT` on the id only, and returns `{ temperature, topP }` (null when the makers publish no
   recommendation; `topP` null for Kimi K2). Card sources: Qwen3-32B "Best Practices" (thinking
   0.6/0.95, non-thinking 0.7/0.8), Qwen4-35B-A3B (thinking 1.0/0.95, non-thinking 0.7/0.8),

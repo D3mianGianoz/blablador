@@ -444,7 +444,7 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
   // An unknown level clamps from the weakest end, mirroring pi's clamp.
   const unknown = request("alias-code", { reasoningEffort: "turbo" });
   context(unknown);
-  assert.deepEqual(unknown.options, { reasoningEffort: "none", temperature: 1, topP: 0.95 });
+  assert.deepEqual(unknown.options, { reasoningEffort: "none", temperature: 0.7, topP: 0.8 });
 
   const untouched = request("alias-code", {});
   context(untouched);

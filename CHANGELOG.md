@@ -13,7 +13,8 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   gpt-oss and Kimi K2. Both hosts apply them only when the user set no temperature/top_p: pi sets
   per-thinking-level model `samplingParams`, OpenCode fills `temperature`/`topP` in its request
   sanitizer. Explicit user settings always win, and pre-sampling pi stored rows gain the defaults on
-  restore.
+  restore. Kimi K2 deliberately uses a stricter generation guard than upstream's substring match,
+  excluding K2.x cards from the Kimi-K2-Instruct recommendation.
 
 ### Changed
 - All three packages move to 0.6.0 in lockstep (core plus both host pins).
