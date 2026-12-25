@@ -363,6 +363,34 @@ test("falls back to the prefilled form when the handoff cannot start", async (t)
   await assert.rejects(Effect.runPromise(auth.callback("   ")), /No API key given/);
 });
 
+test("the handoff applies the 15s per-request timeout", async (t) => {
+  const h = harness({ token: undefined });
+  const originalFetch = globalThis.fetch;
+  const originalTimeout = AbortSignal.timeout;
+  const timeouts = [];
+  let sawAborted = false;
+  const expired = AbortSignal.abort(new Error("timeout"));
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    AbortSignal.timeout = originalTimeout;
+    h.restore();
+  });
+  AbortSignal.timeout = (ms) => {
+    timeouts.push(ms);
+    return expired;
+  };
+  globalThis.fetch = async (_url, init) => {
+    sawAborted = init.signal?.aborted === true;
+    throw new Error("aborted");
+  };
+  await setup(h);
+  const approval = h.methods.find((entry) => entry.method.type === "oauth");
+  const auth = await Effect.runPromise(approval.authorize({}));
+  assert.equal(auth.mode, "code");
+  assert.ok(timeouts.includes(15_000), `expected 15000ms timeout, got ${timeouts.join(",")}`);
+  assert.equal(sawAborted, true, "the fetch signal carries the timeout");
+});
+
 test("a denied approval fails the oauth callback instead of polling again", async (t) => {
   const h = harness({ token: undefined });
   const originalFetch = globalThis.fetch;

@@ -112,17 +112,20 @@ function attempt<A>(run: (signal: AbortSignal) => Promise<A>) {
   );
 }
 
+function withKeyTimeout(signal: AbortSignal): AbortSignal {
+  return AbortSignal.any([signal, AbortSignal.timeout(KEY_FETCH_TIMEOUT_MS)]);
+}
+
 function waitForApproval(started: KeyRequestStarted): Effect.Effect<Credential.OAuth, Error> {
   return Effect.gen(function* () {
     let interval = started.interval;
     const deadline = Date.now() + (started.expiresIn + 30) * 1000;
     while (Date.now() < deadline) {
-      // Effect.sleep/Effect.tryPromise are interruptible: a cancelled /connect stops the loop
-      // (and aborts an in-flight poll fetch) instead of waiting for the deadline.
+      // Interruptible sleep and fetch: a cancelled /connect stops the loop and aborts the poll.
       yield* Effect.sleep(interval * 1000);
       if (Date.now() > deadline) break;
       const answer = yield* attempt((signal) =>
-        pollKeyRequest(started.requestId, { signal }) as Promise<KeyRequestPoll>,
+        pollKeyRequest(started.requestId, { signal: withKeyTimeout(signal) }) as Promise<KeyRequestPoll>,
       );
       if (!answer.ok) return yield* Effect.fail(answer.error);
       interval = nextInterval(interval, answer.value);
@@ -143,7 +146,7 @@ function authorizeKeyRequest(): Effect.Effect<IntegrationOAuthAuthorization, nev
   return Effect.gen(function* () {
     const device = keyName("OpenCode", hostname());
     const started = yield* Effect.promise((signal) =>
-      startKeyRequest(device, { days: KEY_LIFETIME_DAYS, signal }),
+      startKeyRequest(device, { days: KEY_LIFETIME_DAYS, signal: withKeyTimeout(signal) }),
     );
     if (!started) {
       const url = newTokenUrl(device, tokenDescription(device, today()), KEY_LIFETIME_DAYS);
@@ -275,8 +278,7 @@ export default Plugin.define({
                 .resolve(connection)
                 .pipe(Effect.orElseSucceed(() => undefined))
             : undefined;
-          // The handoff stores the Blablador key as an OAuth access token (the device flow is an
-          // oauth integration method); core's resolver accepts the key shape both hosts use.
+          // The handoff stores the key as an OAuth access token; core resolves the shared key shape.
           const forCore =
             credential?.type === "oauth" ? { type: "key", key: credential.access } : credential;
           return resolveToken(
@@ -292,25 +294,14 @@ export default Plugin.define({
         return Effect.gen(function* () {
           const token = yield* currentToken();
           if (!token) return false;
-          const result = yield* Effect.matchEffect(
-            Effect.tryPromise({
-              try: (signal) =>
-                fetchLiveModels(
-                  token,
-                  AbortSignal.any([signal, AbortSignal.timeout(FETCH_TIMEOUT_MS)]),
-                ),
-              catch: (error) => (error instanceof Error ? error : new Error(String(error))),
-            }),
-            {
-              onSuccess: (models) => Effect.succeed({ ok: true as const, models }),
-              onFailure: (error) => Effect.succeed({ ok: false as const, error }),
-            },
+          const result = yield* attempt((signal) =>
+            fetchLiveModels(token, AbortSignal.any([signal, AbortSignal.timeout(FETCH_TIMEOUT_MS)])),
           );
           if (result.ok) {
             lastError = "";
-            if (catalogSignature(result.models) === catalogSignature(catalog.models)) return false;
-            catalog.models = result.models;
-            catalog.roots = new Map(result.models.map((model) => [model.id, model.root]));
+            if (catalogSignature(result.value) === catalogSignature(catalog.models)) return false;
+            catalog.models = result.value;
+            catalog.roots = new Map(result.value.map((model) => [model.id, model.root]));
             return true;
           }
           const message = result.error.message;
