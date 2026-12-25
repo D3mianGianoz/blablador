@@ -49,8 +49,8 @@ and the measured context and reasoning tables:
   adapters refresh `/v1/models` and keep a bundled fallback for cold starts.
 - **Context windows that are real.** 1,048,576 / 262,144 / 131,072 tokens, measured against
   the gateway, instead of a blanket 98k cap.
-- **Reasoning levels that don't 400.** Each family offers only the `reasoning_effort` words its
-  backend accepts.
+- **Reasoning levels that don't 400.** Every model offers the full ladder (off/none plus
+  minimal..max); JSC unified the effort vocabularies on 2026-12-22.
 - **The output ceiling the gateway enforces** (16,384 tokens), so reasoning can't eat the whole answer.
 - **Tools beyond chat**, registered by both adapters: `count_tokens` to check a prompt fits, `rerank`
   to rank passages, and `ocr` to read text from an image.
@@ -70,7 +70,7 @@ Install the host packages above; published hosts resolve `blablador-core` from t
 
 ### Build your own adapter
 
-`blablador-core` is host-agnostic: family patterns, per-family `reasoning_effort` vocabularies, the
+`blablador-core` is host-agnostic: family patterns, the shared `reasoning_effort` map, the
 live `/v1/models` merge, token trimming, output caps. It is plain ESM with zero dependencies. If you
 want Blablador in a coding tool or agent not covered here, build that adapter on top of it instead of
 re-deriving the catalog by hand. Contributions and new adapters are welcome; start with

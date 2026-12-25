@@ -65,6 +65,17 @@ makes that drift harder to cause; it does not make the rule optional.
   create a fresh one in the Token Generator and `gh secret set BLABLADOR_API_TOKEN -R
   D3mianGianoz/blablador`.
 
+Pi's live checklist (`test/behaviour.mjs`) drives the real CLI against the live API and asserts on
+the `--mode json` event stream: ordinary text with usage, a thinking level end to end, a tool call
+with empty assistant text, image input, unicode round-trip, context overflow (compaction events),
+abort on SIGINT, and the SIGINT→SIGKILL escalation against an offline stub. Deliberately not
+covered: malformed or partial streams (they live in pi-ai's stream code, which the extension does
+not touch), cross-provider session handoff (needs a second provider), and the offline/partial-catalog
+merge path (needs a mock server). The hard-kill test proves the escalation mechanism with a 300ms
+grace; the shipped 30s value is a judgement call about 429 backoff, not a measured number. One
+failure mode belongs to pi rather than the extension: when overflow cannot be compacted away (a
+single attachment larger than the window), pi exits 0 having printed nothing.
+
 ## Gateway facts (measured, not from the docs — trust these over guesses)
 
 - `/v1/models` carries no capability metadata and JSC says the alias set comes and goes without
@@ -90,10 +101,18 @@ These are facts about the gateway, not about the packages:
 
 - Window probe: ask for more output than the gateway allows; the 400 body states the real ceiling.
   `POST /v1/chat/completions` with a tiny message and `max_tokens` above the ceiling, read
-  `max_model_len` from the error. The 1M deployments are 1,048,576. `alias-fast` and
-  `deepseek-v4.1-flash-at-hzdr` accept any `max_tokens` and cannot be probed this way. A
-  completion's `response.model` names the deployment behind an alias — that is how you notice a
-  repoint.
+  `max_model_len` from the error:
+
+  ```bash
+  curl -s -X POST https://api.blablador.fz-juelich.de/v1/chat/completions \
+    -H "Authorization: Bearer $BLABLADOR_API_TOKEN" -H "Content-Type: application/json" \
+    -d '{"model":"alias-code","messages":[{"role":"user","content":"hi"}],"max_tokens":2000000}' |
+    grep -o 'max_model_len[^,}]*'
+  ```
+
+  The 1M deployments are 1,048,576. `alias-fast` and `deepseek-v4.1-flash-at-hzdr` accept any
+  `max_tokens` and cannot be probed this way. A completion's `response.model` names the deployment
+  behind an alias — that is how you notice a repoint.
 - Effort probe (2026-12-09, every live chat model; re-measured 2026-12-18 after the JSC
   harmonization repoints; superseded 2026-12-22 by the unification note below): the vocabulary
   follows the alias, not the weights — alias-code and
