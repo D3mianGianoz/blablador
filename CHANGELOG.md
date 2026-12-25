@@ -2,7 +2,7 @@
 
 Notable changes to the blablador packages. The monorepo releases in lockstep: a bump moves
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
-Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
+Earlier releases (0.1.0 – 0.1.4) are on npm; see git history for details.
 
 ## 0.4.0
 
