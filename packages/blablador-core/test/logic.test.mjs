@@ -1137,3 +1137,31 @@ test("the 2026-12-14 gateway payload merges to one entry per deployment", () => 
   assert.equal(expected.length, 23);
   assert.equal(JSON.stringify(mergeLiveModels(payload)), JSON.stringify(expected));
 });
+
+// Live shape on 2026-12-25: the rootless hzdr entry's router metadata is openai-style (max_input_tokens,
+// no root, no max_model_len); it must not grow a null-root route at DEFAULT_CONTEXT.
+test("a rootless entry with openai-style router metadata keeps its reported window and vision", () => {
+  const [model] = mergeLiveModels([
+    {
+      id: "deepseek-v4.1-flash-at-hzdr",
+      root: null,
+      max_input_tokens: 1_048_576,
+      router_instances: [
+        {
+          endpoint_id: "e",
+          metadata: {
+            id: "deepseek-v4.1-flash-at-hzdr",
+            root: null,
+            backend_instances: [
+              { client_id: "c", metadata: { id: "deepseek-v4.1-flash-at-hzdr", max_input_tokens: 1_048_576, max_output_tokens: 1_048_576, mode: "chat" } },
+            ],
+          },
+        },
+      ],
+    },
+  ]);
+  assert.equal(model.contextWindow, 1_048_576);
+  assert.equal(model.routes, undefined);
+  assert.equal(supportsVision(model), true);
+  assert.equal(displayName(model), "DeepSeek-V4.1-Flash-At-HZDR (1M)");
+});

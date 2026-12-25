@@ -426,7 +426,11 @@ function routerRoutes(entry, topRoot, reportedWindow) {
     }
     for (const backend of backends) {
       const bm = backend?.metadata ?? {};
-      raw.push({ root: bm.root, max: bm.max_model_len });
+      // Openai-style rootless metadata carries max_input_tokens and no root: without this guard it
+      // fabricates a null-root route at DEFAULT_CONTEXT and drops the reported window and vision.
+      if (positiveWindow(bm.max_model_len) || (typeof bm.root === "string" && bm.root.length > 0)) {
+        raw.push({ root: bm.root, max: bm.max_model_len });
+      }
     }
   }
   const explicitByRoot = new Map();
