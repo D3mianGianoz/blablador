@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
-import { fetchLiveModels, TOKEN_ENV } from "blablador-core";
+import { fetchLiveModels, NOT_CHAT, TOKEN_ENV } from "blablador-core";
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
 const token = (process.env[TOKEN_ENV] ?? "").trim();
@@ -80,7 +80,10 @@ try {
   check("plugin published models", ids.size >= 5, `ids=${ids.size}`);
 
   const expectedIDs = expected.map((model) => model.id).sort();
-  const listedIDs = [...ids].sort();
+  // The gateway answer is chat-only (NOT_CHAT), while what the CLI prints is a host choice:
+  // v2.6.7 leaves image-type models out of `models`, a pinned or newer host may list them.
+  // Filtering the printed list to chat ids keeps the strict comparison stable either way.
+  const listedIDs = [...ids].filter((id) => !NOT_CHAT.test(id)).sort();
   const same = expectedIDs.length === listedIDs.length && expectedIDs.every((id, i) => id === listedIDs[i]);
   check(
     "published catalog matches the live gateway answer",
