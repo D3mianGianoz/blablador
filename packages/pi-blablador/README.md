@@ -65,8 +65,10 @@ deployment is the one exception: the field is never sent to it.
 
 `alias-*` ids, one per deployment, plus the three verified unaliased ids:
 `deepseek-v4.1-flash-at-hzdr` and two descriptive prose rows, shown as their deployment root.
-Rows read `alias (deployment)`, alias first, so what you type leads the row. The catalog is an
-allowlist, not a blocklist: most non-alias entries the API returns are noise (embedding shims,
+The one-row-per-deployment rule covers all of them: a named alias wins a shared root, so a prose
+row appears only while no alias serves its deployment. Rows read `alias (deployment)`, alias
+first, so what you type leads the row. The catalog is an allowlist, not a blocklist: most
+non-alias entries the API returns are noise (embedding shims,
 rerankers, image/video/voice, an anonymizer, tool-broken rows), so a new unaliased chat model
 stays invisible until it is added in a release. Only four chat aliases are documented stable;
 experimental aliases can disappear without notice.
@@ -82,7 +84,7 @@ Measured, not guessed: ask the gateway for more output than it allows and the 40
 ceiling. The six-row floor carries 1,048,576 (`alias-huge`, `deepseek-v4.1-flash-at-hzdr`),
 940,000 (`alias-large`), 262,144 (`alias-code`) and 131,072 (`alias-fast`, `alias-eve`). The live
 report wins if it differs; known roots fill missing windows and an unknown root defaults to
-131,072. Output is capped at 16k tokens so reasoning cannot consume the whole answer budget.
+131,072. Output is capped at 16k tokens so the request never exceeds the gateway's ceiling.
 
 ## Gateway facts
 
@@ -96,7 +98,8 @@ report wins if it differs; known roots fill missing windows and an unknown root 
   `alias-eve` and `alias-ocr` are named exceptions. See the
   [rate-limit guide](https://sdlaml.pages.jsc.fz-juelich.de/ai/guides/blablador_rate_limits/).
 
-A live answer that shrinks below 5 chat aliases is treated as a gateway glitch and ignored; the
-last good list is kept. Do not hardcode aliases in your own code; JSC says they come and go.
+A live answer that carries fewer than five chat models, counted before the per-deployment
+dedupe, is treated as a gateway glitch and ignored; the last good list is kept. Do not hardcode
+aliases in your own code; JSC says they come and go.
 
 MIT licensed.

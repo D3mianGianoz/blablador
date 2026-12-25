@@ -6,8 +6,8 @@ OpenAI-compatible API, with the models, context ceilings and reasoning levels th
 supports.
 
 - **All chat aliases**, with a six-model fallback catalog and live `/v1/models` discovery.
-- **Measured context windows**: from 131,072 up to 1,048,576 tokens, measured against the
-  gateway, instead of a blanket 98k cap.
+- **Measured context windows**: the fallback floor spans 131,072 up to 1,048,576 tokens,
+  measured against the gateway, instead of a blanket 98k cap.
 - **16,384-token output ceiling**, matching the gateway limit that otherwise causes HTTP 400s.
 - **Reasoning variants for every level**: the gateway unified its effort vocabularies on
   2026-12-22, so every model offers none plus minimal..max.
@@ -49,9 +49,10 @@ Helmholtz Codebase tokens still work until October 2027.
 
 The provider is auto-activated once OpenCode can see a credential. Discovery and requests use the
 stored `/connect` key when one exists and the env var otherwise; keys are trimmed, because a
-pasted token with surrounding whitespace is what the gateway 401s on. If discovery fails or
-returns fewer than five chat models, the bundled catalog is used and a warning is logged.
-Switching the credential re-runs discovery without a restart.
+pasted token with surrounding whitespace is what the gateway 401s on. On first load the plugin
+queries `/v1/models` with that credential; if discovery fails or returns fewer than five chat
+models, the bundled catalog is used and a warning is logged. A later failure keeps the current
+catalog. Switching the credential re-runs discovery without a restart.
 
 ## Use
 
@@ -59,7 +60,7 @@ Select **Blablador** in the model picker. Rows read `<deployment> (<alias>)`, an
 keeps one alias per deployment (the named-rate row wins a collision), so the list matches what the
 gateway serves right now. Every model exposes the full variant ladder, none plus minimal..max;
 picking no variant leaves the field unset, so the backend default applies. The output cap is
-16,384 tokens, including reasoning tokens.
+at most 16,384 tokens, including reasoning tokens.
 
 ## Tools
 
@@ -116,7 +117,8 @@ Facts from JSC's access guide that change how you should use this plugin:
 Discovery runs at startup, whenever the Blablador credential changes, and on a ten-minute timer:
 the plugin keeps `alias-*` chat models plus the verified unaliased ids, drops embeddings,
 rerankers, image/video/voice and other non-chat models, fills missing roots and context windows
-from the bundled floor, and replaces the fallback list only if at least five chat models remain.
+from the bundled floor, and replaces the fallback list only when the gateway answer carries at
+least five chat models, counted before the per-deployment dedupe.
 The provider is republished only when the ids, roots or windows actually changed, and the output
 cap shrinks below 16,384 for any model whose live window is smaller than the gateway ceiling, so
 the prompt always keeps room inside the window.

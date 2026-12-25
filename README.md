@@ -45,11 +45,12 @@ and the measured context and reasoning tables:
 
 - **A live catalog.** The `alias-*` models JSC serves change without notice, so the
   adapters refresh `/v1/models` and keep a bundled fallback for cold starts.
-- **Context windows that are real.** From 131,072 up to 1,048,576 tokens, measured against the
-  gateway, instead of a blanket 98k cap.
+- **Context windows that are real.** The fallback floor spans 131,072 up to 1,048,576 tokens,
+  measured against the gateway, instead of a blanket 98k cap.
 - **Reasoning levels that don't 400.** Every model offers the full ladder (off/none plus
   minimal..max); JSC unified the effort vocabularies on 2026-12-22.
-- **The output ceiling the gateway enforces** (16,384 tokens), so reasoning can't eat the whole answer.
+- **The output ceiling the gateway enforces** (16,384 tokens), shrunk per model so prompt plus
+  output always fits the window.
 - **Tools beyond chat**, registered by both adapters: web search through Blablador's anonymous
   SearXNG instance (a Pi tool; an opt-in OpenCode websearch provider), `count_tokens` to check a
   prompt fits, `rerank` to rank passages, and `ocr` to read text from an image.
