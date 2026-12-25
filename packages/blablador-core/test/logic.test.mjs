@@ -367,6 +367,9 @@ test("displayName formats mixed route profiles with short root descriptors", () 
     ],
   };
   assert.equal(displayName(eve), "EVE-Instruct (eve-esa 131k+serving 131k)");
+  assert.equal(displayName({ ...eve, root: eve.routes[1].root }), displayName(eve));
+  assert.equal(displayName({ ...eve, root: eve.routes[1].root, routes: [...eve.routes].reverse() }),
+    "EVE-Instruct (serving 131k+eve-esa 131k)");
   // Vision still follows the top-level root decision.
   assert.equal(supportsVision(large), true);
   assert.equal(supportsVision(code), true);
@@ -420,8 +423,17 @@ test("route profiles require vision on every route", () => {
     contextWindow: 131_072,
     routes: [{ root: "made-up/Root", contextWindow: 131_072 }],
   };
-  assert.equal(supportsVision(rootless), true);
-  assert.equal(visionRecorded(rootless), true);
+  assert.equal(supportsVision(rootless), false);
+  assert.equal(visionRecorded(rootless), false);
+  assert.equal(supportsVision({ ...rootless, routes: undefined }), true);
+  assert.equal(visionRecorded({ ...rootless, routes: undefined }), true);
+  const historicalAlias = { ...rootless, id: "alias-qwen3.8-flash-next", routes: [
+    { root: "openai/gpt-oss-120b", contextWindow: 131_072 },
+  ] };
+  assert.equal(supportsVision(historicalAlias), false);
+  assert.equal(visionRecorded(historicalAlias), true);
+  assert.equal(supportsVision({ ...historicalAlias, routes: undefined }), false);
+  assert.equal(visionRecorded({ ...historicalAlias, routes: undefined }), false);
   const knownAlias = {
     id: "alias-large",
     root: qwen,
@@ -483,7 +495,7 @@ test("mergeLiveModels keeps chat aliases and fills omitted metadata from the fal
     { id: "alias-new", root: null, contextWindow: 65_536 },
     { id: "alias-unknown", root: null, contextWindow: DEFAULT_CONTEXT },
     { id: "deepseek-v4.1-flash-at-hzdr", root: "deepseek-ai/DeepSeek-V4.1-Flash-1017", contextWindow: 100_000 },
-    { id: "alias-code", root: "Qwen/Qwen4-35B-A3B-FP8", contextWindow: 262_144 },
+    { ...FALLBACK_MODELS.find((model) => model.id === "alias-code") },
   ]);
 });
 
@@ -614,6 +626,43 @@ test("mergeLiveModels keeps nested backend routes when a parent root exists", ()
     { root: awq.root, contextWindow: 940_000 },
     { root: nvfp4.root, contextWindow: 262_144 },
   ]);
+});
+
+test("mergeLiveModels retains unidentified backends and does not dedupe incomplete profiles", () => {
+  const awq = "/p/scratch/chpsadm/strube1/models/Qwen3.8-Flash-Next-AWQ-W4A16";
+  const router = (backend) => [{ metadata: {
+    root: awq, max_model_len: 940_000, backend_instances: [backend],
+  } }];
+  const models = mergeLiveModels([
+    { id: "alias-large", root: awq, max_model_len: 940_000, router_instances: router({ metadata: { max_model_len: 262_144 } }) },
+    { id: "alias-other", root: awq, max_model_len: 940_000, router_instances: router({ metadata: { max_model_len: 262_144 } }) },
+    { id: "alias-pinned", root: awq, max_model_len: 940_000, router_instances: [{ metadata: { root: awq, max_model_len: 940_000 } }] },
+  ]);
+  assert.equal(models.length, 3);
+  for (const id of ["alias-large", "alias-other"]) {
+    const model = models.find((entry) => entry.id === id);
+    assert.equal(model.contextWindow, 262_144);
+    assert.deepEqual(model.routes, [
+      { root: awq, contextWindow: 940_000 },
+      { root: null, contextWindow: 262_144 },
+    ]);
+    assert.equal(supportsVision(model), false);
+    assert.equal(visionRecorded(model), false);
+  }
+});
+
+test("mergeLiveModels retains matching fallback routes when live routes are omitted", () => {
+  const known = FALLBACK_MODELS.find((model) => model.id === "alias-large");
+  const [model] = mergeLiveModels([{ id: known.id, root: known.root, max_model_len: 800_000 }]);
+  assert.deepEqual(model.routes, [
+    { ...known.routes[0], contextWindow: 800_000 },
+    known.routes[1],
+  ]);
+  assert.equal(model.contextWindow, 262_144);
+  assert.equal(model.topLevelContextWindow, 800_000);
+  const [repointed] = mergeLiveModels([{ id: known.id, root: "openai/gpt-oss-120b", max_model_len: 131_072 }]);
+  assert.equal(repointed.routes, undefined);
+  assert.equal(supportsVision(repointed), false);
 });
 
 test("mergeLiveModels prefers reported windows over ROOTS and defaults for sparse metadata", () => {
@@ -1064,7 +1113,7 @@ test("the 2026-12-14 gateway payload merges to one entry per deployment", () => 
     {"id":"alias-deepseek-v41-flash-booster","root":"/p/scratch/chpsadm/strube1/models/DeepSeek-V4.1-Flash-1214","contextWindow":1048576},
     {"id":"deepseek-v4.1-flash-at-hzdr","root":null,"contextWindow":1048576},
     {"id":"alias-ergo","root":"/p/scratch/chpsadm/strube1/models/Ergo","contextWindow":524288},
-    {"id":"alias-eve","root":"eve-esa/EVE-Instruct","contextWindow":131072},
+    {...FALLBACK_MODELS.find((model) => model.id === "alias-eve")},
     {"id":"alias-glm-5.3-flash","root":"/p/scratch/chpsadm/strube1/models/GLM-5.3-Flash-AWQ-W4A16","contextWindow":1048576},
     {"id":"alias-science","root":"/p/scratch/chpsadm/strube1/models/Hydrogen-1.0-NVFP4","contextWindow":262144},
     {"id":"alias-arete","root":"/p/haicluster/llama/FastChat/models/HyperArete-27B-W4A16","contextWindow":150000},
@@ -1074,14 +1123,15 @@ test("the 2026-12-14 gateway payload merges to one entry per deployment", () => 
     {"id":"alias-mimo-v2.6-flash","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Flash-RL","contextWindow":524288},
     {"id":"alias-huge","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL","contextWindow":1048576},
     {"id":"alias-muse-spark","root":"/p/scratch/chpsadm/strube1/models/Muse-Spark-Open-816B-A42B","contextWindow":1048576},
-    {"id":"alias-large","root":"nvidia/Qwen3.8-Flash-Next-NVFP4","contextWindow":262144},
+    {"id":"alias-qwen3.8-flash-next","root":"nvidia/Qwen3.8-Flash-Next-NVFP4","contextWindow":262144},
     {"id":"alias-fast","root":"openai/gpt-oss-120b","contextWindow":131072},
     {"id":"alias-code","root":"Qwen/Qwen3.8-27B-FP8","contextWindow":262144},
     {"id":"alias-qwen4-35b","root":"Qwen/Qwen4-35B-A3B-FP8","contextWindow":1048576},
     {"id":"alias-hyperqwen","root":"/p/haicluster/llama/FastChat/models/HyperQwen/models/Qwen3.8-27B-W4A16-AutoRound","contextWindow":150000},
+    {...FALLBACK_MODELS.find((model) => model.id === "alias-large"), "root":"nvidia/Qwen3.8-Flash-Next-NVFP4"},
     {"id":"alias-qwen38-quick","root":"/p/scratch/chpsadm/strube1/models/Swift-1.5-Qwen3.8-27b","contextWindow":262144},
   ];
   assert.equal(payload.length, 79);
-  assert.equal(expected.length, 22);
+  assert.equal(expected.length, 23);
   assert.equal(JSON.stringify(mergeLiveModels(payload)), JSON.stringify(expected));
 });

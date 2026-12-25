@@ -6,7 +6,7 @@ import test from "node:test";
 import { ai, Message } from "@opencode/ai";
 import { OpenAICompatible } from "@opencode/ai/providers/openai-compatible";
 import plugin, { MISTRAL_HISTORY_REWRITE, REFRESH_TTL_MS } from "../dist/index.js";
-import { BASE_URL, FALLBACK_MODELS, MAX_OUTPUT, MIN_CATALOG } from "../dist/catalog.js";
+import { BASE_URL, FALLBACK_MODELS, MAX_OUTPUT, MIN_CATALOG, displayName } from "../dist/catalog.js";
 
 const TOKEN_ENV = "BLABLADOR_API_TOKEN";
 
@@ -454,7 +454,7 @@ test("uses the live catalog when discovery succeeds", async (t) => {
   assert.equal(record.models.get("alias-huge").limit.context, 1_048_576);
   assert.equal(
     record.models.get("alias-eve").name,
-    "eve-esa/EVE-Instruct (131k)",
+    displayName(FALLBACK_MODELS.find((model) => model.id === "alias-eve")),
   );
 });
 

@@ -96,8 +96,8 @@ export const VISION = new Set([
   ...Object.keys(ROOTLESS_VISION).filter((id) => ROOTLESS_VISION[id]),
 ]);
 
-// VISION stays exported because hosts and tests pin its id set; supportsVision reads it only for
-// rootless ids. Rooted models defer to their current root/routes, so a repointed alias cannot inherit
+// VISION stays exported because hosts and tests pin its id set. Models defer to their current
+// root/routes, so a repointed alias cannot inherit
 // image input from a backend it no longer runs on (new aliases on a known vision root still get it).
 function hasRouteProfile(model) {
   return Array.isArray(model.routes) && model.routes.length > 0;
@@ -108,19 +108,16 @@ function allRoutesRecorded(routes) {
 }
 
 export function supportsVision(model) {
-  if (model.root == null && VISION.has(model.id)) return true;
   if (hasRouteProfile(model)) {
-    if (model.root != null && !allRoutesRecorded(model.routes)) return false;
     return model.routes.every((route) => ROOTS[route.root]?.vision === true);
   }
-  return ROOTS[model.root]?.vision === true;
+  return model.root == null ? ROOTLESS_VISION[model.id] === true : ROOTS[model.root]?.vision === true;
 }
 
 // True when every route (or a rootless id) has a recorded true-or-false vision decision.
 export function visionRecorded(model) {
   if (hasRouteProfile(model)) {
-    if (allRoutesRecorded(model.routes)) return true;
-    return model.root == null && Object.hasOwn(ROOTLESS_VISION, model.id);
+    return allRoutesRecorded(model.routes);
   }
   return model.root == null
     ? Object.hasOwn(ROOTLESS_VISION, model.id)
@@ -269,7 +266,7 @@ function cleanRootLabel(root) {
   return parts.slice(0, end).join("-");
 }
 
-// Shared cleaned root basename; mismatch falls back to top-level root, then longest name.
+// Shared cleaned root basename; mismatches use the longest name regardless of top-level root.
 function modelName(model) {
   const routes = routeList(model);
   const names = [];
@@ -283,7 +280,7 @@ function modelName(model) {
     return names[0];
   }
   if (names.length > 1) {
-    return cleanRootLabel(model.root) ?? [...names].sort((a, b) => b.length - a.length)[0];
+    return names.sort((a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0))[0];
   }
   return model.id;
 }
@@ -404,8 +401,11 @@ function routerRoutes(entry, topRoot, reportedWindow) {
   const raw = [];
   for (const instance of Array.isArray(entry.router_instances) ? entry.router_instances : []) {
     const meta = instance?.metadata ?? {};
-    if (typeof meta.root === "string" && meta.root.length > 0) raw.push({ root: meta.root, max: meta.max_model_len });
-    for (const backend of Array.isArray(meta.backend_instances) ? meta.backend_instances : []) {
+    const backends = Array.isArray(meta.backend_instances) ? meta.backend_instances : [];
+    if ((typeof meta.root === "string" && meta.root.length > 0) || (backends.length === 0 && positiveWindow(meta.max_model_len))) {
+      raw.push({ root: meta.root, max: meta.max_model_len });
+    }
+    for (const backend of backends) {
       const bm = backend?.metadata ?? {};
       raw.push({ root: bm.root, max: bm.max_model_len });
     }
@@ -419,8 +419,13 @@ function routerRoutes(entry, topRoot, reportedWindow) {
   }
   const routes = [];
   const seen = new Set();
-  for (const { root } of raw) {
-    if (typeof root !== "string" || root.length === 0 || seen.has(root)) continue;
+  for (const { root: rawRoot, max } of raw) {
+    const root = typeof rawRoot === "string" && rawRoot.length > 0 ? rawRoot : null;
+    if (root == null) {
+      routes.push({ root, contextWindow: positiveWindow(max) ?? DEFAULT_CONTEXT });
+      continue;
+    }
+    if (seen.has(root)) continue;
     seen.add(root);
     const contextWindow =
       explicitByRoot.get(root) ??
@@ -456,16 +461,25 @@ function mergeChatEntries(data) {
     const root = liveRoot ?? known?.root ?? null;
     const liveRoutes = routerRoutes(entry, root, liveWindow);
     const fallbackWindow = known?.contextWindow ?? ROOTS[root]?.contextWindow ?? DEFAULT_CONTEXT;
-    const profile =
-      liveRoutes.length > 0 ? liveRoutes : [{ root, contextWindow: liveWindow ?? fallbackWindow }];
+    const inheritedRoutes =
+      (!Array.isArray(entry.router_instances) || entry.router_instances.length === 0) &&
+      known?.routes?.some((route) => route.root === root)
+        ? known.routes.map((route) => ({
+          ...route,
+          contextWindow: route.root === root ? liveWindow ?? route.contextWindow : route.contextWindow,
+        }))
+        : [];
+    const profile = liveRoutes.length > 0
+      ? liveRoutes
+      : inheritedRoutes.length > 0 ? inheritedRoutes : [{ root, contextWindow: liveWindow ?? fallbackWindow }];
     const contextWindow = Math.min(...profile.map((route) => route.contextWindow));
     const model = { id, root, contextWindow };
     if (liveWindow !== undefined && liveWindow !== contextWindow) model.topLevelContextWindow = liveWindow;
-    if (liveRoutes.length > 0) {
-      const [first] = liveRoutes;
+    if (liveRoutes.length > 0 || inheritedRoutes.length > 0) {
+      const [first] = profile;
       const differs =
-        liveRoutes.length > 1 || first.root !== root || liveWindow === undefined || liveWindow !== contextWindow;
-      if (differs) model.routes = liveRoutes;
+        profile.length > 1 || first.root !== root || liveWindow === undefined || liveWindow !== contextWindow;
+      if (differs) model.routes = profile;
     }
     entries.push({ model, dedupeKey: routeSetKey(profile, id) });
   }
