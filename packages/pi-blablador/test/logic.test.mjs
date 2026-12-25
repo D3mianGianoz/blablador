@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import blablador, { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT, buildModels, rewordAuthEvents } from "../blablador.ts";
+import blablador, { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT, STORED_CATALOG_VERSION, buildModels, rewordAuthEvents, withUserSampling } from "../blablador.ts";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 
 test("registration normalizes a whitespace-padded env token", () => {
@@ -146,6 +146,34 @@ test("pi's no-thinking level is spelled off, not the shared none", () => {
 	assert.equal(anyEve.reasoning, false);
 });
 
+test("buildModels attaches model-card sampling to each pi thinking level", () => {
+	const byId = new Map(buildModels(FALLBACK_MODELS).map((model) => [model.id, model]));
+	const code = byId.get("alias-code");
+	assert.deepEqual(code.samplingParamsByThinkingLevel?.off, { temperature: 0.7, top_p: 0.8 });
+	assert.deepEqual(code.samplingParamsByThinkingLevel?.medium, { temperature: 1, top_p: 0.95 });
+	assert.deepEqual(code.samplingParamsByThinkingLevel?.high, { temperature: 1, top_p: 0.95 });
+	const fast = byId.get("alias-fast");
+	assert.deepEqual(fast.samplingParamsByThinkingLevel?.off, { temperature: 1, top_p: 1 });
+	assert.equal(byId.get("alias-eve").samplingParamsByThinkingLevel, undefined);
+	const kimi = buildModels([{ id: "Kimi-K2-Instruct", root: null, contextWindow: 131_072 }])[0];
+	assert.deepEqual(kimi.samplingParamsByThinkingLevel?.high, { temperature: 0.6 });
+});
+
+test("user sampling beats model defaults without dropping top_p", () => {
+	const untouched = { reasoning: "high" };
+	assert.equal(withUserSampling({}, untouched), untouched);
+	assert.deepEqual(
+		withUserSampling({}, { temperature: 0.2, samplingParams: { top_p: 0.5 } }),
+		{ temperature: 0.2, samplingParams: { top_p: 0.5, temperature: 0.2 } },
+	);
+	// models.json modelOverrides.samplingParams lands on model.samplingParams, which pi merges
+	// below per-level defaults; folding it into requestParams restores the user's precedence.
+	assert.deepEqual(
+		withUserSampling({ samplingParams: { top_p: 0.25, temperature: 0.4 } }, { temperature: 0.2 }),
+		{ temperature: 0.2, samplingParams: { top_p: 0.25, temperature: 0.2 } },
+	);
+});
+
 test("the off level the old mistral5 vocabulary hid is offered now", () => {
 	// sglang 400s reasoning_effort "none" and blames the tool schema, and Mistral 5 400ed it too
 	// (both measured 2026-12-18); the 2026-12-22 gateway unification made every word answer
@@ -210,7 +238,7 @@ test("restores the persisted catalog before any network call", async () => {
 	const published = [];
 	await provider.refreshModels(
 		refreshContext({
-			stored: { models: stored },
+			stored: { catalogVersion: STORED_CATALOG_VERSION, models: stored },
 			publish: async (publication) => {
 				published.push(publication);
 				publication.update?.();
@@ -224,6 +252,17 @@ test("restores the persisted catalog before any network call", async () => {
 		"a stored catalog must replace the bundled one even offline",
 	);
 	assert.equal(published.filter((entry) => entry.persist).length, 0, "restore does not persist");
+});
+
+test("ignores a persisted catalog from an older schema", async () => {
+	const provider = registeredProvider();
+	const stored = storedModels([{ id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 }]);
+	await provider.refreshModels(refreshContext({ stored: { models: stored } }));
+	assert.ok(
+		!provider.getModels().some((model) => model.id === "alias-mistral-large"),
+		"pre-sampling rows must fall back to the bundled catalog",
+	);
+	assert.ok(provider.getModels().some((model) => model.id === "alias-code"));
 });
 
 test("publishes the live catalog for the next process", async () => {
@@ -244,6 +283,7 @@ test("publishes the live catalog for the next process", async () => {
 		const got = provider.getModels();
 		assert.ok(got.some((model) => model.id === "alias-new"), "the fetched list replaces the bundled one");
 		assert.equal(published.length, 1, "one live fetch publishes once");
+		assert.equal(published[0].persist.catalogVersion, STORED_CATALOG_VERSION);
 		assert.deepEqual(
 			published[0].persist.models.map((model) => model.id),
 			got.map((model) => model.id),
@@ -259,7 +299,7 @@ test("keeps the persisted catalog when the live answer is a glitch", async () =>
 		const published = [];
 		await provider.refreshModels(
 			refreshContext({
-				stored: { models: stored },
+				stored: { catalogVersion: STORED_CATALOG_VERSION, models: stored },
 				allowNetwork: true,
 				force: true,
 				publish: async (publication) => {

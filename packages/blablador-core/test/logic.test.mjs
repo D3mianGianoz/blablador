@@ -62,7 +62,7 @@ import {
 test("the runtime exports match the declared .d.ts surface", async () => {
   const declared = [
     "BASE_URL", "TOKEN_ENV", "DEFAULT_CONTEXT", "MAX_OUTPUT", "MIN_CATALOG", "NOT_CHAT",
-    "EXTRA_CHAT", "VISION", "ROOTS", "FALLBACK_MODELS", "EFFORT", "familyOf", "rateBucket", "supportsVision", "visionRecorded", "diffCatalog", "displayName",
+    "EXTRA_CHAT", "VISION", "ROOTS", "FALLBACK_MODELS", "EFFORT", "familyOf", "recommendedSampling", "rateBucket", "supportsVision", "visionRecorded", "diffCatalog", "displayName",
     "outputCap", "resolveToken", "mergeLiveModels", "fetchLiveModels", "SEARCH_URL", "webSearch", "tokenize",
     "DEFAULT_RERANK_MODEL", "rerank", "DEFAULT_OCR_MODEL", "MAX_OCR_IMAGE_BYTES", "imageDataUrl", "ocr",
     "TOKEN_GENERATOR", "tokenGenerator", "today", "dateFromUnix", "tokenDescription", "newTokenUrl",
@@ -233,6 +233,51 @@ test("the family comes from the root when a pattern can read it, and from the al
   // A pattern too loose mislabels: bare /oss/ would match "colossus", and OpenCode keys the
   // Harmony hint on the oss family.
   assert.equal(familyOf("alias-colossus", null), "generic");
+});
+
+test("recommendedSampling reads the Qwen4 card per thinking state through the root", () => {
+  const model = { id: "alias-code", root: "/p/scratch/chpsadm/strube1/models/Qwen4-35B-A3B" };
+  assert.deepEqual(core.recommendedSampling(model, true), { temperature: 1, topP: 0.95 });
+  assert.deepEqual(core.recommendedSampling(model, false), { temperature: 0.7, topP: 0.8 });
+});
+
+test("recommendedSampling keeps the Qwen3 card to qwen3 only", () => {
+  const qwen3 = { id: "alias-qwen3", root: "Qwen/Qwen3-32B" };
+  assert.deepEqual(core.recommendedSampling(qwen3, true), { temperature: 0.6, topP: 0.95 });
+  assert.deepEqual(core.recommendedSampling(qwen3, false), { temperature: 0.7, topP: 0.8 });
+  assert.deepEqual(
+    core.recommendedSampling({ id: "qwen3-coder", root: null }, false),
+    { temperature: 0.7, topP: 0.8 },
+  );
+  assert.equal(core.recommendedSampling({ id: "alias-qwen38", root: "Qwen/Qwen3.8-27B-FP8" }, true), null);
+  assert.equal(core.recommendedSampling({ id: "qwen35", root: null }, true), null);
+});
+
+test("recommendedSampling covers DeepSeek, gpt-oss and Kimi K2, and skips non-chat ids", () => {
+  assert.deepEqual(
+    core.recommendedSampling({ id: "deepseek-v4.1-flash-at-hzdr", root: null }, true),
+    { temperature: 1, topP: 0.95 },
+  );
+  assert.deepEqual(
+    core.recommendedSampling({ id: "alias-ds", root: "/p/scratch/chpsadm/strube1/models/DeepSeek-V4.1-Flash-1214" }, false),
+    { temperature: 1, topP: 0.95 },
+  );
+  assert.equal(core.recommendedSampling({ id: "deepseek-v3", root: null }, true), null);
+  assert.deepEqual(
+    core.recommendedSampling({ id: "alias-fast", root: "openai/gpt-oss-120b" }, false),
+    { temperature: 1, topP: 1 },
+  );
+  assert.deepEqual(
+    core.recommendedSampling({ id: "Kimi-K2-Instruct", root: null }, true),
+    { temperature: 0.6, topP: null },
+  );
+  assert.equal(core.recommendedSampling({ id: "alias-kimi-k31-pro", root: "Kimi-K3.1-Pro" }, true), null);
+  assert.equal(core.recommendedSampling({ id: "alias-qwen3-4b-embeddings", root: "Qwen/Qwen3-32B" }, true), null);
+  // The non-chat guard reads the id only; a path segment in the root cannot suppress a chat row.
+  assert.deepEqual(
+    core.recommendedSampling({ id: "alias-qwen3-chat", root: "/models/image/Qwen3-8B" }, false),
+    { temperature: 0.7, topP: 0.8 },
+  );
 });
 
 test("every effort family maps onto a known backend vocabulary", () => {

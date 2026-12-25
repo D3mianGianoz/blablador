@@ -20,6 +20,7 @@ import {
 	type ApiKeyCredential,
 	type AuthInteraction,
 	type Model,
+	type ModelsStoreEntry,
 	type Provider as PiProvider,
 	type SimpleStreamOptions,
 	type StreamOptions,
@@ -51,6 +52,7 @@ import {
 	ocr,
 	outputCap,
 	pollKeyRequest,
+	recommendedSampling,
 	rerank,
 	resolveToken,
 	startKeyRequest,
@@ -63,6 +65,10 @@ import {
 } from "blablador-core";
 
 export { FALLBACK_MODELS, MIN_CATALOG, NOT_CHAT } from "blablador-core";
+
+// Bump when persisted model rows gain or change derived fields; old stores fall back to the bundled list.
+export const STORED_CATALOG_VERSION = 2;
+type StoredCatalog = ModelsStoreEntry & { catalogVersion?: number };
 
 // Reuse a fetched catalog for a while: pi refreshes models on extension registration, on /model
 // selector open and on credential changes, and each refresh would otherwise hit /v1/models again.
@@ -89,8 +95,27 @@ function thinkingLevelMap(id: string, root: string | null): Partial<Record<Level
 	return map;
 }
 
+const SAMPLING_LEVELS: readonly Level[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+function samplingParamsByThinkingLevel(
+	model: CatalogModel,
+): Partial<Record<Level, Record<string, unknown>>> | undefined {
+	let byLevel: Partial<Record<Level, Record<string, unknown>>> | undefined;
+	for (const level of SAMPLING_LEVELS) {
+		const sampling = recommendedSampling(model, level !== "off");
+		if (!sampling) continue;
+		byLevel ??= {};
+		byLevel[level] = {
+			temperature: sampling.temperature,
+			...(sampling.topP == null ? {} : { top_p: sampling.topP }),
+		};
+	}
+	return byLevel;
+}
+
 function chatModel(model: CatalogModel): ProviderModelConfig {
 	const effort = EFFORT[familyOf(model.id, model.root)];
+	const sampling = samplingParamsByThinkingLevel(model);
 	return {
 		id: model.id,
 		name: displayName(model),
@@ -107,6 +132,7 @@ function chatModel(model: CatalogModel): ProviderModelConfig {
 		// even if the gateway ever reports one smaller than the ceiling (README "Context windows").
 		maxTokens: outputCap(model.contextWindow),
 		thinkingLevelMap: thinkingLevelMap(model.id, model.root),
+		...(sampling ? { samplingParamsByThinkingLevel: sampling } : {}),
 	};
 }
 
@@ -260,6 +286,22 @@ export function rewordAuthEvents(upstream: AssistantMessageEventStream): Assista
 
 const openAICompletions = openAICompletionsApi();
 
+// pi-ai merges samplingParams into the request body after named request fields, and merges
+// per-level model defaults after model.samplingParams. Fold user model overrides, request
+// samplingParams and explicit temperature into requestParams so they beat the model defaults.
+export function withUserSampling<T extends { temperature?: number; samplingParams?: Record<string, unknown> }>(
+	model: Pick<Model<Api>, "samplingParams">,
+	options: T | undefined,
+): T | undefined {
+	const overrides = {
+		...model.samplingParams,
+		...options?.samplingParams,
+		...(options?.temperature === undefined ? {} : { temperature: options.temperature }),
+	};
+	if (Object.keys(overrides).length === 0) return options;
+	return { ...options, samplingParams: overrides } as T;
+}
+
 function streamSimpleRewordAuth(
 	model: Model<Api>,
 	context: TranscriptContext,
@@ -267,7 +309,7 @@ function streamSimpleRewordAuth(
 ): AssistantMessageEventStream {
 	// Every blablador model is openai-completions; pi-ai's own stream is what the name form used, so auth
 	// (the resolved key in options) and the onPayload/onResponse hooks behave identically.
-	return rewordAuthEvents(openAICompletions.streamSimple(model, context, options));
+	return rewordAuthEvents(openAICompletions.streamSimple(model, context, withUserSampling(model, options)));
 }
 
 function streamRewordAuth(
@@ -275,7 +317,7 @@ function streamRewordAuth(
 	context: TranscriptContext,
 	options?: StreamOptions,
 ): AssistantMessageEventStream {
-	return rewordAuthEvents(openAICompletions.stream(model, context, options));
+	return rewordAuthEvents(openAICompletions.stream(model, context, withUserSampling(model, options)));
 }
 
 // Blablador ships an anonymous SearXNG instance, so a search tool needs no extra key. The search
@@ -490,8 +532,9 @@ export default function blablador(pi: ExtensionAPI): void {
 			// Restore the last online catalog before the network decision. One-shot runs (pi -p,
 			// --list-models) resolve --model before any network refresh, so without this they see
 			// only the bundled list; the entry is our own published config list.
-			if (context.stored?.models.length) {
-				const stored = context.stored.models.filter((model) => model.provider === "blablador");
+			const storedCatalog = context.stored as StoredCatalog | undefined;
+			if (storedCatalog?.catalogVersion === STORED_CATALOG_VERSION && storedCatalog.models.length) {
+				const stored = storedCatalog.models.filter((model) => model.provider === "blablador");
 				if (stored.length) {
 					await context.publish({
 						update: () => {
@@ -515,7 +558,7 @@ export default function blablador(pi: ExtensionAPI): void {
 				// Persist for the next process: without `persist` a one-shot run can never see the
 				// live catalog. The store's runtime shape wants provider/baseUrl on each row.
 				await context.publish({
-					persist: { models: fetched as unknown as AnyModel[] },
+					persist: { catalogVersion: STORED_CATALOG_VERSION, models: fetched as unknown as AnyModel[] } as unknown as ModelsStoreEntry,
 					update: () => {
 						models = fetched;
 						fetchedAt = Date.now();

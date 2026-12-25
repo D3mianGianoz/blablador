@@ -414,12 +414,12 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
 
   const qwen = request("alias-code", { maxTokens: 256, reasoningEffort: "high" });
   context(qwen);
-  assert.deepEqual(qwen.options, { maxTokens: 256, reasoningEffort: "high" });
+  assert.deepEqual(qwen.options, { maxTokens: 256, reasoningEffort: "high", temperature: 1, topP: 0.95 });
 
   // Every level is offered since the 2026-12-22 unification: oss's xhigh goes through as itself.
   const oss = request("alias-fast", { reasoning_effort: "xhigh" });
   context(oss);
-  assert.deepEqual(oss.options, { reasoningEffort: "xhigh" });
+  assert.deepEqual(oss.options, { reasoningEffort: "xhigh", temperature: 1, topP: 1 });
 
   // qwen's max goes through as itself too; the clamp only fires for unknown words now.
   const qwenMax = request("alias-large", { reasoning_effort: "max" });
@@ -429,7 +429,7 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
   // alias-code is permissive since the 2026-12-18 repoint, so max goes through as itself.
   const codeMax = request("alias-code", { reasoning_effort: "max" });
   context(codeMax);
-  assert.deepEqual(codeMax.options, { reasoningEffort: "max" });
+  assert.deepEqual(codeMax.options, { reasoningEffort: "max", temperature: 1, topP: 0.95 });
 
   // A family with no reasoning: the 20 - EVE endpoint rejects every effort word, so the field is
   // stripped instead of mapped.
@@ -444,11 +444,58 @@ test("maps explicit reasoning options and strips them for non-reasoning models",
   // An unknown level clamps from the weakest end, mirroring pi's clamp.
   const unknown = request("alias-code", { reasoningEffort: "turbo" });
   context(unknown);
-  assert.deepEqual(unknown.options, { reasoningEffort: "none" });
+  assert.deepEqual(unknown.options, { reasoningEffort: "none", temperature: 0.7, topP: 0.8 });
 
   const untouched = request("alias-code", {});
   context(untouched);
-  assert.deepEqual(untouched.options, {});
+  assert.deepEqual(untouched.options, { temperature: 1, topP: 0.95 });
+});
+
+test("defaults sampling to model-card values and leaves explicit options alone", async (t) => {
+  const h = harness();
+  t.after(h.restore);
+  await plugin.setup(h.ctx);
+
+  const context = h.hooks.find((hook) => hook.name === "context").callback;
+  const request = (id, options = {}) => ({ model: { id, providerID: "blablador" }, system: [], options });
+
+  // Unset effort leaves the server default (thinking), which uses the card's thinking pair.
+  const qwen = request("alias-code");
+  context(qwen);
+  assert.deepEqual(qwen.options, { temperature: 1, topP: 0.95 });
+  assert.ok(!("top_p" in qwen.options), "OpenCode uses the typed topP key, not top_p");
+
+  const qwenOff = request("alias-code", { reasoningEffort: "none" });
+  context(qwenOff);
+  assert.deepEqual(qwenOff.options, { reasoningEffort: "none", temperature: 0.7, topP: 0.8 });
+
+  const explicit = request("alias-code", { temperature: 0.3, topP: 0.5 });
+  context(explicit);
+  assert.deepEqual(explicit.options, { temperature: 0.3, topP: 0.5 });
+
+  const zero = request("alias-code", { temperature: 0, topP: 0 });
+  context(zero);
+  assert.deepEqual(zero.options, { temperature: 0, topP: 0 });
+
+  const topPOnly = request("alias-code", { topP: 0.5 });
+  context(topPOnly);
+  assert.deepEqual(topPOnly.options, { topP: 0.5, temperature: 1 });
+
+  const temperatureOnly = request("alias-code", { temperature: 0.3 });
+  context(temperatureOnly);
+  assert.deepEqual(temperatureOnly.options, { temperature: 0.3, topP: 0.95 });
+
+  const fast = request("alias-fast");
+  context(fast);
+  assert.deepEqual(fast.options, { temperature: 1, topP: 1 });
+
+  const kimi = request("Kimi-K2-Instruct");
+  context(kimi);
+  assert.deepEqual(kimi.options, { temperature: 0.6 });
+
+  const qwen38 = request("alias-large");
+  context(qwen38);
+  assert.deepEqual(qwen38.options, {});
 });
 
 test("keeps the gpt-oss Harmony recipient prefixed", async (t) => {

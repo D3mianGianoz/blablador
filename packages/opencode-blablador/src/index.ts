@@ -25,6 +25,7 @@ import {
   ocr,
   outputCap,
   pollKeyRequest,
+  recommendedSampling,
   rerank,
   resolveToken,
   startKeyRequest,
@@ -484,13 +485,12 @@ export default Plugin.define({
     // agent loop plus compaction, title generation, and synthetic requests.
     const sanitize = (event: SessionRequest) => {
       const modelId = gatewayModelId(event.model.id);
+      const modelRoot = catalog.roots.get(modelId) ?? null;
+      const family = familyOf(modelId, modelRoot);
 
       // See HARMONY_TOOL_HINT: only gpt-oss speaks Harmony, and the hint is idempotent because the
       // hook can fire more than once per request shape.
-      if (
-        familyOf(modelId, catalog.roots.get(modelId) ?? null) === "oss" &&
-        !event.system.some((part) => part.text === HARMONY_TOOL_HINT)
-      ) {
+      if (family === "oss" && !event.system.some((part) => part.text === HARMONY_TOOL_HINT)) {
         event.system.push({ type: "text", text: HARMONY_TOOL_HINT });
       }
 
@@ -498,12 +498,22 @@ export default Plugin.define({
       const requested = options.reasoningEffort ?? options.reasoning_effort;
       delete options.reasoningEffort;
       delete options.reasoning_effort;
-      if (requested === undefined) return;
+      let effortWord: string | undefined;
+      if (requested !== undefined) {
+        const rule = EFFORT[family];
+        if (rule) {
+          const mapped = typeof requested === "string" ? rule[requested as Level] : undefined;
+          effortWord = typeof mapped === "string" ? mapped : clampEffort(rule, String(requested));
+          options.reasoningEffort = effortWord;
+        }
+      }
 
-      const rule = EFFORT[familyOf(modelId, catalog.roots.get(modelId) ?? null)];
-      if (!rule) return;
-      const mapped = typeof requested === "string" ? rule[requested as Level] : undefined;
-      options.reasoningEffort = typeof mapped === "string" ? mapped : clampEffort(rule, String(requested));
+      const thinking = requested === undefined || effortWord !== "none";
+      const sampling = recommendedSampling({ id: modelId, root: modelRoot }, thinking);
+      if (sampling) {
+        if (options.temperature === undefined) options.temperature = sampling.temperature;
+        if (options.topP === undefined && sampling.topP != null) options.topP = sampling.topP;
+      }
     };
 
     // A stored key with stray whitespace 401s every chat even when discovery is fine, because

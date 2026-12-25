@@ -38,6 +38,16 @@ export declare const FALLBACK_MODELS: readonly CatalogModel[];
 export declare const EFFORT: Record<string, EffortMap | null>;
 
 export declare function familyOf(id: string, root?: string | null): string;
+
+/** Model-card sampling defaults; null when the makers publish none, topP null when only temperature is published. */
+export interface RecommendedSampling {
+  readonly temperature: number;
+  readonly topP: number | null;
+}
+export declare function recommendedSampling(
+  model: Pick<CatalogModel, "id" | "root">,
+  thinking: boolean,
+): RecommendedSampling | null;
 /** Seed-vs-live drift: dead seed ids, new live ids, moved roots/windows, ids with no family match. */
 export declare function diffCatalog(
   seed: readonly CatalogModel[],

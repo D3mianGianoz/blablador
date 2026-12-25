@@ -75,6 +75,13 @@ every family shares one identity map. A future backend that 400s on a word again
 family map, measured first — there is no runtime detection. The retired `20 - EVE` guard stays the
 one exception: the field is never sent to it.
 
+## Sampling defaults
+
+Models whose makers publish recommended sampling parameters get them by default: temperature and
+top_p follow the model card, selected by the thinking level (`off` vs any other level). This applies
+only when you set nothing yourself; an explicit temperature or top_p always wins. Families with no
+published recommendation keep the gateway defaults.
+
 ## Count tokens
 
 `count_tokens` sends a text to the gateway's `/tokenize` endpoint and returns the token count plus the

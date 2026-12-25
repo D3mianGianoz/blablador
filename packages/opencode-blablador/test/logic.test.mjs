@@ -25,6 +25,7 @@ test("dist re-exports the shared core surface", () => {
     "imageDataUrl",
     "ocr",
     "outputCap",
+    "recommendedSampling",
     "resolveToken",
     "variantsFor",
   ]) {
