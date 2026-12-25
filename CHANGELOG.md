@@ -4,6 +4,26 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
+## 0.5.0
+
+### Added
+- **One-click Blablador API keys** through the Token Generator device-code handoff. Both hosts
+  open the approval page, show the short user code, poll with backoff and save the approved key
+  through their own credential store; when the handoff is unavailable they fall back to the
+  prefilled `/tokens/new` form.
+- `blablador-core` now exports the shared handoff contract: `TOKEN_GENERATOR`,
+  `tokenGenerator`, `today`, `dateFromUnix`, `tokenDescription`, `newTokenUrl`,
+  `startKeyRequestBody`, `pollKeyRequestBody`, `formatUserCode`, `parseKeyRequestStart`,
+  `parseKeyRequestPoll`, `nextInterval`, `isFinal`, `finalMessage`, `shortHost`, `keyName`,
+  `startKeyRequest` and `pollKeyRequest`.
+- pi's complete provider auth adds `/login blablador` (and `auth.apiKey.login`) with a
+  `device_code` notification; OpenCode registers an integration `oauth` method named
+  **Approve in browser** (`approval`), which stores the key as an active OAuth credential and
+  refreshes the catalog through the existing credential watcher.
+
+### Changed
+- All three packages move to 0.5.0 in lockstep (core plus both host pins).
+
 ## 0.4.0
 
 ### Added

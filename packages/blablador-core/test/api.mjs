@@ -7,7 +7,7 @@
 // Skips cleanly when the token is absent so CI without a secret stays green.
 //
 //   npm run test:live
-import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, EXTRA_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank, diffCatalog, FALLBACK_MODELS, visionRecorded, webSearch } from "../index.js";
+import { fetchLiveModels, MAX_OUTPUT, MIN_CATALOG, NOT_CHAT, EXTRA_CHAT, BASE_URL, TOKEN_ENV, tokenize, rerank, diffCatalog, FALLBACK_MODELS, visionRecorded, webSearch, startKeyRequest, pollKeyRequest } from "../index.js";
 
 const token = (process.env[TOKEN_ENV] ?? "").trim();
 
@@ -122,6 +122,24 @@ try {
   );
 } catch (error) {
   check("POST /v1/rerank succeeds", false, String(error?.message ?? error));
+}
+
+// The Token Generator handoff: one start plus one pending poll, never approved. This is a NOTE,
+// not a check (the generator is a separate service and its exact answers can drift); it proves the
+// start/poll shape the hosts parse without creating a usable key in CI.
+try {
+  const name = `blablador live probe (${Date.now()})`;
+  const started = await startKeyRequest(name, { days: 1, signal: AbortSignal.timeout(15_000) });
+  if (started) {
+    const answer = await pollKeyRequest(started.requestId, { signal: AbortSignal.timeout(15_000) });
+    console.log(
+      `NOTE  key handoff: start 201 code=${started.userCode} expires_in=${started.expiresIn} interval=${started.interval}; poll ${answer.status}`,
+    );
+  } else {
+    console.log("NOTE  key handoff start unavailable (prefilled form fallback path)");
+  }
+} catch (error) {
+  console.log(`NOTE  key handoff probe failed transport-wise: ${String(error?.message ?? error)}`);
 }
 
 // The gateway's bad-token answer is NOT assertable: it varies by edge-cache state. So this is a

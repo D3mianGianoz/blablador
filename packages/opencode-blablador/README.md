@@ -14,7 +14,7 @@ supports.
 - **Passage reranking** (`rerank`) to rank candidate passages or snippets by relevance before
   spending a chat request on all of them.
 - **OCR** (`ocr`) to read text from a local image or data URL with `alias-ocr`.
-- **Env or `/connect` authentication**, with no plaintext token in the config file.
+- **Env or `/connect` authentication**, including one-click browser approval for a new API key, with no plaintext token in the config file.
 - Uses OpenCode's native `@opencode/ai/providers/openai-compatible` driver for streaming and tools.
 
 ## Requirements
@@ -38,27 +38,34 @@ Or add it to `opencode.jsonc`:
 
 ## Authenticate
 
-Either store a token through OpenCode:
+Get and store a new key from the Token Generator through OpenCode:
 
 ```text
-/connect -> Blablador -> API key
+/connect -> Blablador -> Approve in browser
 ```
 
-Or export it before starting OpenCode:
+OpenCode opens the approval page and shows a short code. Sign in with JSC Login, check that the page
+shows the same code, and approve; the plugin polls until the approved key arrives and OpenCode stores
+it in its credential store. The request is named `OpenCode on <hostname>` in the Token Generator.
+The same flow is available from a shell as `opencode auth login blablador --method approval`.
+If the handoff is unavailable (an older generator or no network), the flow falls back to the
+prefilled Token Generator form and asks you to paste the created key. The existing **API key** method
+remains available for pasting a key directly.
+
+Or store a key manually or export it before starting OpenCode:
 
 ```bash
 export BLABLADOR_API_TOKEN="blablador-..."
 ```
 
-Create a key at the [Blablador Token Generator](https://token.blablador.fz-juelich.de). Old
-Helmholtz Codebase tokens still work until October 2027.
+Old Helmholtz Codebase tokens still work until October 2027. The key from the handoff lasts 365 days.
 
 The provider is `auto`-activated: it appears once OpenCode can see an env or `/connect`
-connection. Discovery and requests use the stored `/connect` key when one exists and the env var
-otherwise; keys are trimmed, because a pasted token with surrounding whitespace is what the gateway
-401s on. On first load the plugin queries `/v1/models` with that credential. If discovery fails or
-returns fewer than five chat models, the bundled catalog is used and a warning is logged. Switching
-the credential with `/connect` re-runs discovery without a restart.
+connection. Discovery and requests use the stored `/connect` credential when one exists and the env
+var otherwise; keys are trimmed, because a pasted token with surrounding whitespace is what the
+gateway 401s on. On first load the plugin queries `/v1/models` with that credential. If discovery
+fails or returns fewer than five chat models, the bundled catalog is used and a warning is logged.
+Switching the credential with `/connect` re-runs discovery without a restart.
 
 ## Use
 

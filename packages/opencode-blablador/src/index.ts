@@ -1,7 +1,9 @@
 import { readFile, stat } from "node:fs/promises";
+import { hostname } from "node:os";
 import { resolve } from "node:path";
 import { Integration, Model, Plugin, Provider } from "@opencode/plugin";
 import type { SessionHttpRequest, SessionRequest } from "@opencode/plugin/promise/session";
+import type { IntegrationOAuthAuthorization } from "@opencode/plugin/promise/integration";
 import type { Credential } from "@opencode/plugin";
 import {
   BASE_URL,
@@ -14,23 +16,37 @@ import {
   displayName,
   familyOf,
   fetchLiveModels,
+  finalMessage,
   imageDataUrl,
+  isFinal,
+  keyName,
+  newTokenUrl,
+  nextInterval,
   ocr,
   outputCap,
+  pollKeyRequest,
   rerank,
   resolveToken,
+  startKeyRequest,
   supportsVision,
+  tokenDescription,
+  today,
   tokenize,
   variantsFor,
   webSearch,
   type CatalogModel,
   type EffortMap,
+  type KeyRequestPoll,
+  type KeyRequestStarted,
   type Level,
 } from "./catalog.js";
 
 const PACKAGE = "@opencode/ai/providers/openai-compatible";
 const PROVIDER_ID = Provider.ID.make("blablador");
 const INTEGRATION_ID = Integration.ID.make("blablador");
+const APPROVAL_METHOD_ID = Integration.MethodID.make("approval");
+const KEY_LIFETIME_DAYS = 365;
+const KEY_FETCH_TIMEOUT_MS = 15_000;
 const FETCH_TIMEOUT_MS = 10_000;
 const MISTRAL_NEUTRAL_ID = "alias-blablador-large";
 const MISTRAL_GATEWAY_ID = "alias-mistral-large";
@@ -61,6 +77,65 @@ function neutralModelId(id: string): string | undefined {
 }
 
 const LEVELS: readonly Level[] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
+}
+
+function keyCredential(access: string, expiresAt?: string): Credential.OAuth {
+  const parsed = expiresAt ? Date.parse(expiresAt) : Number.NaN;
+  return {
+    type: "oauth",
+    methodID: APPROVAL_METHOD_ID,
+    access,
+    refresh: "",
+    expires: Number.isFinite(parsed) ? parsed : Date.now() + KEY_LIFETIME_DAYS * 24 * 60 * 60 * 1000,
+  };
+}
+
+async function waitForApproval(started: KeyRequestStarted): Promise<Credential.OAuth> {
+  let interval = started.interval;
+  const deadline = Date.now() + (started.expiresIn + 30) * 1000;
+  while (Date.now() < deadline) {
+    await sleep(interval * 1000);
+    if (Date.now() > deadline) break;
+    const answer: KeyRequestPoll = await pollKeyRequest(started.requestId, {
+      signal: AbortSignal.timeout(KEY_FETCH_TIMEOUT_MS),
+    });
+    interval = nextInterval(interval, answer);
+    if (answer.status === "approved") return keyCredential(answer.token, answer.expiresAt);
+    if (isFinal(answer)) throw new Error(finalMessage(answer) ?? "The key request ended without a key.");
+  }
+  throw new Error(finalMessage({ status: "expired" }) ?? "The key request expired before it was approved.");
+}
+
+async function authorizeKeyRequest(): Promise<IntegrationOAuthAuthorization> {
+  const device = keyName("OpenCode", hostname());
+  const started = await startKeyRequest(device, {
+    days: KEY_LIFETIME_DAYS,
+    signal: AbortSignal.timeout(KEY_FETCH_TIMEOUT_MS),
+  });
+  if (!started) {
+    const url = newTokenUrl(device, tokenDescription(device, today()), KEY_LIFETIME_DAYS);
+    return {
+      mode: "code",
+      url,
+      instructions: "Create a token in the browser, then paste the key here.",
+      callback: async (code: string) => {
+        const trimmed = String(code ?? "").trim();
+        if (!trimmed) throw new Error("No API key given.");
+        return keyCredential(trimmed);
+      },
+    };
+  }
+  return {
+    mode: "auto",
+    url: started.approveUrl,
+    instructions: `Approve the request in your browser. Check the code: ${started.userCode}`,
+    expiresAt: Date.now() + started.expiresIn * 1000,
+    callback: waitForApproval(started),
+  };
+}
 
 // pi clamps a request for a level the backend rejects to the nearest available one; mirror that, or
 // a stored variant silently drops to the weakest word.
@@ -135,6 +210,11 @@ export default Plugin.define({
         integrationID: INTEGRATION_ID,
         method: { type: "key", label: "Blablador API token" },
       });
+      integrations.method.update({
+        integrationID: INTEGRATION_ID,
+        method: { id: APPROVAL_METHOD_ID, type: "oauth", label: "Approve in browser" },
+        authorize: authorizeKeyRequest,
+      });
     });
 
     // The active catalog. The provider transform reads it on every rebuild, so a refresh plus
@@ -158,8 +238,12 @@ export default Plugin.define({
       const credential: Credential.Value | undefined = connection
         ? await ctx.integration.connection.resolve(connection).catch(() => undefined)
         : undefined;
+      // The handoff stores the Blablador key as an OAuth access token (the device flow is an
+      // oauth integration method); core's resolver accepts the key shape both hosts use.
+      const forCore =
+        credential?.type === "oauth" ? { type: "key", key: credential.access } : credential;
       return resolveToken(
-        credential as { type: string; key?: string } | undefined,
+        forCore as { type: string; key?: string } | undefined,
         process.env[TOKEN_ENV],
       );
     }

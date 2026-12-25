@@ -20,22 +20,34 @@ can vary.
 
 ## Auth
 
-Blablador takes an API key from the [Blablador Token Generator](https://token.blablador.fz-juelich.de):
+Blablador takes an API key from the [Blablador Token Generator](https://token.blablador.fz-juelich.de).
+The quickest way to get one is the browser approval flow in an interactive pi session:
+
+```text
+/login blablador
+```
+
+Pi asks the Token Generator for a request, shows a short code and opens the approval page. Sign in
+with JSC Login, check that the page shows the same code, and approve. Pi polls until the key arrives
+and stores it in `~/.pi/agent/auth.json`; the key is saved by itself, with no copy/paste. The request
+is named `pi on <hostname>` in the Token Generator. If the handoff is unavailable (an older
+generator or no network), pi opens the prefilled form instead and asks you to paste the created key.
+Use `/login blablador` inside a session: the standalone `pi auth login`, `pi auth check` and
+`pi auth print-api-key` commands build their runtime before extensions load and do not see the
+extension-registered Blablador provider.
+
+You can also export a key instead:
 
 ```bash
 export BLABLADOR_API_TOKEN=blablador-...
 ```
 
-Sign in with JSC Login and create a token there. **Tokens expire after at most 365 days**, so a
-sudden 401 is usually an expired key. Old Helmholtz Codebase tokens still work until October 2027.
+**Tokens expire after at most 365 days**, so a sudden 401 is usually an expired key. Old Helmholtz
+Codebase tokens still work until October 2027. A stored `/login` key takes precedence over the
+environment variable. The provider id stays lowercase — `blablador` is what `--model blablador/…`
+and the settings resolve against, `Blablador` is only the label.
 
-`/login` works too: pick **Blablador**, paste the key, and it is stored in `~/.pi/agent/auth.json`,
-where it takes precedence over the environment variable. The provider id stays lowercase — `blablador`
-is what `--model blablador/…` and the settings resolve against, `Blablador` is only the label.
-`pi auth check --provider blablador` prints `ready` when a key is resolvable and `not_ready` when not,
-which is the fastest way to tell a missing token from a throttled one.
-
-Needs Pi 1.4.0 or newer — the only version this was tested against.
+Tested with Pi 1.10.0.
 
 ## Web search
 

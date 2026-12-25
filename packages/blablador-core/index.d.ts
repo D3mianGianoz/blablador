@@ -5,6 +5,7 @@
 
 export declare const BASE_URL: string;
 export declare const TOKEN_ENV: string;
+export declare const TOKEN_GENERATOR: string;
 export declare const SEARCH_URL: string;
 export declare const DEFAULT_CONTEXT: number;
 export declare const MAX_OUTPUT: number;
@@ -127,3 +128,53 @@ export declare const MAX_OCR_IMAGE_BYTES: number;
 export declare function imageDataUrl(bytes: Uint8Array): string | undefined;
 /** Extract text from an image data URL with Blablador OCR; returns Markdown/text. */
 export declare function ocr(image: string, token: string, signal?: AbortSignal): Promise<string>;
+
+/** Token Generator base URL for this call; BLABLADOR_TOKEN_GENERATOR overrides it. */
+export declare function tokenGenerator(): string;
+export declare function today(): string;
+export declare function dateFromUnix(seconds: number): string;
+export declare function tokenDescription(name: string, date: string): string;
+export declare function newTokenUrl(name: string, description: string, days: number): string;
+export declare function startKeyRequestBody(name: string, date: string, days: number, returnUrl?: string): string;
+export declare function pollKeyRequestBody(requestId: string): string;
+export declare function formatUserCode(code: string): string;
+
+export interface KeyRequestStarted {
+  readonly requestId: string;
+  readonly userCode: string;
+  readonly approveUrl: string;
+  readonly expiresIn: number;
+  readonly interval: number;
+}
+
+export type KeyRequestPoll =
+  | { readonly status: "pending" }
+  | { readonly status: "approved"; readonly token: string; readonly name: string; readonly expiresAt: string }
+  | { readonly status: "denied" }
+  | { readonly status: "expired" }
+  | { readonly status: "slow_down" }
+  | { readonly status: "failed"; readonly message: string };
+
+export declare function parseKeyRequestStart(status: number, body: string): KeyRequestStarted | null;
+export declare function parseKeyRequestPoll(status: number, body: string): KeyRequestPoll;
+export declare function nextInterval(interval: number, poll: KeyRequestPoll): number;
+export declare function isFinal(poll: KeyRequestPoll): boolean;
+export declare function finalMessage(poll: KeyRequestPoll): string | undefined;
+export declare function shortHost(host: string | null | undefined): string;
+export declare function keyName(app: string, host?: string | null): string;
+
+export interface KeyRequestStartOptions {
+  readonly date?: string;
+  readonly days?: number;
+  readonly returnUrl?: string;
+  readonly signal?: AbortSignal;
+}
+
+export declare function startKeyRequest(
+  name: string,
+  options?: KeyRequestStartOptions,
+): Promise<KeyRequestStarted | null>;
+export declare function pollKeyRequest(
+  requestId: string,
+  options?: { readonly signal?: AbortSignal },
+): Promise<KeyRequestPoll>;

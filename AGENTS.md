@@ -15,11 +15,14 @@ working guide for anyone changing this repo, human or AI. New to the project? St
 
 `packages/blablador-core/index.js` is everything both hosts agree on about the Blablador gateway:
 the fallback catalog, family patterns, per-family `reasoning_effort` vocabularies, the live
-`/v1/models` merge, token trimming, output caps. Pure functions and frozen data. I/O is limited to
-the gateway calls the hosts make, `fetchLiveModels`, `webSearch`, `tokenize`, `rerank` and `ocr`; list
-each new one here, and each throws on anything unhealthy. The SearXNG search (`webSearch`,
-`SEARCH_URL`, `SearchResult`) was removed in 0.2.3 while the instance degraded (issue #51) and
-restored on 2026-12-22 after a health probe; the parked copy stays at git tag `websearch-parked`.
+`/v1/models` merge, token trimming, output caps, and the Token Generator key-handoff contract. Pure
+functions and frozen data. I/O is limited to the gateway calls the hosts make, `fetchLiveModels`,
+`webSearch`, `tokenize`, `rerank`, `ocr`, and the Token Generator handoff calls `startKeyRequest`
+and `pollKeyRequest`; list each new one here. The gateway calls throw on anything unhealthy;
+handoff `startKeyRequest` returns null and `pollKeyRequest` returns a failed result so the host falls
+back or retries. The SearXNG search (`webSearch`, `SEARCH_URL`, `SearchResult`) was removed in 0.2.3
+while the instance degraded (issue #51) and restored on 2026-12-22 after a health probe; the parked
+copy stays at git tag `websearch-parked`.
 
 ## What core is NOT — the line that must not move
 
@@ -174,6 +177,19 @@ These are facts about the gateway, not about the packages:
   parameters. The clients were removed in 0.2.3 (issue #51) while the instance degraded and
   restored on 2026-12-22 (health probe passed); the endpoint itself was never affected by the
   removal.
+- Token Generator key handoff (probed 2026-12-25, never approved): `POST /api/v1/key-requests`
+  answers 201 with `request_id`, a hyphenated `user_code`, `approve_url`, `expires_in: 600` and
+  `interval: 2`; `GET` on the same path answers 405; `POST /api/v1/key-requests/poll` answers 200
+  `{"status":"pending"}`. Start and poll are proxied to the production generator only; the live
+  suite keeps them as a NOTE, never an assertion, and never approves a request. `BLABLADOR_TOKEN_GENERATOR`
+  overrides the base URL at call time (the prefilled form too, unlike upstream's fixed form URL).
+- pi 1.10.0's standalone `pi auth login`, `pi auth check` and `pi auth print-api-key` run before
+  extension loading (`runAuthCommand` builds a `ModelRuntime` without extension providers), so they
+  cannot see the extension-registered Blablador provider. The interactive `/login blablador` inside a
+  pi session uses the session runtime and is the supported route. OpenCode's integration `oauth`
+  device-flow method was verified end to end on CLI v2.6.7: `opencode auth login <id> --method <id>`
+  completes approval non-interactively, stores an active `oauth` credential with the key in `access`,
+  and emits `credential.updated` plus `credential.switched`.
 
 ## Editing rules
 

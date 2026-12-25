@@ -17,14 +17,19 @@ import {
 	type AssistantMessage,
 	type AssistantMessageEventStream,
 	type Api,
+	type ApiKeyCredential,
+	type AuthInteraction,
 	type Model,
+	type Provider as PiProvider,
 	type SimpleStreamOptions,
+	type StreamOptions,
 	type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { streamSimple as streamOpenAICompletions } from "@earendil-works/pi-ai/compat";
+import { openAICompletionsApi } from "@earendil-works/pi-ai/compat";
 import { defineTool, type ExtensionAPI, type ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { readFile, stat } from "node:fs/promises";
+import { hostname } from "node:os";
 import { resolve } from "node:path";
 import {
 	BASE_URL,
@@ -37,12 +42,21 @@ import {
 	displayName,
 	familyOf,
 	fetchLiveModels,
+	finalMessage,
 	imageDataUrl,
+	isFinal,
+	keyName,
+	newTokenUrl,
+	nextInterval,
 	ocr,
 	outputCap,
+	pollKeyRequest,
 	rerank,
 	resolveToken,
+	startKeyRequest,
 	supportsVision,
+	tokenDescription,
+	today,
 	tokenize,
 	webSearch,
 	type CatalogModel,
@@ -57,6 +71,8 @@ const REFRESH_TTL_MS = 10 * 60 * 1000;
 
 // Same name and value as opencode-blablador's FETCH_TIMEOUT_MS; discovery bounds are host policy.
 const FETCH_TIMEOUT_MS = 10_000;
+const KEY_FETCH_TIMEOUT_MS = 15_000;
+const KEY_LIFETIME_DAYS = 365;
 
 // pi's own level names. blablador-core spells the no-reasoning level "none" (OpenCode sends it as
 // reasoning_effort "none"); pi calls the same level "off", so the key is remapped on the way in.
@@ -98,10 +114,78 @@ export function buildModels(catalog: readonly CatalogModel[]): ProviderModelConf
 	return catalog.map(chatModel);
 }
 
+function providerModels(catalog: readonly CatalogModel[]): Model<Api>[] {
+	return buildModels(catalog).map((model) => ({
+		...model,
+		type: "chat" as const,
+		provider: "blablador",
+		baseUrl: BASE_URL,
+	})) as Model<Api>[];
+}
+
+function withTimeout(signal?: AbortSignal): AbortSignal {
+	const timeout = AbortSignal.timeout(KEY_FETCH_TIMEOUT_MS);
+	return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+	return new Promise((resolveWait, rejectWait) => {
+		if (signal?.aborted) {
+			rejectWait(new Error("Login cancelled"));
+			return;
+		}
+		const timer = setTimeout(() => {
+			signal?.removeEventListener("abort", onAbort);
+			resolveWait();
+		}, ms);
+		const onAbort = () => {
+			clearTimeout(timer);
+			rejectWait(new Error("Login cancelled"));
+		};
+		signal?.addEventListener("abort", onAbort, { once: true });
+	});
+}
+
+async function loginWithHandoff(interaction: AuthInteraction): Promise<ApiKeyCredential> {
+	const signal = interaction.signal;
+	if (signal?.aborted) throw new Error("Login cancelled");
+	const device = keyName("pi", hostname());
+	const started = await startKeyRequest(device, { days: KEY_LIFETIME_DAYS, signal: withTimeout(signal) });
+	if (signal?.aborted) throw new Error("Login cancelled");
+	if (!started) {
+		const url = newTokenUrl(device, tokenDescription(device, today()), KEY_LIFETIME_DAYS);
+		interaction.notify({
+			type: "auth_url",
+			url,
+			instructions: "Create a token in the browser, then paste it here.",
+		});
+		const pasted = (await interaction.prompt({ type: "secret", message: "Paste the Blablador API key" })).trim();
+		if (!pasted) throw new Error("No API key given.");
+		return { type: "api_key", key: pasted };
+	}
+	interaction.notify({
+		type: "device_code",
+		userCode: started.userCode,
+		verificationUri: started.approveUrl,
+		intervalSeconds: started.interval,
+		expiresInSeconds: started.expiresIn,
+	});
+	let interval = started.interval;
+	const deadline = Date.now() + (started.expiresIn + 30) * 1000;
+	while (Date.now() < deadline) {
+		await wait(interval * 1000, signal);
+		if (Date.now() > deadline) break;
+		const answer = await pollKeyRequest(started.requestId, { signal: withTimeout(signal) });
+		interval = nextInterval(interval, answer);
+		if (answer.status === "approved") return { type: "api_key", key: answer.token };
+		if (isFinal(answer)) throw new Error(finalMessage(answer) ?? "The key request ended without a key.");
+	}
+	throw new Error(finalMessage({ status: "expired" }) ?? "The key request expired before it was approved.");
+}
+
 // The only 401 this gateway produces is a rejected PAT; name the key and the fix instead of the raw body.
 const BLABLADOR_AUTH_ERROR =
-	"Blablador rejected the API token (expired or invalid). Re-run `/login blablador` or refresh BLABLADOR_API_TOKEN; " +
-	"`pi auth check --provider blablador` says which.";
+	"Blablador rejected the API token (expired or invalid). Re-run `/login blablador` or refresh BLABLADOR_API_TOKEN.";
 
 function isAuthError(message: string | undefined): boolean {
 	if (!message) return false;
@@ -110,10 +194,9 @@ function isAuthError(message: string | undefined): boolean {
 }
 
 // pi's built-in openai-completions stream turns an expired/revoked PAT into that raw 401 and the TUI shows
-// it verbatim, never naming the key or pointing at /login. We registered by name so we never own the request;
-// a streamSimple in the same ProviderConfig form (the composer calls it for every model whose api matches)
-// is the thin way to reword it without reimplementing the request: delegate to pi's own stream and only
-// translate the auth-failure error. (createAssistantMessageEventStream is exported "for use in extensions".)
+// it verbatim, never naming the key or pointing at /login. The complete Provider delegates streaming to
+// pi-ai's own openai-completions API and only translates the auth-failure error, so pi keeps owning the
+// request conversion and stream behavior. (createAssistantMessageEventStream is exported "for use in extensions".)
 // Kept as its own exported function so the transform is testable offline without a live /v1/chat/completions.
 export function rewordAuthEvents(upstream: AssistantMessageEventStream): AssistantMessageEventStream {
 	const out = createAssistantMessageEventStream();
@@ -132,14 +215,24 @@ export function rewordAuthEvents(upstream: AssistantMessageEventStream): Assista
 	return out;
 }
 
+const openAICompletions = openAICompletionsApi();
+
 function streamSimpleRewordAuth(
 	model: Model<Api>,
 	context: TranscriptContext,
 	options?: SimpleStreamOptions,
 ): AssistantMessageEventStream {
-	// Every blablador model is openai-completions; pi-ai's own stream is what the name form uses, so auth
+	// Every blablador model is openai-completions; pi-ai's own stream is what the name form used, so auth
 	// (the resolved key in options) and the onPayload/onResponse hooks behave identically.
-	return rewordAuthEvents(streamOpenAICompletions(model as Model<"openai-completions">, context, options));
+	return rewordAuthEvents(openAICompletions.streamSimple(model, context, options));
+}
+
+function streamRewordAuth(
+	model: Model<Api>,
+	context: TranscriptContext,
+	options?: StreamOptions,
+): AssistantMessageEventStream {
+	return rewordAuthEvents(openAICompletions.stream(model, context, options));
 }
 
 // Blablador ships an anonymous SearXNG instance, so a search tool needs no extra key. The search
@@ -322,55 +415,77 @@ export default function blablador(pi: ExtensionAPI): void {
 	if (rawEnvToken) process.env[TOKEN_ENV] = rawEnvToken.trim();
 
 	let fetchedAt = 0;
-	let models = buildModels(FALLBACK_MODELS);
+	let models = providerModels(FALLBACK_MODELS);
 
-	// Registered by name with the legacy ProviderConfig form, not a complete `Provider`. The guide
-	// prefers the object form for integrations that own more than static endpoint and model metadata,
-	// but its own example (custom-provider-gitlab-duo) registers by name too, and the object form is
-	// where pi's built-in providers live: it expects auth resolution, publish-based refresh and a
-	// stream delegate to be written out, none of which this needs. The only dynamic part here is the
-	// catalog, which refreshModels covers. promptCache stays unset because Blablador returns no
-	// prompt_tokens_details at all, so there is no cache to keep warm.
-	pi.registerProvider("blablador", {
+	// A complete Provider (not the legacy ProviderConfig wrapper): native auth is what puts
+	// Blablador in /login and lets the key handoff store the approved key in auth.json. The only
+	// dynamic part here is the catalog, which refreshModels covers; promptCache stays unset because
+	// Blablador returns no prompt_tokens_details at all, so there is no cache to keep warm.
+	const provider: PiProvider = {
+		id: "blablador",
 		name: "Blablador",
 		baseUrl: BASE_URL,
-		apiKey: `$${TOKEN_ENV}`,
-		api: "openai-completions",
+		auth: {
+			apiKey: {
+				name: "Blablador API key",
+				login: loginWithHandoff,
+				async resolve({ ctx, credential }) {
+					const envToken = await ctx.env(TOKEN_ENV);
+					const token = resolveToken(credential, envToken ?? process.env[TOKEN_ENV]);
+					if (!token) return undefined;
+					return {
+						auth: { apiKey: token },
+						source: credential?.key ? "stored credential" : TOKEN_ENV,
+					};
+				},
+			},
+		},
+		getModels: () => models,
+		stream: streamRewordAuth,
 		streamSimple: streamSimpleRewordAuth,
-		models,
 		async refreshModels(context) {
 			// Restore the last online catalog before the network decision. One-shot runs (pi -p,
 			// --list-models) resolve --model before any network refresh, so without this they see
 			// only the bundled list; the entry is our own published config list.
 			if (context.stored?.models.length) {
-				models = context.stored.models as unknown as ProviderModelConfig[];
+				const stored = context.stored.models.filter((model) => model.provider === "blablador");
+				if (stored.length) {
+					await context.publish({
+						update: () => {
+							models = stored as unknown as Model<Api>[];
+						},
+					});
+				}
 			}
-			if (fetchedAt && Date.now() - fetchedAt < REFRESH_TTL_MS && !context.force) return models;
-			if (!context.allowNetwork || context.signal.aborted) return models;
+			if (fetchedAt && Date.now() - fetchedAt < REFRESH_TTL_MS && !context.force) return;
+			if (!context.allowNetwork || context.signal.aborted) return;
 			// resolveToken trims both paths: a key pasted with whitespace is exactly what the
 			// gateway 401s on, and the stored credential wins over the env var, matching how pi
 			// picks auth. fetchLiveModels enforces MIN_CATALOG, so a shrunken gateway answer
 			// lands in the catch and the last good list survives (README "Which models appear").
 			const token = resolveToken(context.credential, process.env[TOKEN_ENV]);
-			if (!token) return models;
+			if (!token) return;
 			try {
 				// Node fetch has no default timeout: bound discovery so a silent gateway cannot hang the refresh.
 				const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
-				models = buildModels(await fetchLiveModels(token, AbortSignal.any([context.signal, timeout])));
-				fetchedAt = Date.now();
-				// Persist for the next process: the legacy registration wrapper only publishes an
-				// in-memory `update`, so without `persist` a one-shot run can never see the live
-				// catalog. The store's runtime shape wants provider/baseUrl on each row.
-				const persisted = models.map((model) => ({ ...model, provider: "blablador", baseUrl: BASE_URL }));
-				await context.publish({ persist: { models: persisted as unknown as AnyModel[] } });
+				const fetched = providerModels(await fetchLiveModels(token, AbortSignal.any([context.signal, timeout])));
+				// Persist for the next process: without `persist` a one-shot run can never see the
+				// live catalog. The store's runtime shape wants provider/baseUrl on each row.
+				await context.publish({
+					persist: { models: fetched as unknown as AnyModel[] },
+					update: () => {
+						models = fetched;
+						fetchedAt = Date.now();
+					},
+				});
 			} catch (error) {
 				if (!context.signal.aborted) {
 					console.error(`blablador: keeping ${models.length} cached models, /v1/models failed:`, error);
 				}
 			}
-			return models;
 		},
-	});
+	};
+	pi.registerProvider(provider);
 
 	// Registered alongside the provider: a tool, not a model, so it shows in every blablador session.
 	pi.registerTool(webSearchTool);

@@ -253,6 +253,144 @@ test("registers the integration, provider, models, and hooks", async (t) => {
   assert.equal(h.disposals.length, 5);
 });
 
+test("registers the browser approval method and stores the approved key as an oauth credential", async (t) => {
+  const h = harness({ token: undefined });
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    h.restore();
+  });
+
+  let polls = 0;
+  let startBody;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/api/v1/key-requests")) {
+      startBody = JSON.parse(init.body);
+      return new Response(
+        JSON.stringify({
+          request_id: "r-1",
+          user_code: "wdjbmjht",
+          approve_url: "https://token.example/approve",
+          expires_in: 60,
+          interval: 1,
+        }),
+        { status: 201 },
+      );
+    }
+    polls += 1;
+    return new Response(
+      JSON.stringify({
+        status: "approved",
+        token: "structured-token",
+        name: "test",
+        expires_at: "2027-12-01T00:00:00+00:00",
+      }),
+      { status: 200 },
+    );
+  };
+
+  await plugin.setup(h.ctx);
+  const approval = h.methods.find((entry) => entry.method.type === "oauth");
+  assert.ok(approval, "approval oauth method registered");
+  assert.equal(approval.method.id, "approval");
+  assert.equal(approval.method.label, "Approve in browser");
+
+  const auth = await approval.authorize({});
+  assert.equal(auth.mode, "auto");
+  assert.equal(auth.url, "https://token.example/approve");
+  assert.match(auth.instructions, /WDJB-MJHT/);
+  assert.ok(auth.expiresAt >= Date.now() + 59_000);
+  assert.deepEqual(startBody, {
+    name: startBody.name,
+    description: `API key for ${startBody.name}, made ${new Date().toISOString().slice(0, 10)}`,
+    days: 365,
+  });
+  assert.match(startBody.name, /^OpenCode on /);
+  const credential = await auth.callback;
+  assert.equal(polls, 1);
+  assert.deepEqual(credential, {
+    type: "oauth",
+    methodID: "approval",
+    access: "structured-token",
+    refresh: "",
+    expires: Date.parse("2027-12-01T00:00:00+00:00"),
+  });
+});
+
+test("falls back to the prefilled form when the handoff cannot start", async (t) => {
+  const h = harness({ token: undefined });
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    h.restore();
+  });
+  globalThis.fetch = async () => new Response("Method Not Allowed", { status: 405 });
+  await plugin.setup(h.ctx);
+  const approval = h.methods.find((entry) => entry.method.type === "oauth");
+  const auth = await approval.authorize({});
+  assert.equal(auth.mode, "code");
+  assert.match(auth.url, /^https:\/\/token\.blablador\.fz-juelich\.de\/tokens\/new\?name=OpenCode%20on%20/);
+  assert.equal(typeof auth.callback, "function");
+  const credential = await auth.callback("  pasted-key \n");
+  assert.equal(credential.access, "pasted-key");
+  assert.equal(credential.type, "oauth");
+  assert.equal(credential.refresh, "");
+  await assert.rejects(auth.callback("   "), /No API key given/);
+});
+
+test("a denied approval fails the oauth callback instead of polling again", async (t) => {
+  const h = harness({ token: undefined });
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    h.restore();
+  });
+  let polls = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/api/v1/key-requests")) {
+      return new Response(
+        JSON.stringify({
+          request_id: "r-denied",
+          user_code: "WDJB-MJHT",
+          approve_url: "https://token.example/approve",
+          expires_in: 60,
+          interval: 1,
+        }),
+        { status: 201 },
+      );
+    }
+    polls += 1;
+    return new Response('{"status":"denied"}', { status: 200 });
+  };
+  await plugin.setup(h.ctx);
+  const approval = h.methods.find((entry) => entry.method.type === "oauth");
+  const auth = await approval.authorize({});
+  assert.equal(auth.mode, "auto");
+  await assert.rejects(auth.callback, /denied in the browser/);
+  assert.equal(polls, 1, "stops after the final answer");
+});
+
+test("catalog discovery resolves an oauth access token like a key", async (t) => {
+  const h = harness({
+    connection: { type: "oauth", integrationID: "blablador" },
+    credential: { type: "oauth", access: "  oauth-access-token  ", methodID: "approval", refresh: "", expires: Date.now() + 1000 },
+  });
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    h.restore();
+  });
+  let authorization;
+  globalThis.fetch = async (_url, init) => {
+    authorization = init.headers.authorization;
+    return new Response(healthyPayload(Array.from({ length: MIN_CATALOG }, (_, i) => `alias-live-${i}`)), {
+      status: 200,
+    });
+  };
+  await plugin.setup(h.ctx);
+  assert.equal(authorization, "Bearer oauth-access-token");
+});
+
 test("maps explicit reasoning options and strips them for non-reasoning models", async (t) => {
   const h = harness();
   t.after(h.restore);
