@@ -33,6 +33,7 @@ import {
   today,
   tokenize,
   variantsFor,
+  verifyKey,
   webSearch,
   type CatalogModel,
   type EffortMap,
@@ -90,14 +91,9 @@ function keyCredential(access: string, expiresAt?: string): Credential.OAuth {
 }
 
 async function confirmKey(key: string, signal?: AbortSignal): Promise<void> {
-  try {
-    const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
-    await fetchLiveModels(key, signal ? AbortSignal.any([signal, timeout]) : timeout);
-  } catch (error) {
-    if (signal?.aborted) return;
-    const message = error instanceof Error ? error.message : String(error);
-    console.warn(`blablador: could not confirm the new API key (${message}); saving it anyway.`);
-  }
+  const result = await verifyKey(key, { signal, timeoutMs: FETCH_TIMEOUT_MS });
+  if (result.ok || result.aborted) return;
+  console.warn(`blablador: could not confirm the new API key (${result.message}); saving it anyway.`);
 }
 
 function attempt<A>(run: (signal: AbortSignal) => Promise<A>) {
@@ -112,10 +108,6 @@ function attempt<A>(run: (signal: AbortSignal) => Promise<A>) {
   );
 }
 
-function withKeyTimeout(signal: AbortSignal): AbortSignal {
-  return AbortSignal.any([signal, AbortSignal.timeout(KEY_FETCH_TIMEOUT_MS)]);
-}
-
 function waitForApproval(started: KeyRequestStarted): Effect.Effect<Credential.OAuth, Error> {
   return Effect.gen(function* () {
     let interval = started.interval;
@@ -125,7 +117,7 @@ function waitForApproval(started: KeyRequestStarted): Effect.Effect<Credential.O
       yield* Effect.sleep(interval * 1000);
       if (Date.now() > deadline) break;
       const answer = yield* attempt((signal) =>
-        pollKeyRequest(started.requestId, { signal: withKeyTimeout(signal) }) as Promise<KeyRequestPoll>,
+        pollKeyRequest(started.requestId, { signal, timeoutMs: KEY_FETCH_TIMEOUT_MS }) as Promise<KeyRequestPoll>,
       );
       if (!answer.ok) return yield* Effect.fail(answer.error);
       interval = nextInterval(interval, answer.value);
@@ -134,11 +126,9 @@ function waitForApproval(started: KeyRequestStarted): Effect.Effect<Credential.O
         yield* Effect.promise((signal) => confirmKey(approved.token, signal));
         return keyCredential(approved.token, approved.expiresAt);
       }
-      if (isFinal(answer.value)) {
-        return yield* Effect.fail(new Error(finalMessage(answer.value) ?? "The key request ended without a key."));
-      }
+      if (isFinal(answer.value)) return yield* Effect.fail(new Error(finalMessage(answer.value)!));
     }
-    return yield* Effect.fail(new Error(finalMessage({ status: "expired" }) ?? "The key request expired before it was approved."));
+    return yield* Effect.fail(new Error(finalMessage({ status: "expired" })!));
   });
 }
 
@@ -146,7 +136,7 @@ function authorizeKeyRequest(): Effect.Effect<IntegrationOAuthAuthorization, nev
   return Effect.gen(function* () {
     const device = keyName("OpenCode", hostname());
     const started = yield* Effect.promise((signal) =>
-      startKeyRequest(device, { days: KEY_LIFETIME_DAYS, signal: withKeyTimeout(signal) }),
+      startKeyRequest(device, { days: KEY_LIFETIME_DAYS, signal, timeoutMs: KEY_FETCH_TIMEOUT_MS }),
     );
     if (!started) {
       const url = newTokenUrl(device, tokenDescription(device, today()), KEY_LIFETIME_DAYS);

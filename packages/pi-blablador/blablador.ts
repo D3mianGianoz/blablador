@@ -58,6 +58,7 @@ import {
 	tokenDescription,
 	today,
 	tokenize,
+	verifyKey,
 	webSearch,
 	type CatalogModel,
 } from "blablador-core";
@@ -123,11 +124,6 @@ function providerModels(catalog: readonly CatalogModel[]): Model<Api>[] {
 	})) as Model<Api>[];
 }
 
-function withTimeout(signal?: AbortSignal): AbortSignal {
-	const timeout = AbortSignal.timeout(KEY_FETCH_TIMEOUT_MS);
-	return signal ? AbortSignal.any([signal, timeout]) : timeout;
-}
-
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
 	return new Promise((resolveWait, rejectWait) => {
 		if (signal?.aborted) {
@@ -147,15 +143,12 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 async function confirmKey(key: string, interaction: AuthInteraction, signal?: AbortSignal): Promise<void> {
-	try {
-		const timeout = AbortSignal.timeout(KEY_FETCH_TIMEOUT_MS);
-		await fetchLiveModels(key, signal ? AbortSignal.any([signal, timeout]) : timeout);
-	} catch (error) {
-		if (signal?.aborted) throw new Error("Login cancelled");
-		const message = error instanceof Error ? error.message : String(error);
+	const result = await verifyKey(key, { signal, timeoutMs: KEY_FETCH_TIMEOUT_MS });
+	if (!result.ok) {
+		if (result.aborted) throw new Error("Login cancelled");
 		interaction.notify({
 			type: "info",
-			message: `Note: the key was not confirmed (${message}); saving it anyway.`,
+			message: `Note: the key was not confirmed (${result.message}); saving it anyway.`,
 		});
 	}
 }
@@ -164,7 +157,11 @@ async function loginWithHandoff(interaction: AuthInteraction): Promise<ApiKeyCre
 	const signal = interaction.signal;
 	if (signal?.aborted) throw new Error("Login cancelled");
 	const device = keyName("pi", hostname());
-	const started = await startKeyRequest(device, { days: KEY_LIFETIME_DAYS, signal: withTimeout(signal) });
+	const started = await startKeyRequest(device, {
+		days: KEY_LIFETIME_DAYS,
+		signal,
+		timeoutMs: KEY_FETCH_TIMEOUT_MS,
+	});
 	if (signal?.aborted) throw new Error("Login cancelled");
 	if (!started) {
 		const url = newTokenUrl(device, tokenDescription(device, today()), KEY_LIFETIME_DAYS);
@@ -201,12 +198,15 @@ async function loginWithHandoff(interaction: AuthInteraction): Promise<ApiKeyCre
 		while (Date.now() < deadline) {
 			await wait(interval * 1000, pollSignal);
 			if (Date.now() > deadline) break;
-			const answer = await pollKeyRequest(started.requestId, { signal: withTimeout(pollSignal) });
+			const answer = await pollKeyRequest(started.requestId, {
+				signal: pollSignal,
+				timeoutMs: KEY_FETCH_TIMEOUT_MS,
+			});
 			interval = nextInterval(interval, answer);
 			if (answer.status === "approved") return { kind: "approved" as const, key: answer.token };
-			if (isFinal(answer)) throw new Error(finalMessage(answer) ?? "The key request ended without a key.");
+			if (isFinal(answer)) throw new Error(finalMessage(answer)!);
 		}
-		throw new Error(finalMessage({ status: "expired" }) ?? "The key request expired before it was approved.");
+		throw new Error(finalMessage({ status: "expired" })!);
 	})();
 	try {
 		const outcome = await Promise.race([promptPromise, pollPromise]);

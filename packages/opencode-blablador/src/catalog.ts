@@ -35,6 +35,7 @@ export {
   startKeyRequest,
   tokenDescription,
   today,
+  verifyKey,
   webSearch,
   supportsVision,
   tokenize,

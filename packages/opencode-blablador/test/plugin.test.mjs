@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { afterEach } from "node:test";
-import { Effect, Exit, Queue, Scope, Stream } from "effect";
+import { Effect, Exit, Fiber, Queue, Scope, Stream } from "effect";
 import { ai, Message } from "@opencode/ai";
 import { OpenAICompatible } from "@opencode/ai/providers/openai-compatible";
 import plugin, { MISTRAL_HISTORY_REWRITE, REFRESH_TTL_MS } from "../dist/index.js";
@@ -389,6 +389,54 @@ test("the handoff applies the 15s per-request timeout", async (t) => {
   assert.equal(auth.mode, "code");
   assert.ok(timeouts.includes(15_000), `expected 15000ms timeout, got ${timeouts.join(",")}`);
   assert.equal(sawAborted, true, "the fetch signal carries the timeout");
+});
+
+test("the poll request also carries the 15s per-request timeout", async (t) => {
+  const h = harness({ token: undefined });
+  const originalFetch = globalThis.fetch;
+  const originalTimeout = AbortSignal.timeout;
+  const timeouts = [];
+  let timeoutCalls = 0;
+  let pollStarted = false;
+  let pollSawAborted = false;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    AbortSignal.timeout = originalTimeout;
+    h.restore();
+  });
+  AbortSignal.timeout = (ms) => {
+    timeouts.push(ms);
+    timeoutCalls += 1;
+    if (timeoutCalls === 1) return new AbortController().signal;
+    return AbortSignal.abort(new Error("timeout"));
+  };
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/api/v1/key-requests")) {
+      return new Response(
+        JSON.stringify({
+          request_id: "r-poll-timeout",
+          user_code: "WDJB-MJHT",
+          approve_url: "https://token.example/approve",
+          expires_in: 60,
+          interval: 1,
+        }),
+        { status: 201 },
+      );
+    }
+    pollStarted = true;
+    pollSawAborted = init.signal?.aborted === true;
+    throw new Error("poll timeout");
+  };
+  await setup(h);
+  const approval = h.methods.find((entry) => entry.method.type === "oauth");
+  const auth = await Effect.runPromise(approval.authorize({}));
+  assert.equal(auth.mode, "auto");
+  const fiber = Effect.runFork(auth.callback);
+  await new Promise((resolve) => setTimeout(resolve, 1_150));
+  await Effect.runPromise(Fiber.interrupt(fiber));
+  assert.equal(pollStarted, true, "the poll ran");
+  assert.equal(pollSawAborted, true, "the poll signal carries the timeout");
+  assert.equal(timeouts.filter((ms) => ms === 15_000).length >= 2, true);
 });
 
 test("a denied approval fails the oauth callback instead of polling again", async (t) => {

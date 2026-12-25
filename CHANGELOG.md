@@ -15,7 +15,7 @@ Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
   `tokenGenerator`, `today`, `dateFromUnix`, `tokenDescription`, `newTokenUrl`,
   `startKeyRequestBody`, `pollKeyRequestBody`, `formatUserCode`, `parseKeyRequestStart`,
   `parseKeyRequestPoll`, `nextInterval`, `isFinal`, `finalMessage`, `shortHost`, `keyName`,
-  `startKeyRequest` and `pollKeyRequest`.
+  `startKeyRequest`, `verifyKey` and `pollKeyRequest`.
 - pi's complete provider auth adds `/login blablador` (and `auth.apiKey.login`) with a
   `device_code` notification; OpenCode registers an integration `oauth` method named
   **Approve in browser** (`approval`), which stores the key as an active OAuth credential and

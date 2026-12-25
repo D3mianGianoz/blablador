@@ -17,12 +17,13 @@ working guide for anyone changing this repo, human or AI. New to the project? St
 the fallback catalog, family patterns, per-family `reasoning_effort` vocabularies, the live
 `/v1/models` merge, token trimming, output caps, and the Token Generator key-handoff contract. Pure
 functions and frozen data. I/O is limited to the gateway calls the hosts make, `fetchLiveModels`,
-`webSearch`, `tokenize`, `rerank`, `ocr`, and the Token Generator handoff calls `startKeyRequest`
-and `pollKeyRequest`; list each new one here. The gateway calls throw on anything unhealthy;
-handoff `startKeyRequest` returns null and `pollKeyRequest` returns a failed result so the host falls
-back or retries. The SearXNG search (`webSearch`, `SEARCH_URL`, `SearchResult`) was removed in 0.2.3
-while the instance degraded (issue #51) and restored on 2026-12-22 after a health probe; the parked
-copy stays at git tag `websearch-parked`.
+`webSearch`, `tokenize`, `rerank`, `ocr`, and the Token Generator handoff calls `startKeyRequest`,
+`pollKeyRequest` and `verifyKey`; list each new one here. The gateway calls throw on anything
+unhealthy; handoff `startKeyRequest` returns null, `pollKeyRequest` returns a failed result so the
+host falls back or retries, and `verifyKey` returns an outcome so the host can save anyway. The
+hosts pass their own per-request `timeoutMs` into the handoff calls. The SearXNG search (`webSearch`,
+`SEARCH_URL`, `SearchResult`) was removed in 0.2.3 while the instance degraded (issue #51) and
+restored on 2026-12-22 after a health probe; the parked copy stays at git tag `websearch-parked`.
 
 ## What core is NOT — the line that must not move
 

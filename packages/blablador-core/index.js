@@ -617,17 +617,23 @@ export function keyName(app, host) {
   return device ? `${app} on ${device}` : app;
 }
 
+function requestSignal(signal, timeoutMs) {
+  if (!timeoutMs) return signal;
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
 /**
  * Starts a key request. Returns null on any non-2xx, malformed answer or transport error so the
- * host falls back to the prefilled form.
+ * host falls back to the prefilled form. The host supplies `timeoutMs` (its per-request policy).
  */
-export async function startKeyRequest(name, { date = today(), days = 365, returnUrl, signal } = {}) {
+export async function startKeyRequest(name, { date = today(), days = 365, returnUrl, signal, timeoutMs } = {}) {
   try {
     const response = await fetch(`${tokenGenerator()}/api/v1/key-requests`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
       body: startKeyRequestBody(name, date, days, returnUrl),
-      signal,
+      signal: requestSignal(signal, timeoutMs),
     });
     return parseKeyRequestStart(response.status, await response.text());
   } catch {
@@ -637,18 +643,35 @@ export async function startKeyRequest(name, { date = today(), days = 365, return
 
 /**
  * One poll. Transport errors, non-200 answers and malformed bodies become Failed so the waiting
- * loop retries at the next interval.
+ * loop retries at the next interval. The host supplies `timeoutMs` (its per-request policy).
  */
-export async function pollKeyRequest(requestId, { signal } = {}) {
+export async function pollKeyRequest(requestId, { signal, timeoutMs } = {}) {
   try {
     const response = await fetch(`${tokenGenerator()}/api/v1/key-requests/poll`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
       body: pollKeyRequestBody(requestId),
-      signal,
+      signal: requestSignal(signal, timeoutMs),
     });
     return parseKeyRequestPoll(response.status, await response.text());
   } catch (error) {
     return { status: "failed", message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/**
+ * Checks a new key against /v1/models before saving. Returns the outcome; the hosts still decide
+ * whether to save anyway and how to tell the user.
+ */
+export async function verifyKey(key, { signal, timeoutMs } = {}) {
+  try {
+    await fetchLiveModels(key, requestSignal(signal, timeoutMs));
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      aborted: signal?.aborted === true,
+      message: error instanceof Error ? error.message : String(error),
+    };
   }
 }

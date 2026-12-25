@@ -168,6 +168,7 @@ export interface KeyRequestStartOptions {
   readonly days?: number;
   readonly returnUrl?: string;
   readonly signal?: AbortSignal;
+  readonly timeoutMs?: number;
 }
 
 export declare function startKeyRequest(
@@ -176,5 +177,14 @@ export declare function startKeyRequest(
 ): Promise<KeyRequestStarted | null>;
 export declare function pollKeyRequest(
   requestId: string,
-  options?: { readonly signal?: AbortSignal },
+  options?: { readonly signal?: AbortSignal; readonly timeoutMs?: number },
 ): Promise<KeyRequestPoll>;
+
+export type KeyVerifyResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly aborted: boolean; readonly message: string };
+
+export declare function verifyKey(
+  key: string,
+  options?: { readonly signal?: AbortSignal; readonly timeoutMs?: number },
+): Promise<KeyVerifyResult>;

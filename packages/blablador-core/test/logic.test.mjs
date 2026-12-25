@@ -51,6 +51,7 @@ import {
   tokenDescription,
   tokenGenerator,
   today,
+  verifyKey,
   visionRecorded,
   diffCatalog,
   tokenize,
@@ -67,7 +68,7 @@ test("the runtime exports match the declared .d.ts surface", async () => {
     "DEFAULT_RERANK_MODEL", "rerank", "DEFAULT_OCR_MODEL", "MAX_OCR_IMAGE_BYTES", "imageDataUrl", "ocr",
     "TOKEN_GENERATOR", "tokenGenerator", "today", "dateFromUnix", "tokenDescription", "newTokenUrl",
     "startKeyRequestBody", "pollKeyRequestBody", "formatUserCode", "parseKeyRequestStart", "parseKeyRequestPoll",
-    "nextInterval", "isFinal", "finalMessage", "shortHost", "keyName", "startKeyRequest", "pollKeyRequest",
+    "nextInterval", "isFinal", "finalMessage", "shortHost", "keyName", "startKeyRequest", "pollKeyRequest", "verifyKey",
   ];
   for (const name of declared) {
     assert.ok(name in core, `${name} is declared in index.d.ts but missing from index.js`);
@@ -987,4 +988,36 @@ test("handoff I/O posts to the generator and maps failures like upstream", async
   assert.deepEqual(await pollKeyRequest("r-1"), { status: "failed", message: "offline" });
   globalThis.fetch = async () => new Response("nope", { status: 500 });
   assert.deepEqual(await pollKeyRequest("r-1"), { status: "failed", message: "HTTP 500" });
+});
+
+test("verifyKey checks the key against /v1/models and reports failures", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  let seen;
+  globalThis.fetch = async (url, init) => {
+    seen = { url: String(url), auth: init.headers.authorization };
+    return new Response(
+      JSON.stringify({ data: Array.from({ length: MIN_CATALOG }, (_, i) => ({ id: `alias-verify-${i}` })) }),
+      { status: 200 },
+    );
+  };
+  assert.deepEqual(await verifyKey("  key  ", { timeoutMs: 15_000 }), { ok: true });
+  assert.equal(seen.url, `${BASE_URL}/models`);
+  assert.equal(seen.auth, "Bearer key");
+
+  globalThis.fetch = async () => new Response("nope", { status: 401 });
+  const failed = await verifyKey("key", { timeoutMs: 15_000 });
+  assert.deepEqual(failed, { ok: false, aborted: false, message: "GET /v1/models failed with HTTP 401" });
+
+  const controller = new AbortController();
+  controller.abort();
+  globalThis.fetch = async (_url, init) => {
+    if (init.signal?.aborted) throw new Error("aborted");
+    return new Response("{}");
+  };
+  const aborted = await verifyKey("key", { signal: controller.signal, timeoutMs: 15_000 });
+  assert.equal(aborted.ok, false);
+  assert.equal(aborted.aborted, true);
 });
