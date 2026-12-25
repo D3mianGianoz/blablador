@@ -579,20 +579,21 @@ export default Plugin.define({
           ),
         );
 
-      yield* ctx.event
-        .subscribe({ types: ["credential.switched"] })
-        .pipe(
-          Stream.filter((event) => event.data.integrationID === INTEGRATION_ID),
-          Stream.runForEach(() => refreshCatalog()),
-          Effect.catchCause((cause) =>
-            Effect.sync(() => {
-              if (!Cause.hasInterruptsOnly(cause)) {
-                console.warn("blablador: credential watch stopped", Cause.squash(cause));
-              }
-            }),
-          ),
-          Effect.forkScoped,
-        );
+      yield* ctx.event.subscribe().pipe(
+        Stream.runForEach((event) =>
+          event.type === "credential.switched" && event.data.integrationID === INTEGRATION_ID
+            ? refreshCatalog()
+            : Effect.void,
+        ),
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            if (!Cause.hasInterruptsOnly(cause)) {
+              console.warn("blablador: credential watch stopped", Cause.squash(cause));
+            }
+          }),
+        ),
+        Effect.forkScoped,
+      );
 
       // Poll-less TTL refresh: scoped fibers stop when the plugin unloads.
       yield* Effect.forkScoped(
