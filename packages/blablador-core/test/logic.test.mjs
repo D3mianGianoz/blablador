@@ -61,7 +61,7 @@ test("fallback catalog is unique, chat-only, and big enough for the glitch guard
   ].sort());
   assert.deepEqual(
     FALLBACK_MODELS.map((model) => model.id),
-    ["deepseek-v4.1-flash-at-hzdr", "alias-eve", "alias-huge", "alias-fast", "alias-large", "alias-code"],
+    ["deepseek-v4.1-flash-at-hzdr", "alias-eve", "alias-fast", "alias-huge", "alias-large", "alias-code"],
   );
   // Every route root agrees with ROOTS, and a multi-route row advertises the minimum route window.
   for (const row of FALLBACK_MODELS) {
@@ -290,9 +290,11 @@ test("displayName leads with the cleaned model name and route window", () => {
   const fast = { id: "alias-fast", root: "openai/gpt-oss-120b", contextWindow: 131_072 };
   const code = { id: "alias-code", root: "Qwen/Qwen3.8-27B-FP8", contextWindow: 262_144 };
   const huge = { id: "alias-huge", root: null, contextWindow: 1_048_576 };
-  assert.equal(displayName(fast), "openai/gpt-oss-120b (131k)");
+  assert.equal(displayName(fast), "GPT OSS 120b (131k)");
   assert.equal(displayName(code), "Qwen/Qwen3.8-27B-FP8 (262k)");
   assert.equal(displayName(huge), "alias-huge (1M)");
+  const cell = { id: "alias-cellgemma", root: "/p/scratch/chpsadm/strube1/models/cellgemma-e4b", contextWindow: 16_384 };
+  assert.equal(displayName(cell), "CellGemma E4B (16k)");
 });
 
 test("displayName keeps same-basename roots distinct for single-route profiles", () => {
@@ -333,7 +335,7 @@ test("displayName uses the alias as the model name when the root is the alias", 
   const model = { id: "alias-mistral-large", root: "alias-mistral-large", contextWindow: 262_144 };
   assert.equal(displayName(model), "alias-mistral-large (262k)");
   const deepseek = { id: "deepseek-v4.1-flash-at-hzdr", root: null, contextWindow: 1_048_576 };
-  assert.equal(displayName(deepseek), "deepseek-v4.1-flash-at-hzdr (1M)");
+  assert.equal(displayName(deepseek), "DeepSeek V4.1 Flash At HZDR (1M)");
 });
 
 test("displayName formats mixed route profiles with short root descriptors", () => {
@@ -1110,11 +1112,12 @@ test("the 2026-12-14 gateway payload merges to one entry per deployment", () => 
     {"id":"alias-mistral-large","root":"alias-mistral-large","contextWindow":262144},
     {"id":"alias-apertus","root":"/p/scratch/chpsadm/strube1/models/Apertus-v1.5-70B","contextWindow":262144},
     {"id":"alias-cellgemma","root":"/p/scratch/chpsadm/strube1/models/cellgemma-e4b","contextWindow":16384},
-    {"id":"alias-deepseek-v41-flash-booster","root":"/p/scratch/chpsadm/strube1/models/DeepSeek-V4.1-Flash-1214","contextWindow":1048576},
     {"id":"deepseek-v4.1-flash-at-hzdr","root":null,"contextWindow":1048576},
+    {"id":"alias-deepseek-v41-flash-booster","root":"/p/scratch/chpsadm/strube1/models/DeepSeek-V4.1-Flash-1214","contextWindow":1048576},
     {"id":"alias-ergo","root":"/p/scratch/chpsadm/strube1/models/Ergo","contextWindow":524288},
     {...FALLBACK_MODELS.find((model) => model.id === "alias-eve")},
     {"id":"alias-glm-5.3-flash","root":"/p/scratch/chpsadm/strube1/models/GLM-5.3-Flash-AWQ-W4A16","contextWindow":1048576},
+    {"id":"alias-fast","root":"openai/gpt-oss-120b","contextWindow":131072},
     {"id":"alias-science","root":"/p/scratch/chpsadm/strube1/models/Hydrogen-1.0-NVFP4","contextWindow":262144},
     {"id":"alias-arete","root":"/p/haicluster/llama/FastChat/models/HyperArete-27B-W4A16","contextWindow":150000},
     {"id":"alias-kimi-k3-1m","root":"/p/scratch/chpsadm/strube1/models/Kimi-K3.1-Pro","contextWindow":1048576},
@@ -1124,7 +1127,6 @@ test("the 2026-12-14 gateway payload merges to one entry per deployment", () => 
     {"id":"alias-huge","root":"/p/scratch/chpsadm/strube1/models/MiMo-V2.6-Pro-RL","contextWindow":1048576},
     {"id":"alias-muse-spark","root":"/p/scratch/chpsadm/strube1/models/Muse-Spark-Open-816B-A42B","contextWindow":1048576},
     {"id":"alias-qwen3.8-flash-next","root":"nvidia/Qwen3.8-Flash-Next-NVFP4","contextWindow":262144},
-    {"id":"alias-fast","root":"openai/gpt-oss-120b","contextWindow":131072},
     {"id":"alias-code","root":"Qwen/Qwen3.8-27B-FP8","contextWindow":262144},
     {"id":"alias-qwen4-35b","root":"Qwen/Qwen4-35B-A3B-FP8","contextWindow":1048576},
     {"id":"alias-hyperqwen","root":"/p/haicluster/llama/FastChat/models/HyperQwen/models/Qwen3.8-27B-W4A16-AutoRound","contextWindow":150000},

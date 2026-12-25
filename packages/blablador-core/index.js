@@ -266,8 +266,27 @@ function cleanRootLabel(root) {
   return parts.slice(0, end).join("-");
 }
 
-// Shared cleaned root basename; mismatches use the longest name regardless of top-level root.
+// Rows whose root or id is a raw registry string read as a path, not a name; OpenCode-style prose
+// instead (2026-12-25 picker review). Keys are the string cleanModelName would return raw.
+const PROSE_NAMES = {
+  "openai/gpt-oss-120b": "GPT OSS 120b",
+  "cellgemma-e4b": "CellGemma E4B",
+  "deepseek-v4.1-flash-at-hzdr": "DeepSeek V4.1 Flash At HZDR",
+};
+
+// Prose names trade hyphens and case for spaces; compare that way so route summaries stay short.
+function sameLabel(a, b) {
+  const norm = (s) => s.toLowerCase().replace(/[-\s]+/g, "");
+  return norm(a) === norm(b);
+}
+
 function modelName(model) {
+  const name = cleanModelName(model);
+  return PROSE_NAMES[name] ?? name;
+}
+
+// Shared cleaned root basename; mismatches use the longest name regardless of top-level root.
+function cleanModelName(model) {
   const routes = routeList(model);
   const names = [];
   for (const route of routes) {
@@ -323,7 +342,7 @@ function routeSummary(model) {
     const route = routes[0];
     const raw = rootLabel(route.root);
     const descriptor = routeDescriptor(route, name);
-    const duplicate = descriptor === raw && raw != null && (name === raw || name.endsWith(`/${raw}`));
+    const duplicate = descriptor === raw && raw != null && (sameLabel(name, raw) || name.endsWith(`/${raw}`));
     const label = descriptor && descriptor !== "base" && !duplicate
       ? `${descriptor} ${formatWindow(route.contextWindow)}`
       : formatWindow(route.contextWindow);
