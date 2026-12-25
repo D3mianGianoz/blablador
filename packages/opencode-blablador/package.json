@@ -42,7 +42,7 @@
   },
   "peerDependencies": {
     "@opencode/plugin": ">=2.1.4",
-    "effect": "^4.1.0"
+    "effect": "^4.0.0"
   },
   "dependencies": {
     "blablador-core": "0.5.0"
