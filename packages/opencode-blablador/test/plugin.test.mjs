@@ -643,6 +643,7 @@ test("registers the count_tokens tool and counts via /tokenize", async (t) => {
   const countTool = h.tools.find((tool) => tool.name === "count_tokens");
   assert.ok(countTool, "count_tokens tool registered");
   assert.equal(typeof countTool.execute, "function");
+  assert.equal(countTool.options?.codemode?.idempotent, true, "count_tokens declares Code Mode idempotence");
 
   const result = await countTool.execute(
     { text: "hello world", model: "alias-fast" },
@@ -697,6 +698,7 @@ test("registers the rerank tool and ranks via /rerank", async (t) => {
   const tool = h.tools.find((t) => t.name === "rerank");
   assert.ok(tool, "rerank tool registered");
   assert.equal(typeof tool.execute, "function");
+  assert.equal(tool.options?.codemode?.idempotent, true, "rerank declares Code Mode idempotence");
 
   const result = await tool.execute(
     { query: "glue for cork", documents: ["alpha", "beta"] },
@@ -750,6 +752,7 @@ test("registers the ocr tool, reads a local image, and calls chat completions", 
 
   const tool = h.tools.find((entry) => entry.name === "ocr");
   assert.ok(tool, "ocr tool registered");
+  assert.equal(tool.options?.codemode?.idempotent, true, "ocr declares Code Mode idempotence");
   const context = { sessionID: "s1", agent: "a1", signal: new AbortController().signal };
   const result = await tool.execute({ image: "page.png" }, context);
   assert.equal(seen.url, `${BASE_URL}/chat/completions`);

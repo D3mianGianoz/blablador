@@ -111,6 +111,16 @@ render pages to images first. `alias-ocr` is OCR-only and is not in the chat cat
 rejects OpenCode's tool payload with HTTP 400 ("auto tool choice requires
 --enable-auto-tool-choice"), so the tool is the only path.
 
+## Tool permissions and Code Mode
+
+`count_tokens`, `ocr` and `rerank` declare `options.codemode.idempotent`, the field OpenCode's MCP
+bridge sets for read-only MCP tools: their execution has no side effects, so an interrupted Code Mode
+call is safe to rerun. They carry no `options.permission`, which renames a tool's permission action
+rather than allowing or denying one. Custom plugin tools are allowed by default and only `ocr`
+prompts, for the `read` permission on the file it reads. Web search is not a tool here: it is a
+websearch provider governed by the built-in `websearch` permission action and the `websearch.use`
+policy (resource `blablador`), so there is no tool declaration to add for it.
+
 ## Token budget and throttling
 
 Facts from JSC's access guide that change how you should use this plugin:

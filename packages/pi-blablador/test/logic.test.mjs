@@ -43,6 +43,7 @@ test("registers Blablador search without colliding with another web_search tool"
 	const search = tools.get("blablador_web_search");
 	assert.ok(search);
 	assert.equal(typeof search.execute, "function");
+	assert.deepEqual(search.annotations, { readOnlyHint: true, openWorldHint: true });
 });
 
 test("registers the count_tokens tool", () => {
@@ -52,6 +53,7 @@ test("registers the count_tokens tool", () => {
 	const count = tools.find((tool) => tool.name === "count_tokens");
 	assert.ok(count);
 	assert.equal(typeof count.execute, "function");
+	assert.deepEqual(count.annotations, { readOnlyHint: true, openWorldHint: false });
 });
 
 test("registers the rerank tool", () => {
@@ -61,6 +63,7 @@ test("registers the rerank tool", () => {
 	const rerank = tools.find((tool) => tool.name === "rerank");
 	assert.ok(rerank);
 	assert.equal(typeof rerank.execute, "function");
+	assert.deepEqual(rerank.annotations, { readOnlyHint: true, openWorldHint: false });
 	assert.deepEqual(
 		Object.keys(rerank.parameters.properties).sort(),
 		["documents", "model", "query"],
@@ -76,6 +79,7 @@ test("registers the ocr tool and transcribes a local image", async () => {
 	const ocrTool = tools.find((tool) => tool.name === "ocr");
 	assert.ok(ocrTool);
 	assert.deepEqual(Object.keys(ocrTool.parameters.properties), ["image"]);
+	assert.deepEqual(ocrTool.annotations, { readOnlyHint: true, openWorldHint: false });
 	const previousFetch = globalThis.fetch;
 	let seen;
 	globalThis.fetch = async (url, init) => {

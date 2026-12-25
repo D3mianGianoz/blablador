@@ -4,6 +4,25 @@ Notable changes to the blablador packages. The monorepo releases in lockstep: a 
 `blablador-core` and both host pins in the same commit (publish core first, then the hosts).
 Earlier releases (0.1.0 – 0.1.6) are on npm; see git history for details.
 
+## 0.4.1
+
+Host-only release: `blablador-core` stays at 0.4.0 and both host pins are unchanged.
+
+### Added
+- **Read-only tool annotations.** pi's four tools (`blablador_web_search`, `count_tokens`, `rerank`,
+  `ocr`) now declare `readOnlyHint: true`, with `openWorldHint: true` only on web search (the one
+  tool that reaches the open web) and `false` on the other three, which stay on the fixed gateway.
+  OpenCode's `count_tokens`, `ocr` and `rerank` declare `options.codemode.idempotent`, the field
+  OpenCode's own MCP bridge sets for a read-only MCP tool. Code Mode already reads it: a suspended
+  call is run again on resume, which is safe here because these tools have no side effects. pi's
+  annotations, by contrast, are metadata for consumers; pi exposes them through `getAllTools` but
+  does not act on an extension tool's annotations itself. Neither host reduces permission prompts
+  (pi does not prompt on extension tools; OpenCode custom tools are allow-by-default and only `ocr`
+  asks for a `read` permission on the file it reads). No `options.permission` is set: that field
+  renames a tool's permission action, it does not allow or deny one. Web search in OpenCode is a
+  websearch provider, not a tool, so it is governed by the built-in `websearch` permission action
+  and the `websearch.use` policy (resource `blablador`), with nothing to declare in the plugin.
+
 ## 0.4.0
 
 ### Added
