@@ -2,10 +2,10 @@
 
 Blablador provider for [Pi](https://pi.dev): it registers the Helmholtz / JSC
 [Blablador](https://blablador.fz-juelich.de) gateway, a rotating set of open models behind an
-OpenAI-compatible API, with live `alias-*` discovery, the reasoning levels the backend accepts,
-and the context windows the gateway actually enforces. A `models.json` entry cannot do any of
-those three, because the alias set changes without notice and `/v1/models` only has the data at
-runtime.
+OpenAI-compatible API, with live `alias-*` discovery, the full reasoning-level ladder every
+model accepts, and the context windows the gateway actually enforces. A `models.json` entry
+cannot do any of those three, because the alias set changes without notice and `/v1/models` only
+has the data at runtime.
 
 ## Install
 
@@ -27,17 +27,19 @@ export BLABLADOR_API_TOKEN=blablador-...
 
 Sign in with JSC Login and create a token there. `/login` works too: pick **Blablador**, paste
 the key, and it is stored in `~/.pi/agent/auth.json`, where it takes precedence over the
-environment variable. **Tokens expire after at most 365 days**, so a sudden 401 is usually an
-expired key; old Helmholtz Codebase tokens still work until October 2027. `pi auth check
---provider blablador` prints `ready` when a key is resolvable, the fastest way to tell a missing
-token from a throttled one.
+environment variable. The provider id stays lowercase: `blablador` is what `--model blablador/…`
+and the settings resolve against; `Blablador` is only the label. **Tokens expire after at most
+365 days**, so a sudden 401 is usually an expired key; old Helmholtz Codebase tokens still work
+until October 2027. `pi auth check --provider blablador` prints `ready` when a key is resolvable,
+the fastest way to tell a missing token from a throttled one.
 
 ## Tools
 
 - **`blablador_web_search`** — searches through Blablador's anonymous SearXNG instance, so it
   needs no extra key. Takes a `query` and an optional `category` (`general`, `news`, `science`,
   `it`), returns six results with title, URL and snippet. Namespaced so it coexists with
-  extensions such as `pi-web-access`, which registers `web_search`.
+  extensions such as `pi-web-access`, which registers `web_search`; prompts or tool allowlists
+  using the old `web_search` name must use `blablador_web_search` instead.
 - **`count_tokens`** — sends a text to the gateway's `/tokenize` endpoint and returns the token
   count plus the model's context ceiling, defaulting to the current model. Check a prompt fits
   before spending a chat request: an over-long prompt 400s, and that request is still charged.
@@ -55,9 +57,9 @@ token from a throttled one.
 ## Thinking levels
 
 Every model takes every `reasoning_effort` level: `off`, `minimal`, `low`, `medium`, `high`,
-`xhigh`, `max`, each sent as its own name (JSC unified the gateway on 2026-12-22). Pi spells the
-no-thinking level `off` and sends `none` on the wire. The retired `20 - EVE` deployment is the one
-exception: the field is never sent to it.
+`xhigh`, `max` (JSC unified the gateway on 2026-12-22). `minimal`..`max` are sent as their own
+names; Pi spells the no-thinking level `off` and sends `none` on the wire. The retired `20 - EVE`
+deployment is the one exception: the field is never sent to it.
 
 ## Which models appear
 
@@ -77,10 +79,10 @@ refresh interactively first.
 ## Context windows
 
 Measured, not guessed: ask the gateway for more output than it allows and the 400 states its real
-ceiling. That gives 1,048,576 for the 1M deployments, 262,144 for the Qwen 3.8, Apertus and
-Mistral families, and 131,072 for `alias-fast` and `alias-eve`. The live report wins if it
-differs; known roots fill missing windows and an unknown root defaults to 131,072. Output is
-capped at 16k tokens so reasoning cannot consume the whole answer budget.
+ceiling. The six-row floor carries 1,048,576 (`alias-huge`, `deepseek-v4.1-flash-at-hzdr`),
+940,000 (`alias-large`), 262,144 (`alias-code`) and 131,072 (`alias-fast`, `alias-eve`). The live
+report wins if it differs; known roots fill missing windows and an unknown root defaults to
+131,072. Output is capped at 16k tokens so reasoning cannot consume the whole answer budget.
 
 ## Gateway facts
 

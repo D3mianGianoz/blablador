@@ -25,8 +25,10 @@ npm run test:live  # real-gateway contracts; needs BLABLADOR_API_TOKEN
 ```
 
 The offline suites must stay network-free. The live suites make real gateway calls and need a
-Blablador API token from the [Token Generator](https://token.blablador.fz-juelich.de); see
-[SECURITY.md](SECURITY.md) for keeping it out of commits and issues.
+Blablador API token from the [Token Generator](https://token.blablador.fz-juelich.de); the
+opencode suite also needs the `opencode` binary on PATH and skips without it, and the pi suite
+spawns the `pi` CLI (override with `PI_BIN`). See [SECURITY.md](SECURITY.md) for keeping the token
+out of commits and issues.
 
 To point a local OpenCode at the built opencode-blablador plugin, `"plugins": ["./dist"]` in
 `packages/opencode-blablador/opencode.jsonc` does it: a path plugin entry must be a directory (a

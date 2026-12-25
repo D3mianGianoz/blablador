@@ -49,7 +49,7 @@ broken, so those assertions live here and nowhere else.
 ## Publishing
 
 The hosts pin an exact version of this package and move the pin in the same commit as the version
-bump: publish core first, then the hosts that want the change. Workflow details in
-[CONTRIBUTING.md](https://github.com/D3mianGianoz/blablador/blob/main/CONTRIBUTING.md).
+bump: publish core first, then the hosts that want the change. Releases are tag-triggered; the
+flow is in the [monorepo README](https://github.com/D3mianGianoz/blablador/blob/main/README.md#releasing).
 
 MIT licensed.

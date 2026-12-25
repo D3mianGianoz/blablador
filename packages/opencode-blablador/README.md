@@ -6,7 +6,8 @@ OpenAI-compatible API, with the models, context ceilings and reasoning levels th
 supports.
 
 - **All chat aliases**, with a six-model fallback catalog and live `/v1/models` discovery.
-- **Measured context windows**: 1,048,576 / 262,144 / 131,072 tokens instead of a blanket 98k cap.
+- **Measured context windows**: from 131,072 up to 1,048,576 tokens, measured against the
+  gateway, instead of a blanket 98k cap.
 - **16,384-token output ceiling**, matching the gateway limit that otherwise causes HTTP 400s.
 - **Reasoning variants for every level**: the gateway unified its effort vocabularies on
   2026-12-22, so every model offers none plus minimal..max.
@@ -54,11 +55,11 @@ Switching the credential re-runs discovery without a restart.
 
 ## Use
 
-Select **Blablador** in the model picker. Rows read `<deployment> (<alias>)` so the aliases of one
-model sort together: `alias-large` and `alias-qwen3.8-flash-next` both serve
-`Qwen3.8-Flash-Next-AWQ-W4A16` and show up side by side. Every model exposes the full variant
-ladder, none plus minimal..max; picking no variant leaves the field unset, so the backend default
-applies. The output cap is 16,384 tokens, including reasoning tokens.
+Select **Blablador** in the model picker. Rows read `<deployment> (<alias>)`, and the live merge
+keeps one alias per deployment (the named-rate row wins a collision), so the list matches what the
+gateway serves right now. Every model exposes the full variant ladder, none plus minimal..max;
+picking no variant leaves the field unset, so the backend default applies. The output cap is
+16,384 tokens, including reasoning tokens.
 
 ## Tools
 
@@ -87,7 +88,8 @@ These numbers were measured against the gateway, not copied from the guide:
 | Context | Models |
 | --- | --- |
 | **1,048,576** | `alias-huge`, `deepseek-v4.1-flash-at-hzdr` |
-| **262,144** | `alias-code`, `alias-large` |
+| **940,000** | `alias-large` |
+| **262,144** | `alias-code` |
 | **131,072** | `alias-fast`, `alias-eve` |
 
 These are the offline floor; experimental aliases are live-only. Live windows take precedence,
@@ -115,9 +117,9 @@ Discovery runs at startup, whenever the Blablador credential changes, and on a t
 the plugin keeps `alias-*` chat models plus the verified unaliased ids, drops embeddings,
 rerankers, image/video/voice and other non-chat models, fills missing roots and context windows
 from the bundled floor, and replaces the fallback list only if at least five chat models remain.
-The provider is republished only when the alias list actually moved, and the output cap shrinks
-below 16,384 for any model whose live window is smaller than the gateway ceiling, so the prompt
-always keeps room inside the window.
+The provider is republished only when the ids, roots or windows actually changed, and the output
+cap shrinks below 16,384 for any model whose live window is smaller than the gateway ceiling, so
+the prompt always keeps room inside the window.
 
 ## Limitations
 
@@ -133,4 +135,4 @@ The catalog rules (fallback list, effort maps, live merge, token trimming) live 
 package is the OpenCode adapter around them. Setup, test commands and local plugin loading are in
 [CONTRIBUTING.md](https://github.com/D3mianGianoz/blablador/blob/main/CONTRIBUTING.md).
 
-MIT
+MIT licensed.
